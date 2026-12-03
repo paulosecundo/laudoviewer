@@ -16,6 +16,7 @@
 ┌──────────────────────────── src/core ───────────────────────────┐
 │ DicomIndexer ─ varre arquivos, lê só cabeçalho, agrupa e ordena │
 │ ImageLoader  ─ decodifica pixels (DCMTK) → valores de modalidade│
+│ EnhancedFrames ─ functional groups do Enhanced CT/MR (por quadro)│
 │ ImageCache   ─ cache LRU thread-safe + pré-carga em 2º plano    │
 │ Render       ─ janela/nível → imagem de 8 bits                  │
 │ DicomUtils   ─ codecs, conjuntos de caracteres, datas           │
@@ -25,7 +26,7 @@
 │ DicomNetwork ─ C-ECHO, C-FIND, C-MOVE/C-GET e servidor C-STORE  │
 │ Anonymizer   ─ cópias anonimizadas                              │
 │ MediaExporter ─ CD/pendrive: pasta DICOM, DICOMDIR, visualizador │
-│ Mpr          ─ volume, MPR, MIP/MinIP/média (séries virtuais)   │
+│ Mpr          ─ volume, MPR (também oblíquo), MIP/MinIP/média    │
 └─────────────────────────────────────────────────────────────────┘
 ```
 

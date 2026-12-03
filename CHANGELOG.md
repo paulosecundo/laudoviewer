@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0] — 2026-12-03
+
+- **Enhanced CT/MR** (multiframe moderno, um arquivo com todos os cortes): posição, orientação, espaçamento,
+  espessura, rescale e janela de cada quadro lidos dos functional groups. Medidas em mm, HU, linhas de referência,
+  sincronismo e MPR funcionam como numa série comum.
+- Fases dinâmicas, valores de b (difusão), ecos e pilhas em outra orientação no mesmo arquivo viram séries
+  separadas na lista (ex.: "Abdome dinâmico (fase 2)", "DWI (b = 1000)").
+- Rescale diferente em cada quadro (comum em RM e PET) aplicado corretamente.
+- Teste `enhanced_test` com Enhanced CT sintético de 2 fases.
+
 ## [0.7.0] — 2026-12-03
 
 - **MPR oblíquo**: com a cruz (`J`), `Ctrl` + arrastar em volta do ponto gira os outros dois planos em torno dele.

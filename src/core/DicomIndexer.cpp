@@ -1,4 +1,5 @@
 #include "DicomIndexer.h"
+#include "EnhancedFrames.h"
 #include "DicomUtils.h"
 
 #include <QDirIterator>
@@ -115,24 +116,29 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
             studyOrder.push_back(study);
         }
 
-        SeriesPtr s = series.value(seriesUid);
-        if (!s) {
+        auto seriesFor = [&](const QString& uid, const QString& label) {
+            SeriesPtr s = series.value(uid);
+            if (s)
+                return s;
             s = std::make_shared<SeriesInfo>();
-            s->seriesUid = seriesUid;
+            s->seriesUid = uid;
             s->studyUid = studyUid;
             s->modality = getString(ds, DCM_Modality);
             s->description = getString(ds, DCM_SeriesDescription, cs);
+            if (!label.isEmpty())
+                s->description = s->description.isEmpty() ? label : QStringLiteral("%1 (%2)").arg(s->description, label);
             s->seriesNumber = getInt(ds, DCM_SeriesNumber);
             s->frameOfReferenceUid = getString(ds, DCM_FrameOfReferenceUID);
             s->bodyPart = getString(ds, DCM_BodyPartExamined, cs);
             s->hasOrientation = readOrientation(ds, s->rowDir, s->colDir);
             if (s->hasOrientation)
                 s->normal = s->rowDir.cross(s->colDir).normalized();
-            series.insert(seriesUid, s);
+            series.insert(uid, s);
             study->series.push_back(s);
             if (!s->modality.isEmpty() && !study->modalities.contains(s->modality))
                 study->modalities << s->modality;
-        }
+            return s;
+        };
 
         ImageRef ref;
         ref.filePath = path;
@@ -154,6 +160,43 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
             ref.hasPosition = true;
             ref.position = Vec3(pos[0], pos[1], pos[2]);
         }
+        // Enhanced CT/MR: geometria por quadro nos functional groups. Pilhas diferentes no mesmo arquivo (fases
+        // dinâmicas, valores de b, ecos, localizadores em outra orientação) viram séries separadas.
+        std::vector<FrameInfo> frames;
+        if (ref.numberOfFrames > 1 && enhanced::readFrames(ds, frames)) {
+            QStringList keys;
+            for (const FrameInfo& fi : frames)
+                if (!keys.contains(fi.groupKey()))
+                    keys << fi.groupKey();
+            const int n = std::min<int>(ref.numberOfFrames, int(frames.size()));
+            for (int f = 0; f < n; ++f) {
+                const FrameInfo& fi = frames[size_t(f)];
+                const int g = int(keys.indexOf(fi.groupKey()));
+                QString label;
+                if (keys.size() > 1) {
+                    label = fi.groupLabel();
+                    if (label.isEmpty())
+                        label = QStringLiteral("pilha %1").arg(g + 1);
+                }
+                SeriesPtr s = seriesFor(keys.size() > 1 ? QStringLiteral("%1.g%2").arg(seriesUid).arg(g + 1) : seriesUid, label);
+                if (!s->hasOrientation && fi.hasOrientation) {
+                    s->hasOrientation = true;
+                    s->rowDir = fi.rowDir;
+                    s->colDir = fi.colDir;
+                    s->normal = fi.rowDir.cross(fi.colDir).normalized();
+                }
+                ImageRef fr = ref;
+                fr.frame = f;
+                if (fi.hasPosition) {
+                    fr.hasPosition = true;
+                    fr.position = fi.position;
+                }
+                s->images.push_back(fr);
+                ++result.dicomImages;
+            }
+            continue;
+        }
+        SeriesPtr s = seriesFor(seriesUid, {});
         for (int f = 0; f < ref.numberOfFrames; ++f) {
             ImageRef fr = ref;
             fr.frame = f;
@@ -202,7 +245,11 @@ void DicomIndexer::sortSeries(SeriesInfo& s)
             return a.frame < b.frame;
         });
         // Mantém o sentido "natural" da aquisição (o de InstanceNumber crescente)
-        if (imgs.front().instanceNumber > imgs.back().instanceNumber)
+        // (no Enhanced, todos os quadros têm o mesmo InstanceNumber: vale a ordem dos quadros no arquivo)
+        const ImageRef& first = imgs.front();
+        const ImageRef& last = imgs.back();
+        if (first.instanceNumber > last.instanceNumber
+            || (first.instanceNumber == last.instanceNumber && first.filePath == last.filePath && first.frame > last.frame))
             std::reverse(imgs.begin(), imgs.end());
     } else {
         std::stable_sort(imgs.begin(), imgs.end(), [](const ImageRef& a, const ImageRef& b) {

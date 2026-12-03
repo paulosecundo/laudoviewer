@@ -1,4 +1,5 @@
 #include "ImageLoader.h"
+#include "EnhancedFrames.h"
 #include "DicomUtils.h"
 
 #include <algorithm>
@@ -144,7 +145,18 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
     LoadedImage meta;
     readMetadata(ds, meta);
 
-    DicomImage img(ds, ds->getOriginalXfer(), CIF_AcrNemaCompatibility, 0, 0);
+    // Enhanced: metadados por quadro (functional groups). O DCMTK aplica no máximo um rescale para todos os
+    // quadros, então nesses arquivos a transformação de modalidade é feita aqui, quadro a quadro.
+    std::vector<FrameInfo> frameInfo;
+    const bool isEnhanced = enhanced::readFrames(ds, frameInfo);
+    double topSlope = 1, topIntercept = 0;
+    const bool topRescale = getDouble(ds, DCM_RescaleSlope, topSlope) | getDouble(ds, DCM_RescaleIntercept, topIntercept);
+    if (topSlope == 0)
+        topSlope = 1;
+    unsigned long flags = CIF_AcrNemaCompatibility;
+    if (isEnhanced)
+        flags |= CIF_IgnoreModalityTransformation;
+    DicomImage img(ds, ds->getOriginalXfer(), flags, 0, 0);
     if (img.getStatus() != EIS_Normal) {
         setError(QStringLiteral("Imagem não suportada (%1): %2")
                      .arg(QString::fromLatin1(DicomImage::getString(img.getStatus())), path));
@@ -160,6 +172,42 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
 
     auto list = std::make_shared<FrameList>();
     list->reserve(frames);
+
+    auto applyFrame = [&](LoadedImage& li, unsigned long f) {
+        if (!isEnhanced || f >= frameInfo.size())
+            return;
+        const FrameInfo& fi = frameInfo[f];
+        if (fi.hasPosition) {
+            li.hasPosition = true;
+            li.position = fi.position;
+        }
+        if (fi.hasOrientation) {
+            li.hasOrientation = true;
+            li.rowDir = fi.rowDir;
+            li.colDir = fi.colDir;
+        }
+        if (fi.hasSpacing) {
+            li.hasSpacing = true;
+            li.spacingX = fi.spacingX;
+            li.spacingY = fi.spacingY;
+            li.spacingNote.clear();
+        }
+        if (fi.sliceThickness > 0)
+            li.sliceThickness = fi.sliceThickness;
+        if (fi.hasWindow) {
+            li.hasWindow = true;
+            li.windowCenter = fi.windowCenter;
+            li.windowWidth = fi.windowWidth;
+        }
+        // Rescale do quadro; sem ele, o do nível principal
+        const double slope = fi.hasRescale ? fi.slope : topRescale ? topSlope : 1;
+        const double intercept = fi.hasRescale ? fi.intercept : topRescale ? topIntercept : 0;
+        if (!li.isColor && (slope != 1 || intercept != 0)) {
+            const float fs = float(slope), fo = float(intercept);
+            for (float& p : li.pixels)
+                p = p * fs + fo;
+        }
+    };
 
     if (img.isMonochrome()) {
         const DiPixel* inter = img.getInterData();
@@ -180,6 +228,7 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
             case EPR_Uint32: convertFrame<Uint32>(inter->getData(), off, frameSize, li->pixels); break;
             case EPR_Sint32: convertFrame<Sint32>(inter->getData(), off, frameSize, li->pixels); break;
             }
+            applyFrame(*li, f);
             computeAutoWindow(*li);
             list->push_back(li);
         }
@@ -197,6 +246,7 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
             li->maxValue = 255;
             li->autoCenter = 127.5;
             li->autoWidth = 256;
+            applyFrame(*li, f);
             list->push_back(li);
         }
     }
