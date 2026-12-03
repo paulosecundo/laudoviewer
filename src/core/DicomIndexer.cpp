@@ -1,4 +1,5 @@
 #include "DicomIndexer.h"
+#include "ZipArchive.h"
 #include "EnhancedFrames.h"
 #include "MrMetadata.h"
 #include <map>
@@ -14,17 +15,38 @@
 
 using namespace dicomutil;
 
-QStringList DicomIndexer::collectFiles(const QStringList& paths)
+QStringList DicomIndexer::collectFiles(const QStringList& paths, QStringList* warnings, bool* fromZip,
+                                      std::atomic<bool>* cancel)
 {
     QStringList files;
+    auto addZip = [&](const QString& zip) {
+        const ziparchive::Result r = ziparchive::extractToTemp(zip, cancel);
+        const QString name = QFileInfo(zip).fileName();
+        if (!r.error.isEmpty() && warnings)
+            *warnings << r.error;
+        if (r.skipped > 0 && warnings)
+            *warnings << QStringLiteral("%1: %2 arquivo(s) não extraído(s) (protegidos por senha, danificados ou com "
+                                        "compressão não suportada)").arg(name).arg(r.skipped);
+        if (!r.files.isEmpty() && fromZip)
+            *fromZip = true;
+        files << r.files;
+    };
     for (const QString& p : paths) {
         QFileInfo fi(p);
         if (fi.isDir()) {
             QDirIterator it(p, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-            while (it.hasNext())
-                files << it.next();
+            while (it.hasNext()) {
+                const QString f = it.next();
+                if (f.endsWith(QLatin1String(".zip"), Qt::CaseInsensitive) && ziparchive::isZip(f))
+                    addZip(f);
+                else
+                    files << f;
+            }
         } else if (fi.isFile()) {
-            files << fi.absoluteFilePath();
+            if (ziparchive::isZip(p))
+                addZip(fi.absoluteFilePath());
+            else
+                files << fi.absoluteFilePath();
         }
     }
     return files;

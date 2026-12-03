@@ -12,7 +12,7 @@ python3 tools/gen_test_data.py testdata                   # exames sintéticos
 QT_QPA_PLATFORM=offscreen build/linux/LaudoViewer testdata/ct --screenshot out.png   # captura de tela
 ```
 
-Dependências no Ubuntu: `qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev` (e `dcmtk` para os testes de rede, que usam o mini-PACS `dcmqrscp`); para os dados de teste, `pip install pydicom numpy`.
+Dependências no Ubuntu: `qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev zlib1g-dev` (e `dcmtk` para os testes de rede, que usam o mini-PACS `dcmqrscp`); para os dados de teste, `pip install pydicom numpy`.
 
 ## Convenções
 

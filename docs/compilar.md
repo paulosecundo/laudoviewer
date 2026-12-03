@@ -47,7 +47,7 @@ Também dá para abrir a pasta direto no Visual Studio (*Arquivo → Abrir → P
 ## Linux
 
 ```bash
-sudo apt install qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev dcmtk cmake g++
+sudo apt install qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev zlib1g-dev dcmtk cmake g++
 cmake --preset linux
 cmake --build build/linux -j
 ```

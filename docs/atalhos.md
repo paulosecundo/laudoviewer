@@ -167,7 +167,7 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
 | Tecla | Ação |
 |---|---|
 | `Ctrl+O` | abrir pasta / CD |
-| `Ctrl+Shift+O` | abrir arquivos |
+| `Ctrl+Shift+O` | abrir arquivos (inclusive exame compactado em .zip) |
 | `Ctrl+B` | banco de exames (exames deste computador) |
 | `Ctrl+I` | importar pasta ou CD para o banco |
 | `Ctrl+Shift+F` | consultar PACS |

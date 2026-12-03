@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.1] — 2026-12-03
+
+- **Exames em .zip**: abrir arquivos (`Ctrl+Shift+O`), arrastar e soltar, linha de comando ou uma pasta que contenha
+  .zip. Os arquivos são extraídos para uma pasta temporária, apagada ao fechar o programa. Ao importar para o banco,
+  as imagens de um zip são sempre copiadas para a biblioteca. Zips protegidos por senha ou danificados geram aviso.
+- Nova dependência: zlib (`zlib1g-dev` no Ubuntu, `zlib` no vcpkg).
+- Teste `zip_test`.
+
 ## [0.13.0] — 2026-12-03
 
 - **Subtração automática** do dinâmico (`Ctrl+Shift+S`): cada fase pós-contraste menos a primeira, em novas séries

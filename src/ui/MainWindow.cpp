@@ -1231,9 +1231,14 @@ void MainWindow::loadPaths(const QStringList& paths)
         statusBar()->showMessage(QStringLiteral("%1 arquivos lidos, %2 imagens em %3 estudo(s)")
                                      .arg(r.filesScanned).arg(r.dicomImages).arg(r.studies.size()), 8000);
         if (r.studies.empty())
-            QMessageBox::information(this, QStringLiteral("LaudoViewer"), QStringLiteral("Nenhuma imagem DICOM encontrada."));
+            QMessageBox::information(this, QStringLiteral("LaudoViewer"),
+                                     QStringLiteral("Nenhuma imagem DICOM encontrada.")
+                                         + (r.warnings.isEmpty() ? QString()
+                                                                 : QStringLiteral("\n\n") + r.warnings.mid(0, 5).join(QLatin1Char('\n'))));
         else
             onIndexed(r.studies);
+        if (!r.studies.empty() && !r.warnings.isEmpty())
+            statusBar()->showMessage(r.warnings.first(), 15000);
         const bool wasPrior = m_loadingPrior;
         m_loadingPrior = false;
         emit loadFinished();
@@ -1241,9 +1246,12 @@ void MainWindow::loadPaths(const QStringList& paths)
             fetchPriorFor(r.studies.front()); // o indexador ordena do mais recente para o mais antigo
     });
     watcher->setFuture(QtConcurrent::run([paths, progress, cancel, total]() {
-        const QStringList files = DicomIndexer::collectFiles(paths);
+        QStringList warnings;
+        const QStringList files = DicomIndexer::collectFiles(paths, &warnings, nullptr, cancel.get());
         total->store(int(files.size()));
-        return DicomIndexer::index(files, progress.get(), cancel.get());
+        IndexResult r = DicomIndexer::index(files, progress.get(), cancel.get());
+        r.warnings = warnings;
+        return r;
     }));
 }
 

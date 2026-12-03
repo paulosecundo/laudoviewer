@@ -34,6 +34,7 @@
 │ Diffusion    ─ mapa ADC                                         │
 │ Perfusion    ─ fases do dinâmico, curva, subtração, mapas        │
 │ DerivedImages ─ imagens calculadas em memória (caminho calc:)   │
+│ ZipArchive   ─ extrai exames .zip para pasta temporária          │
 │ VolumeRender ─ 3D: grade reamostrada, ray casting, presets      │
 └─────────────────────────────────────────────────────────────────┘
 ```

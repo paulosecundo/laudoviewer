@@ -438,10 +438,13 @@ void StudyBrowser::importPaths(const QStringList& paths, bool copy)
     });
     StudyDatabase* db = m_db;
     watcher->setFuture(QtConcurrent::run([db, paths, copy, progress, total]() {
-        const QStringList files = DicomIndexer::collectFiles(paths);
+        bool fromZip = false;
+        const QStringList files = DicomIndexer::collectFiles(paths, nullptr, &fromZip);
         total->store(int(files.size()));
-        ImportResult r = db->importFiles(files, copy, progress.get(), nullptr,
-                                         copy ? QStringLiteral("importado (cópia)") : QStringLiteral("importado (local)"));
+        // Arquivos extraídos de zip são temporários: sempre copiados para a biblioteca
+        const bool doCopy = copy || fromZip;
+        ImportResult r = db->importFiles(files, doCopy, progress.get(), nullptr,
+                                         doCopy ? QStringLiteral("importado (cópia)") : QStringLiteral("importado (local)"));
         db->releaseThreadConnection();
         return r;
     }));

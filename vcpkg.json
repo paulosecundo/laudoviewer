@@ -3,6 +3,7 @@
   "version-string": "0.10.0",
   "dependencies": [
     "dcmtk",
-    "openjpeg"
+    "openjpeg",
+    "zlib"
   ]
 }

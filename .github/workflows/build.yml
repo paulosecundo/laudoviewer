@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dependências
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev dcmtk
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev zlib1g-dev dcmtk
       - name: Compilar
         run: cmake --preset linux && cmake --build build/linux -j4
       - name: Testar
@@ -39,6 +39,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/vcpkg-cache
           key: vcpkg-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-
 
       - name: Configurar
         shell: pwsh
@@ -65,7 +66,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          foreach ($t in "ui_smoke","hanging_test","features_test","mpr_test","library_test","enhanced_test","jpeg2000_test","mr_test") {
+          foreach ($t in "ui_smoke","hanging_test","features_test","mpr_test","library_test","enhanced_test","jpeg2000_test","mr_test","zip_test") {
             $exe = "build/Release/$t.exe"
             if (-not (Test-Path $exe)) { continue }
             Write-Host "===== $t"

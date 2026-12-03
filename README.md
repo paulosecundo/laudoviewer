@@ -10,7 +10,8 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 
 ## Recursos (v0.6)
 
-- **Abertura:** pasta, CD/DVD, arquivos avulsos e arrastar e soltar do Explorer. Remove imagens duplicadas.
+- **Abertura:** pasta, CD/DVD, arquivos avulsos, exames compactados em .zip e arrastar e soltar do Explorer. Remove
+  imagens duplicadas.
 - **Formatos:** sem compressão, JPEG, JPEG-LS, RLE e JPEG 2000. Imagens 8/16 bits, MONOCHROME1, cor (US/Doppler), multiframe (cine) e Enhanced CT/MR (multiframe com geometria por quadro, com MPR).
 - **Visualização:** layouts de 1×1 a 3×3, miniaturas, cine, sincronização de rolagem, linhas de referência, inverter,
   girar e espelhar.

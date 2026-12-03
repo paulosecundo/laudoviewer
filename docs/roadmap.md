@@ -3,6 +3,7 @@
 ## Fase 1: visualizador 2D ✅ (v0.1)
 
 - [x] Abrir pasta, CD/DVD, arquivos e arrastar e soltar
+- [x] Abrir exames compactados em .zip (v0.13.1)
 - [x] JPEG, JPEG-LS, RLE, MONOCHROME1, cor, multiframe
 - [x] Layouts, miniaturas, cine, sincronização, linhas de referência
 - [x] Janela/nível, presets de TC, inverter, girar, espelhar
