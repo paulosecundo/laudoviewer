@@ -39,6 +39,9 @@
 #include "Icons.h"
 #include "LayoutPicker.h"
 #include <QWidgetAction>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QInputDialog>
 #include "ShortcutDialog.h"
 #include <QToolButton>
 #include <QtConcurrent/QtConcurrentRun>
@@ -46,8 +49,16 @@
 static const int kMaxRows = 6, kMaxCols = 8;   // seletor de layout
 static const int kMaxViewports = kMaxRows * kMaxCols;
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
+static QList<MainWindow*> s_windows;
+
+QList<MainWindow*> MainWindow::windows()
 {
+    return s_windows;
+}
+
+MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m_secondary(secondary)
+{
+    s_windows << this;
     setWindowTitle(QStringLiteral("LaudoViewer"));
     setAcceptDrops(true);
     m_syncWindow = appSettings().syncWindowDefault;
@@ -56,6 +67,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     buildUi();
     buildActions();
     setLayoutGrid(1, 1);
+    if (m_secondary) {
+        setAttribute(Qt::WA_DeleteOnClose);
+        resize(1400, 900);
+        updateServerIndicator();
+        return;
+    }
     QSettings s;
     if (!restoreGeometry(s.value(QStringLiteral("geometry")).toByteArray()))
         resize(1400, 900);
@@ -65,6 +82,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 
 MainWindow::~MainWindow()
 {
+    s_windows.removeAll(this);
+    for (MainWindow* w : s_windows)   // os vínculos de rolagem podem apontar para quadros desta janela
+        w->rebuildLinksLocal();
     delete m_studyBrowser;
     if (m_server) {
         m_server->stopServer();
@@ -298,6 +318,89 @@ void MainWindow::setSlab(int mode, double thickness)
         replaceSeries(v, mpr::makeSeries(id, mpr::Plane::Original, mpr::Mode(mode), thickness));
         emit mprReady(true, {});
     });
+}
+
+void MainWindow::setReconPlane(int plane)
+{
+    Viewport* v = m_active;
+    if (!v || !v->series())
+        return;
+    const mpr::Plane p = mpr::Plane(plane);
+    mpr::Spec spec;
+    if (mpr::parseSeries(v->series(), &spec)) {
+        const VolumePtr vol = mpr::volume(spec.volumeId);
+        if (p == mpr::Plane::Original && spec.thickness <= 0 && vol && vol->source) {
+            replaceSeries(v, vol->source);   // volta aos cortes adquiridos
+        } else {
+            replaceSeries(v, mpr::makeSeries(spec.volumeId, p, spec.mode, spec.thickness));
+        }
+        emit mprReady(true, {});
+        return;
+    }
+    if (p == mpr::Plane::Original)
+        return;   // já é a série original
+    withVolume(v->series(), [this, v, p](int id) {
+        replaceSeries(v, mpr::makeSeries(id, p, mpr::Mode::Average, 0));
+        emit mprReady(true, {});
+    });
+}
+
+void MainWindow::setReconMode(int mode)
+{
+    mpr::Spec spec;
+    const bool isMpr = m_active && mpr::parseSeries(m_active->series(), &spec);
+    if (mode < 0) {   // corte fino
+        if (isMpr && spec.thickness > 0)
+            setSlab(int(mpr::Mode::Average), 0);
+        return;
+    }
+    m_slabMode = mode;
+    setSlab(mode, isMpr && spec.thickness > 0 ? spec.thickness : 10);
+}
+
+void MainWindow::setReconThickness(double mm)
+{
+    mpr::Spec spec;
+    const bool isMpr = m_active && mpr::parseSeries(m_active->series(), &spec);
+    if (mm <= 0) {
+        setReconMode(-1);
+        return;
+    }
+    // Corte fino engrossado: usa o último modo escolhido (padrão MIP)
+    setSlab(isMpr && spec.thickness > 0 ? int(spec.mode) : m_slabMode, mm);
+}
+
+void MainWindow::updateReconMenu()
+{
+    mpr::Spec spec;
+    const bool isMpr = m_active && mpr::parseSeries(m_active->series(), &spec);
+    const int plane = isMpr ? (int(spec.plane) >= mpr::kCustomPlaneBase ? -1 : int(spec.plane)) : int(mpr::Plane::Original);
+    const double thick = isMpr ? spec.thickness : 0;
+    const int mode = thick > 0 ? int(spec.mode) : -1;
+    bool known = false;
+    for (QAction* a : m_reconMenu->actions()) {
+        const QString d = a->data().toString();
+        if (d.startsWith(QLatin1String("plane:")))
+            a->setChecked(d.mid(6).toInt() == plane);
+        else if (d.startsWith(QLatin1String("mode:")))
+            a->setChecked(d.mid(5).toInt() == mode);
+        else if (d.startsWith(QLatin1String("thick:")) && d != QLatin1String("thick:other")) {
+            const bool on = thick > 0 && std::abs(d.mid(6).toDouble() - thick) < 1e-6;
+            a->setChecked(on);
+            known |= on;
+        }
+    }
+    for (QAction* a : m_reconMenu->actions())
+        if (a->data().toString() == QLatin1String("thick:other")) {
+            a->setChecked(thick > 0 && !known);
+            a->setText(thick > 0 && !known ? QStringLiteral("Outra espessura (%1 mm)...").arg(thick)
+                                           : QStringLiteral("Outra espessura..."));
+        }
+    // Planos oblíquos/MPR só para séries de cortes paralelos
+    const bool can = m_active && m_active->series() && (isMpr || m_active->series()->hasOrientation);
+    for (QAction* a : m_reconMenu->actions())
+        if (!a->data().toString().isEmpty())
+            a->setEnabled(can);
 }
 
 void MainWindow::stepSlabThickness(int direction)
@@ -819,6 +922,10 @@ void MainWindow::buildUi()
 
     m_cursorLabel = new QLabel;
     statusBar()->addPermanentWidget(m_cursorLabel);
+    m_mouseLabel = new QLabel;
+    m_mouseLabel->setToolTip(QStringLiteral("Ferramenta de cada botão do mouse. Clique direito num ícone de ferramenta "
+                                            "da barra para colocá-la no botão direito."));
+    statusBar()->addPermanentWidget(m_mouseLabel);
     m_serverIndicator = new QLabel;
     statusBar()->addPermanentWidget(m_serverIndicator);
 }
@@ -884,6 +991,7 @@ void MainWindow::buildActions()
         a->setObjectName(QStringLiteral("ferramenta_") + QLatin1String(d.id));
         a->setIconText(QString::fromUtf8(d.label));
         a->setIcon(icons::get(QString::fromLatin1(d.icon)));
+        a->setProperty("iconName", QString::fromLatin1(d.icon));
         a->setCheckable(true);
         a->setShortcut(QKeySequence(QString::fromLatin1(d.key)));
         a->setChecked(d.t == m_tool);
@@ -892,6 +1000,31 @@ void MainWindow::buildActions()
         const Tool t = d.t;
         connect(a, &QAction::triggered, this, [this, t]() { setTool(t); });
         tb->addAction(a);
+        // Clique direito no ícone: ferramenta do botão direito
+        if (QWidget* b = tb->widgetForAction(a)) {
+            b->setProperty("laudoTool", int(d.t));
+            b->installEventFilter(this);
+        }
+    }
+    tools->addSeparator();
+    // Ferramentas dos botões direito e do meio
+    m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Scroll)));
+    m_middleTool = Tool(std::clamp(appSettings().middleButtonTool, 0, int(Tool::Scroll)));
+    for (int which = 0; which < 2; ++which) {
+        const Qt::MouseButton button = which == 0 ? Qt::RightButton : Qt::MiddleButton;
+        QMenu* sub = tools->addMenu(which == 0 ? QStringLiteral("Botão direito do mouse") : QStringLiteral("Botão do meio do mouse"));
+        auto* group = new QActionGroup(this);
+        (which == 0 ? m_rightGroup : m_middleGroup) = group;
+        for (const ToolDef& d : defs) {
+            QAction* a = sub->addAction(icons::get(QString::fromLatin1(d.icon)), toolName(d.t));
+            a->setObjectName(QString::fromLatin1(which == 0 ? "direito_" : "meio_") + QLatin1String(d.id));
+            a->setCheckable(true);
+            a->setData(int(d.t));
+            a->setChecked(d.t == (which == 0 ? m_rightTool : m_middleTool));
+            group->addAction(a);
+            const Tool t = d.t;
+            connect(a, &QAction::triggered, this, [this, button, t]() { setButtonTool(button, t); });
+        }
     }
     tb->addSeparator();
 
@@ -970,6 +1103,8 @@ void MainWindow::buildActions()
     view->addSeparator();
     QAction* aTags = view->addAction(QStringLiteral("Tags DICOM..."), this, &MainWindow::showTags);
     aTags->setShortcut(QKeySequence(QStringLiteral("T")));
+    view->addAction(QStringLiteral("Nova janela (segunda tela)"), QKeySequence(QStringLiteral("Ctrl+Shift+N")), this,
+                    [this]() { openNewWindow(); });
     QAction* aFull = view->addAction(QStringLiteral("Tela cheia"));
     aFull->setShortcut(QKeySequence(Qt::Key_F11));
     connect(aFull, &QAction::triggered, this, [this]() { isFullScreen() ? showNormal() : showFullScreen(); });
@@ -1080,12 +1215,78 @@ void MainWindow::buildActions()
     aMpr->setIcon(icons::get(QStringLiteral("mpr")));
     a3d->setIcon(icons::get(QStringLiteral("volume3d")));
     tb->addAction(aMpr);
+
+    // Botão de reconstrução: plano, modo e espessura do quadro ativo
+    m_reconMenu = new QMenu(QStringLiteral("Reconstrução do quadro"), this);
+    auto* reconBtn = new QToolButton;
+    reconBtn->setText(QStringLiteral("Recon."));
+    reconBtn->setToolTip(QStringLiteral("Reconstrução do quadro ativo: plano (axial, coronal, sagital), "
+                                        "modo (fino, média, MIP, MinIP) e espessura"));
+    reconBtn->setIcon(icons::get(QStringLiteral("slab")));
+    reconBtn->setPopupMode(QToolButton::InstantPopup);
+    reconBtn->setMenu(m_reconMenu);
+    connect(m_reconMenu, &QMenu::aboutToShow, this, &MainWindow::updateReconMenu);
+    {
+        m_reconMenu->addSection(QStringLiteral("Plano"));
+        auto* g = new QActionGroup(m_reconMenu);
+        const std::pair<const char*, mpr::Plane> planes[] = {{"Original (aquisição)", mpr::Plane::Original},
+                                                             {"Axial", mpr::Plane::Axial},
+                                                             {"Coronal", mpr::Plane::Coronal},
+                                                             {"Sagital", mpr::Plane::Sagittal}};
+        for (const auto& pl : planes) {
+            QAction* a = m_reconMenu->addAction(QString::fromUtf8(pl.first));
+            a->setCheckable(true);
+            a->setData(QStringLiteral("plane:%1").arg(int(pl.second)));
+            g->addAction(a);
+            const int plane = int(pl.second);
+            connect(a, &QAction::triggered, this, [this, plane]() { setReconPlane(plane); });
+        }
+        m_reconMenu->addSection(QStringLiteral("Modo"));
+        auto* gm = new QActionGroup(m_reconMenu);
+        const std::pair<const char*, int> modes[] = {{"Corte fino", -1},
+                                                     {"Média (average)", int(mpr::Mode::Average)},
+                                                     {"MIP (máxima intensidade)", int(mpr::Mode::Mip)},
+                                                     {"MinIP (mínima intensidade)", int(mpr::Mode::MinIp)}};
+        for (const auto& md : modes) {
+            QAction* a = m_reconMenu->addAction(QString::fromUtf8(md.first));
+            a->setCheckable(true);
+            a->setData(QStringLiteral("mode:%1").arg(md.second));
+            gm->addAction(a);
+            const int mode = md.second;
+            connect(a, &QAction::triggered, this, [this, mode]() { setReconMode(mode); });
+        }
+        m_reconMenu->addSection(QStringLiteral("Espessura"));
+        auto* gt = new QActionGroup(m_reconMenu);
+        for (double t : kSlabSteps) {
+            if (t <= 0)
+                continue;
+            QAction* a = m_reconMenu->addAction(QStringLiteral("%1 mm").arg(t));
+            a->setCheckable(true);
+            a->setData(QStringLiteral("thick:%1").arg(t));
+            gt->addAction(a);
+            connect(a, &QAction::triggered, this, [this, t]() { setReconThickness(t); });
+        }
+        QAction* other = m_reconMenu->addAction(QStringLiteral("Outra espessura..."));
+        other->setCheckable(true);
+        other->setData(QStringLiteral("thick:other"));
+        gt->addAction(other);
+        connect(other, &QAction::triggered, this, [this]() {
+            mpr::Spec spec;
+            const double cur = m_active && mpr::parseSeries(m_active->series(), &spec) ? spec.thickness : 10;
+            bool ok = false;
+            const double t = QInputDialog::getDouble(this, QStringLiteral("Espessura"), QStringLiteral("Espessura (mm):"),
+                                                     cur > 0 ? cur : 10, 0.5, 200, 1, &ok);
+            if (ok)
+                setReconThickness(t);
+        });
+    }
+    tb->addWidget(reconBtn);
     tb->addAction(a3d);
     tb->addSeparator();
     tb->addAction(aSettings);
 
     // Botões com menu acompanham o estilo da barra (só ícone ou ícone com nome)
-    for (QToolButton* b : {layoutBtn, presetBtn}) {
+    for (QToolButton* b : {layoutBtn, presetBtn, reconBtn}) {
         b->setToolButtonStyle(tb->toolButtonStyle());
         b->setIconSize(tb->iconSize());
         connect(tb, &QToolBar::toolButtonStyleChanged, b, &QToolButton::setToolButtonStyle);
@@ -1096,6 +1297,11 @@ void MainWindow::buildActions()
 
     collectCommands();
     applyShortcuts();
+    for (Viewport* v : m_viewports) {
+        v->setButtonTool(Qt::RightButton, m_rightTool);
+        v->setButtonTool(Qt::MiddleButton, m_middleTool);
+    }
+    updateMouseIndicator();
 }
 
 // ---------------------------------------------------------------- atalhos personalizáveis
@@ -1304,6 +1510,60 @@ void MainWindow::setTool(Tool t)
         if (a->data().toInt() == int(t))
             a->setChecked(true);
     statusBar()->showMessage(QStringLiteral("Ferramenta: ") + toolName(t), 2000);
+    updateMouseIndicator();
+}
+
+void MainWindow::setButtonTool(Qt::MouseButton button, Tool t)
+{
+    if (button == Qt::LeftButton) {
+        setTool(t);
+        return;
+    }
+    (button == Qt::RightButton ? m_rightTool : m_middleTool) = t;
+    for (Viewport* v : m_viewports)
+        v->setButtonTool(button, t);
+    if (QActionGroup* g = button == Qt::RightButton ? m_rightGroup : m_middleGroup)
+        for (QAction* a : g->actions())
+            if (a->data().toInt() == int(t))
+                a->setChecked(true);
+    (button == Qt::RightButton ? appSettings().rightButtonTool : appSettings().middleButtonTool) = int(t);
+    appSettings().save();
+    updateMouseIndicator();
+    statusBar()->showMessage(QStringLiteral("Botão %1: %2")
+                                 .arg(button == Qt::RightButton ? QStringLiteral("direito") : QStringLiteral("do meio"),
+                                      toolName(t)),
+                             3000);
+}
+
+Tool MainWindow::buttonTool(Qt::MouseButton button) const
+{
+    return button == Qt::RightButton ? m_rightTool : button == Qt::MiddleButton ? m_middleTool : m_tool;
+}
+
+void MainWindow::updateMouseIndicator()
+{
+    if (m_mouseLabel)
+        m_mouseLabel->setText(QStringLiteral("Mouse: esq. %1 · dir. %2 · meio %3")
+                                  .arg(toolName(m_tool), toolName(m_rightTool), toolName(m_middleTool)));
+    // Selo azul "D" no ícone da ferramenta do botão direito
+    for (QAction* a : m_toolGroup->actions()) {
+        const QString name = a->property("iconName").toString();
+        a->setIcon(a->data().toInt() == int(m_rightTool) ? icons::withBadge(name, QStringLiteral("D")) : icons::get(name));
+    }
+}
+
+bool MainWindow::eventFilter(QObject* o, QEvent* e)
+{
+    const QVariant tool = o->property("laudoTool");
+    if (tool.isValid()) {
+        if (e->type() == QEvent::MouseButtonPress && static_cast<QMouseEvent*>(e)->button() == Qt::RightButton) {
+            setButtonTool(Qt::RightButton, Tool(tool.toInt()));
+            return true;
+        }
+        if (e->type() == QEvent::ContextMenu)
+            return true;   // sem o menu de barras do Qt
+    }
+    return QMainWindow::eventFilter(o, e);
 }
 
 void MainWindow::onImageChanged(Viewport* v)
@@ -1313,7 +1573,7 @@ void MainWindow::onImageChanged(Viewport* v)
     m_syncing = true;
     Vec3 origin, normal;
     if (m_sync && v->planeInfo(origin, normal) && v->series()) {
-        for (Viewport* o : visibleViewports()) {
+        for (Viewport* o : syncViewports()) {
             if (o == v || !o->series() || !o->series()->hasOrientation)
                 continue;
             if (o->series()->frameOfReferenceUid.isEmpty()
@@ -1332,9 +1592,10 @@ void MainWindow::onImageChanged(Viewport* v)
         }
     }
     m_syncing = false;
-    for (Viewport* o : m_viewports)
-        if (o != v)
-            o->update();
+    for (MainWindow* w : s_windows)
+        for (Viewport* o : w->m_viewports)
+            if (o != v)
+                o->update();
 }
 
 void MainWindow::applyPreset(int i)
@@ -1584,17 +1845,36 @@ void MainWindow::setSync(bool on)
     m_sync = on;
     if (m_syncAction && m_syncAction->isChecked() != on)
         m_syncAction->setChecked(on);
+    for (MainWindow* w : s_windows)   // vale para todas as janelas
+        if (w != this && w->m_sync != on)
+            w->setSync(on);
     rebuildLinks();
     statusBar()->showMessage(on ? QStringLiteral("Sincronização ligada") : QStringLiteral("Sincronização desligada"), 2000);
 }
 
+QVector<Viewport*> MainWindow::syncViewports() const
+{
+    QVector<Viewport*> out = visibleViewports();
+    for (MainWindow* w : s_windows)
+        if (w != this && w->isVisible())
+            out += w->visibleViewports();
+    return out;
+}
+
 void MainWindow::rebuildLinks()
+{
+    for (MainWindow* w : s_windows)
+        w->rebuildLinksLocal();
+}
+
+void MainWindow::rebuildLinksLocal()
 {
     m_links.clear();
     if (!m_sync)
         return;
-    const auto vps = visibleViewports();
-    for (Viewport* a : vps) {
+    const auto own = visibleViewports();
+    const auto vps = syncViewports();
+    for (Viewport* a : own) {
         for (Viewport* b : vps) {
             if (a == b || !a->series() || !b->series() || !a->series()->hasOrientation || !b->series()->hasOrientation)
                 continue;
@@ -1627,13 +1907,61 @@ void MainWindow::dropEvent(QDropEvent* e)
     loadPaths(paths);
 }
 
+MainWindow* MainWindow::openNewWindow()
+{
+    auto* w = new MainWindow(nullptr, true);
+    w->m_sync = m_sync;
+    w->m_syncWindow = m_syncWindow;
+    w->m_syncZoom = m_syncZoom;
+    if (w->m_syncAction)
+        w->m_syncAction->setChecked(m_sync);
+    if (w->m_syncWindowAction)
+        w->m_syncWindowAction->setChecked(m_syncWindow);
+    if (w->m_syncZoomAction)
+        w->m_syncZoomAction->setChecked(m_syncZoom);
+    w->setButtonTool(Qt::LeftButton, m_tool);
+    // Em outra tela, se houver
+    const QList<QScreen*> screens = QGuiApplication::screens();
+    QScreen* here = screen();
+    for (QScreen* sc : screens)
+        if (sc != here) {
+            w->setGeometry(sc->availableGeometry());
+            break;
+        }
+    if (!m_studies.empty()) {
+        w->onIndexed(m_studies);
+        // Mostra a próxima série (a primeira costuma estar nesta janela)
+        const StudyPtr st = m_active && m_active->study() ? m_active->study() : m_studies.front();
+        const SeriesPtr cur = m_active ? m_active->series() : nullptr;
+        for (const SeriesPtr& s : st->series)
+            if (s != cur && !s->seriesUid.contains(QLatin1Char(':'))) {
+                w->activeViewport()->setSeries(st, s, int(s->images.size()) / 2);
+                break;
+            }
+    }
+    w->show();
+    if (screens.size() > 1)
+        w->showMaximized();
+    rebuildLinks();
+    w->statusBar()->showMessage(QStringLiteral("Nova janela: arraste-a para a outra tela. Com a sincronização ligada, "
+                                               "rolagem, janela e zoom acompanham as outras janelas."), 8000);
+    return w;
+}
+
 void MainWindow::closeEvent(QCloseEvent* e)
 {
+    if (m_secondary) {
+        QMainWindow::closeEvent(e);
+        return;
+    }
     QSettings s;
     s.setValue(QStringLiteral("geometry"), saveGeometry());
     s.setValue(QStringLiteral("windowState"), saveState());
     if (m_studyBrowser)
         m_studyBrowser->close();
+    for (MainWindow* w : s_windows)   // fechar a janela principal fecha as extras
+        if (w != this && w->m_secondary)
+            w->close();
     QMainWindow::closeEvent(e);
 }
 
@@ -1677,7 +2005,7 @@ void MainWindow::showShortcuts()
         "<b>Mouse</b><br>"
         "Esquerdo: ferramenta ativa (padrão: janela/nível)<br>"
         "Shift + esquerdo: janela/nível<br>"
-        "Meio: mover &nbsp;|&nbsp; Direito: zoom<br>"
+        "Meio: mover &nbsp;|&nbsp; Direito: zoom (clique direito num ícone da barra troca a ferramenta do botão direito)<br>"
         "Roda: rolar cortes &nbsp;|&nbsp; Ctrl + roda: zoom<br>"
         "Duplo clique: maximizar viewport<br><br>"
         "<b>Ferramentas</b> (atalhos padrão; troque em Arquivo › Atalhos de teclado)<br>"
@@ -1690,7 +2018,7 @@ void MainWindow::showShortcuts()
         "0 janela original · 1–9 presets de TC<br>"
         "I inverter · R restaurar · H/V espelhar · . , girar<br>"
         "↑↓ PgUp PgDn Home End navegar · Espaço cine · + − velocidade<br>"
-        "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
+        "F maximizar · F11 tela cheia · Ctrl+Shift+N nova janela (segunda tela) · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
         "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
@@ -1705,6 +2033,9 @@ void MainWindow::setSyncWindow(bool on)
     m_syncWindow = on;
     if (m_syncWindowAction && m_syncWindowAction->isChecked() != on)
         m_syncWindowAction->setChecked(on);
+    for (MainWindow* w : s_windows)
+        if (w != this && w->m_syncWindow != on)
+            w->setSyncWindow(on);
 }
 
 void MainWindow::setSyncZoom(bool on)
@@ -1712,6 +2043,9 @@ void MainWindow::setSyncZoom(bool on)
     m_syncZoom = on;
     if (m_syncZoomAction && m_syncZoomAction->isChecked() != on)
         m_syncZoomAction->setChecked(on);
+    for (MainWindow* w : s_windows)
+        if (w != this && w->m_syncZoom != on)
+            w->setSyncZoom(on);
 }
 
 void MainWindow::onWindowChanged(Viewport* v)
@@ -1719,7 +2053,7 @@ void MainWindow::onWindowChanged(Viewport* v)
     if (!m_syncWindow || m_syncing || !v->series() || !v->currentImage() || v->currentImage()->isColor)
         return;
     m_syncing = true;
-    for (Viewport* o : visibleViewports()) {
+    for (Viewport* o : syncViewports()) {
         if (o == v || !o->series() || !o->currentImage() || o->currentImage()->isColor)
             continue;
         if (o->series()->modality == v->series()->modality)
@@ -1733,7 +2067,7 @@ void MainWindow::onViewChanged(Viewport* v)
     if (!m_syncZoom || m_syncing || !v->currentImage())
         return;
     m_syncing = true;
-    for (Viewport* o : visibleViewports()) {
+    for (Viewport* o : syncViewports()) {
         if (o == v || !o->currentImage())
             continue;
         // Posição proporcional ao tamanho do viewport; espelhada entre mamas direita/esquerda

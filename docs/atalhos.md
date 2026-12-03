@@ -8,14 +8,28 @@ No programa, a tecla `F1` mostra este resumo.
 |---|---|
 | Botão esquerdo | ferramenta ativa (padrão: janela/nível) |
 | Shift + esquerdo | janela/nível em qualquer ferramenta |
-| Botão do meio | mover (pan) |
-| Botão direito | zoom |
+| Botão do meio | mover (pan), ou a ferramenta escolhida |
+| Botão direito | zoom, ou a ferramenta escolhida |
 | Roda | rolar cortes |
 | Ctrl + roda | zoom |
 | Duplo clique | maximizar / restaurar viewport |
 | Arrastar série da lista | abrir no viewport onde soltar |
 
 Na janela/nível, arrastar na horizontal muda a largura (WW) e na vertical muda o nível (WL).
+
+**Ferramenta de cada botão:** o botão esquerdo usa a ferramenta escolhida na barra (ou pela tecla). Para o botão
+direito, **clique com o botão direito no ícone** da ferramenta na barra: ela ganha um selo azul "D". Também dá para
+escolher em *Ferramentas › Botão direito do mouse* e *Botão do meio do mouse* (esses itens aceitam atalho em
+*Arquivo › Atalhos de teclado*). A barra de status mostra a ferramenta de cada botão. A escolha fica gravada.
+Exemplos: esquerdo = distância e direito = janela/nível; esquerdo = janela/nível e direito = rolar imagens.
+
+## Duas telas
+
+*Visualizar › Nova janela (segunda tela)* (`Ctrl+Shift+N`) abre outra janela com os mesmos exames, já na outra tela
+quando houver duas. Cada janela tem seu layout e suas séries; com a sincronização ligada, a rolagem, a janela/nível
+e o zoom/posição acompanham entre todas as janelas, como entre quadros da mesma janela. Ligar ou desligar a
+sincronização numa janela vale para todas. Fechar a janela principal fecha as extras. O banco de exames e o PACS
+ficam na janela principal.
 
 ## Ferramentas
 
@@ -81,6 +95,15 @@ relativa equivalente. Ao rolar um, o outro acompanha. Se o alinhamento não esti
 sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue. O deslocamento fica fixado.
 
 ## Reconstrução (MPR e MIP)
+
+O botão de **reconstrução** na barra (ícone de placa de cortes) reúne, para o quadro ativo:
+
+- **Plano:** original (aquisição), axial, coronal ou sagital;
+- **Modo:** corte fino, média (average), MIP ou MinIP;
+- **Espessura:** de 1 a 60 mm, ou outra digitada.
+
+O menu marca o estado atual do quadro. Escolher um modo num corte fino usa 10 mm; escolher uma espessura num corte
+fino usa o último modo escolhido (MIP no início). "Original" num corte fino volta à série adquirida.
 
 | Tecla | Ação |
 |---|---|

@@ -6,6 +6,7 @@
 - [x] Abrir exames compactados em .zip (v0.13.1)
 - [x] Barra com ícones, ferramenta Rolar imagens e atalhos personalizáveis (v0.14)
 - [x] Layout em grade até 6 × 8, com preenchimento automático dos quadros (v0.15)
+- [x] Ferramenta por botão do mouse, botão de reconstrução e várias janelas sincronizadas (duas telas) (v0.16)
 - [x] JPEG, JPEG-LS, RLE, MONOCHROME1, cor, multiframe
 - [x] Layouts, miniaturas, cine, sincronização, linhas de referência
 - [x] Janela/nível, presets de TC, inverter, girar, espelhar

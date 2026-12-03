@@ -215,6 +215,21 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(3, 9), QPointF(9, 3));
              p.drawLine(QPointF(15, 21), QPointF(21, 15));
          }},
+        {QStringLiteral("slab"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Placa espessa (vários cortes somados) com chave indicando a espessura
+             for (int i = 0; i < 4; ++i) {
+                 QPainterPath s;
+                 const double y = 15 - i * 3;
+                 s.moveTo(2, y + 4); s.lineTo(8, y); s.lineTo(17, y); s.lineTo(11, y + 4); s.closeSubpath();
+                 QColor fill = i == 0 || i == 3 ? a : fg;
+                 fill.setAlpha(i == 0 || i == 3 ? 255 : 70);
+                 p.fillPath(s, fill);
+                 p.drawPath(s);
+             }
+             p.drawLine(QPointF(20, 6), QPointF(20, 19));
+             p.drawLine(QPointF(18.5, 6), QPointF(21.5, 6));
+             p.drawLine(QPointF(18.5, 19), QPointF(21.5, 19));
+         }},
         {QStringLiteral("volume3d"), [](QPainter& p, const QColor&, const QColor& a) {
              QPainterPath top, left, right;
              top.moveTo(12, 3); top.lineTo(20, 7.5); top.lineTo(12, 12); top.lineTo(4, 7.5); top.closeSubpath();
@@ -242,7 +257,7 @@ const std::map<QString, Draw>& table()
 
 class VectorIconEngine : public QIconEngine {
 public:
-    explicit VectorIconEngine(const QString& name) : m_name(name) {}
+    explicit VectorIconEngine(const QString& name, const QString& badge = {}) : m_name(name), m_badge(badge) {}
     void paint(QPainter* p, const QRect& rect, QIcon::Mode mode, QIcon::State) override
     {
         const auto it = table().find(m_name);
@@ -259,6 +274,17 @@ public:
         p->setPen(QPen(fg, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p->setBrush(Qt::NoBrush);
         it->second(*p, fg, accent);
+        if (!m_badge.isEmpty()) {   // selo azul no canto (ex.: "D" = ferramenta do botão direito)
+            p->setPen(Qt::NoPen);
+            p->setBrush(QColor(60, 130, 255));
+            p->drawEllipse(QRectF(14, 14, 10, 10));
+            QFont f = p->font();
+            f.setPixelSize(8);
+            f.setBold(true);
+            p->setFont(f);
+            p->setPen(Qt::white);
+            p->drawText(QRectF(14, 14, 10, 10), Qt::AlignCenter, m_badge);
+        }
         p->restore();
     }
     QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override
@@ -269,10 +295,10 @@ public:
         paint(&p, QRect(QPoint(0, 0), size), mode, state);
         return pm;
     }
-    QIconEngine* clone() const override { return new VectorIconEngine(m_name); }
+    QIconEngine* clone() const override { return new VectorIconEngine(m_name, m_badge); }
 
 private:
-    QString m_name;
+    QString m_name, m_badge;
 };
 
 } // namespace
@@ -280,6 +306,11 @@ private:
 QIcon icons::get(const QString& name)
 {
     return QIcon(new VectorIconEngine(name));
+}
+
+QIcon icons::withBadge(const QString& name, const QString& badge)
+{
+    return QIcon(new VectorIconEngine(name, badge));
 }
 
 QStringList icons::names()

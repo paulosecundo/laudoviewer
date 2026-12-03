@@ -23,6 +23,9 @@ public:
     int imageCount() const { return m_series ? int(m_series->images.size()) : 0; }
 
     void setIndex(int i);
+    // Ferramentas dos botões direito e do meio (o esquerdo usa setTool)
+    void setButtonTool(Qt::MouseButton button, Tool t);
+    Tool buttonTool(Qt::MouseButton button) const;
     void setTool(Tool t);
     void setActive(bool a);
     bool isActive() const { return m_active; }
@@ -160,7 +163,8 @@ private:
     // Interação do mouse
     Qt::MouseButton m_dragButton = Qt::NoButton;
     QPoint m_lastPos, m_pressPos;
-    double m_scrollAccum = 0;   // ferramenta Rolar: pixels arrastados ainda sem trocar de imagem
+    double m_scrollAccum = 0;
+    Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;   // ferramenta Rolar: pixels arrastados ainda sem trocar de imagem
     Tool m_dragTool = Tool::WindowLevel;
     bool m_hasDraft = false;
     Measurement m_draft;

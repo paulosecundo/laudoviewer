@@ -134,6 +134,21 @@ void Viewport::setTool(Tool t)
     update();
 }
 
+void Viewport::setButtonTool(Qt::MouseButton button, Tool t)
+{
+    if (button == Qt::RightButton)
+        m_rightTool = t;
+    else if (button == Qt::MiddleButton)
+        m_middleTool = t;
+    else
+        setTool(t);
+}
+
+Tool Viewport::buttonTool(Qt::MouseButton button) const
+{
+    return button == Qt::RightButton ? m_rightTool : button == Qt::MiddleButton ? m_middleTool : m_tool;
+}
+
 void Viewport::setActive(bool a)
 {
     if (m_active == a)
@@ -1002,29 +1017,32 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     if (e->button() == Qt::LeftButton)
         m_dragTool = (e->modifiers() & Qt::ShiftModifier) ? Tool::WindowLevel : m_tool;
     else if (e->button() == Qt::MiddleButton)
-        m_dragTool = Tool::Pan;
+        m_dragTool = m_middleTool;
     else if (e->button() == Qt::RightButton)
-        m_dragTool = Tool::Zoom;
+        m_dragTool = m_rightTool;
+    else {
+        m_dragButton = Qt::NoButton;
+        return;
+    }
 
-    if (m_image && e->button() == Qt::LeftButton && m_dragTool == Tool::Magnifier) {
+    if (m_image && m_dragTool == Tool::Magnifier) {
         m_magnifying = true;
         m_magPos = e->pos();
         setCursor(Qt::BlankCursor);
         update();
         return;
     }
-    if (m_image && e->button() == Qt::LeftButton && m_dragTool == Tool::Crosshair
-        && (e->modifiers() & Qt::ControlModifier)) {
+    if (m_image && m_dragTool == Tool::Crosshair && (e->modifiers() & Qt::ControlModifier)) {
         m_rotating = crosshairAngle(e->pos(), &m_rotAngle);
         return;
     }
-    if (m_image && e->button() == Qt::LeftButton && m_dragTool == Tool::Crosshair) {
+    if (m_image && m_dragTool == Tool::Crosshair) {
         Vec3 w;
         if (worldAt(e->pos(), w))
             emit crosshairMoved(this, w);
         return;
     }
-    if (!m_image || e->button() != Qt::LeftButton || !isMeasurementTool(m_dragTool))
+    if (!m_image || !isMeasurementTool(m_dragTool))
         return;
 
     const QPointF ip = screenToImage(e->pos());
@@ -1067,7 +1085,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
         return;
     }
     if (m_hasDraft && m_image && m_draft.type == Tool::Bidimensional && m_draft.pts.size() == 4) {
-        if (m_dragButton == Qt::LeftButton) {
+        if (m_dragButton != Qt::NoButton) {
             m_draft.pts[3] = measure::perpendicularEnd(m_draft.pts[0], m_draft.pts[1], m_draft.pts[2],
                                                        screenToImage(e->pos()), *m_image);
             update();
@@ -1076,7 +1094,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     }
     if (m_hasDraft && m_image) {
         const QPointF ip = screenToImage(e->pos());
-        if (isClickTool(m_draft.type) || m_dragButton == Qt::LeftButton) {
+        if (isClickTool(m_draft.type) || (m_dragButton != Qt::NoButton && m_dragTool == m_draft.type)) {
             m_draft.pts.last() = ip;
             update();
         }
@@ -1085,7 +1103,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
         return;
     if (m_dragTool == Tool::Crosshair && m_rotating) {
         double a = 0;
-        if (m_dragButton == Qt::LeftButton && crosshairAngle(e->pos(), &a)) {
+        if (crosshairAngle(e->pos(), &a)) {
             double delta = a - m_rotAngle;
             while (delta > 3.14159265358979) delta -= 2 * 3.14159265358979;
             while (delta < -3.14159265358979) delta += 2 * 3.14159265358979;
@@ -1097,7 +1115,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     }
     if (m_dragTool == Tool::Crosshair) {
         Vec3 w;
-        if (m_dragButton == Qt::LeftButton && worldAt(e->pos(), w))
+        if (worldAt(e->pos(), w))
             emit crosshairMoved(this, w);
         return;
     }
@@ -1146,9 +1164,9 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
 
 void Viewport::mouseReleaseEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton)
+    if (e->button() == m_dragButton)
         m_rotating = false;
-    if (m_magnifying && e->button() == Qt::LeftButton) {
+    if (m_magnifying && e->button() == m_dragButton) {
         m_magnifying = false;
         setCursor(isMeasurementTool(m_tool) || m_tool == Tool::Crosshair ? Qt::CrossCursor : Qt::ArrowCursor);
         update();

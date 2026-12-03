@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0] — 2026-12-03
+
+- **Lista de séries** mostra só a descrição da série (Series Description) ao lado da miniatura; número, modalidade e
+  quantidade de imagens ficam na dica.
+- **Ferramenta por botão do mouse**: clique direito num ícone da barra coloca a ferramenta no botão direito (selo
+  azul "D"); menus para o botão direito e o do meio. Qualquer ferramenta, inclusive medidas, rolar e lupa. Gravado
+  nas configurações e mostrado na barra de status.
+- **Botão de reconstrução** na barra: plano (original, axial, coronal, sagital), modo (fino, média, MIP, MinIP) e
+  espessura do quadro ativo.
+- **Várias janelas** (`Ctrl+Shift+N`, *Visualizar › Nova janela*): para duas telas, com rolagem, janela/nível e
+  zoom sincronizados entre as janelas.
+
 ## [0.15.0] — 2026-12-03
 
 - **Layout em grade**: o botão de layout mostra uma grade de quadros; passar o mouse escolhe linhas × colunas

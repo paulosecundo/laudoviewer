@@ -17,6 +17,11 @@
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
 #include "ui/Viewport.h"
+#include "ui/SeriesBrowser.h"
+#include "ui/Measurement.h"
+#include "core/Mpr.h"
+#include <QMenu>
+#include <QTreeWidget>
 
 class InterfaceTest : public QObject {
     Q_OBJECT
@@ -51,6 +56,8 @@ private slots:
             t.orientation = "1\\0\\0\\0\\1\\0";
             t.position = QByteArray("0\\0\\") + QByteArray::number(-2.0 * i);
             t.description = "AXIAL";
+            t.frameOfRef = "1.2.826.0.1.99.76.9";
+            t.pixel = [i](int x, int y) { return Uint16(100 + (x + y + i) % 50); };
             QVERIFY(writeTestImage(m_dir.filePath(QStringLiteral("%1.dcm").arg(i)), t));
         }
         // Exame com 5 séries de 3 imagens (preenchimento dos quadros novos)
@@ -126,6 +133,137 @@ private slots:
             move(p->cellRect(3, 4).center());
             p->grab().save(qEnvironmentVariable("LAUDO_SHOT_LAYOUT"));
         }
+    }
+
+    void seriesListLabels()
+    {
+        MainWindow w;
+        QVERIFY(open(w));
+        QTreeWidget* tree = w.seriesBrowser();
+        QTreeWidgetItem* study = tree->topLevelItem(0);
+        QVERIFY(study && study->childCount() == 1);
+        QCOMPARE(study->child(0)->text(0), QStringLiteral("AXIAL"));   // só a descrição da série
+        QVERIFY(study->child(0)->toolTip(0).contains(QStringLiteral("40 imagem")));
+    }
+
+    void mouseButtonTools()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        QCOMPARE(w.buttonTool(Qt::RightButton), Tool::Zoom);
+        QCOMPARE(w.buttonTool(Qt::MiddleButton), Tool::Pan);
+        // Botão direito com a distância, esquerdo com a janela
+        w.setButtonTool(Qt::RightButton, Tool::Length);
+        QCOMPARE(v->buttonTool(Qt::RightButton), Tool::Length);
+        const QString key = v->currentRef()->key();
+        const int before = int(MeasurementStore::forImage(key).size());
+        const QPoint c = v->rect().center();
+        QTest::mousePress(v, Qt::RightButton, Qt::NoModifier, c);
+        QTest::mouseMove(v, c + QPoint(40, 0));
+        QTest::mouseMove(v, c + QPoint(80, 0));
+        QTest::mouseRelease(v, Qt::RightButton, Qt::NoModifier, c + QPoint(80, 0));
+        QCOMPARE(int(MeasurementStore::forImage(key).size()), before + 1);
+        QCOMPARE(MeasurementStore::forImage(key).back().type, Tool::Length);
+        // Botão do meio com rolar
+        w.setButtonTool(Qt::MiddleButton, Tool::Scroll);
+        const int idx = v->index();
+        QTest::mousePress(v, Qt::MiddleButton, Qt::NoModifier, c);
+        for (int dy = 10; dy <= 80; dy += 10)
+            QTest::mouseMove(v, c + QPoint(0, dy));
+        QTest::mouseRelease(v, Qt::MiddleButton, Qt::NoModifier, c + QPoint(0, 80));
+        QVERIFY(v->index() > idx);
+        // Gravado nas configurações; clique direito no ícone da barra escolhe o botão direito
+        QCOMPARE(AppSettings::load().rightButtonTool, int(Tool::Length));
+        QWidget* zoomBtn = w.toolbar()->widgetForAction(w.commandAction(QStringLiteral("ferramenta_zoom")));
+        QVERIFY(zoomBtn);
+        QTest::mousePress(zoomBtn, Qt::RightButton);
+        QCOMPARE(w.buttonTool(Qt::RightButton), Tool::Zoom);
+        QCOMPARE(w.buttonTool(Qt::LeftButton), Tool::WindowLevel);   // o esquerdo não mudou
+        w.setButtonTool(Qt::MiddleButton, Tool::Pan);
+    }
+
+    void reconButton()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        QVERIFY(w.reconMenu());
+        QSignalSpy ready(&w, &MainWindow::mprReady);
+        const QString source = v->series()->seriesUid;
+        w.setReconMode(int(mpr::Mode::Mip));
+        QTRY_VERIFY_WITH_TIMEOUT(ready.count() >= 1, 20000);
+        mpr::Spec spec;
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.mode, mpr::Mode::Mip);
+        QCOMPARE(spec.thickness, 10.0);
+        w.setReconThickness(5);
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.thickness, 5.0);
+        QCOMPARE(spec.mode, mpr::Mode::Mip);
+        w.setReconMode(int(mpr::Mode::MinIp));
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.mode, mpr::Mode::MinIp);
+        QCOMPARE(spec.thickness, 5.0);
+        w.setReconPlane(int(mpr::Plane::Coronal));
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.plane, mpr::Plane::Coronal);
+        QCOMPARE(spec.thickness, 5.0);
+        // O menu marca o estado atual
+        emit w.reconMenu()->aboutToShow();
+        QStringList checked;
+        for (QAction* a : w.reconMenu()->actions())
+            if (a->isChecked())
+                checked << a->text();
+        QCOMPARE(checked, QStringList({QStringLiteral("Coronal"), QStringLiteral("MinIP (mínima intensidade)"),
+                                       QStringLiteral("5 mm")}));
+        w.setReconMode(-1);
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.thickness, 0.0);
+        w.setReconPlane(int(mpr::Plane::Original));
+        QCOMPARE(v->series()->seriesUid, source);   // volta aos cortes adquiridos
+    }
+
+    void secondWindow()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        QCOMPARE(MainWindow::windows().size(), 1);
+        MainWindow* w2 = w.openNewWindow();
+        QVERIFY(w2 && w2->isSecondary());
+        QCOMPARE(MainWindow::windows().size(), 2);
+        QVERIFY(QTest::qWaitForWindowExposed(w2));
+        Viewport* v2 = w2->activeViewport();
+        QTRY_VERIFY(v2->currentImage());
+        QCOMPARE(v2->series()->seriesUid, v->series()->seriesUid);   // estudo de uma série só
+        // Rolagem sincronizada entre as janelas
+        w.setSync(true);
+        v->setIndex(5);
+        QCOMPARE(v2->index(), 5);
+        v2->setIndex(30);
+        QCOMPARE(v->index(), 30);
+        // Zoom sincronizado (botão direito = zoom)
+        w.setSyncZoom(true);
+        QVERIFY(w2->findChildren<QAction*>().size() > 0);
+        const double z0 = v2->zoom();
+        const QPoint c = v->rect().center();
+        QTest::mousePress(v, Qt::RightButton, Qt::NoModifier, c);
+        QTest::mouseMove(v, c - QPoint(0, 60));
+        QTest::mouseRelease(v, Qt::RightButton, Qt::NoModifier, c - QPoint(0, 60));
+        QVERIFY(v->zoom() > z0 * 1.2);
+        QCOMPARE(v2->zoom(), v->zoom());
+        // Desligar numa janela desliga nas outras
+        w2->setSync(false);
+        v->setIndex(10);
+        QCOMPARE(v2->index(), 30);
+        w.setSync(true);
+        w.setSyncZoom(false);
+        // Fechar a extra: some da lista e a rolagem segue funcionando
+        w2->close();
+        QTRY_COMPARE(MainWindow::windows().size(), 1);
+        v->setIndex(12);
+        QCOMPARE(v->index(), 12);
     }
 
     void iconsRender()

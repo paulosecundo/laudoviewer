@@ -21,8 +21,8 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Lupa** e **sincronização** de rolagem, janela/nível e zoom entre viewports.
 - **Calibração:** TC/RM, detector de RX/MG (sinalizada na tela) e regiões de ultrassom.
 - **Laudo:** `Ctrl+C` copia a imagem com as medidas para colar no laudo, e há exportação PNG/JPEG e visualizador de tags.
-- **Interface:** barra de ferramentas com ícones, ferramenta de rolar imagens (`G`) e atalhos de teclado
-  personalizáveis.
+- **Interface:** barra de ferramentas com ícones, ferramenta de rolar imagens (`G`), atalhos de teclado
+  personalizáveis, ferramenta escolhida para cada botão do mouse e várias janelas sincronizadas (duas telas).
 - **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
 - **Hanging protocols:** mamografia em 4 incidências costas com costas (automático), mamografia atual × anterior,
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.

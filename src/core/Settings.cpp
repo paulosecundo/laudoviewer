@@ -37,6 +37,8 @@ AppSettings AppSettings::load()
     a.serverAutoStart = s.value(QStringLiteral("servidorAutomatico"), a.serverAutoStart).toBool();
     a.autoFetchPrior = s.value(QStringLiteral("buscarAnterior"), a.autoFetchPrior).toBool();
     a.toolbarText = s.value(QStringLiteral("nomesNaBarra"), a.toolbarText).toBool();
+    a.rightButtonTool = s.value(QStringLiteral("botaoDireito"), a.rightButtonTool).toInt();
+    a.middleButtonTool = s.value(QStringLiteral("botaoMeio"), a.middleButtonTool).toInt();
     s.beginGroup(QStringLiteral("atalhos"));
     for (const QString& k : s.childKeys())
         a.shortcuts[k] = s.value(k).toString();
@@ -94,6 +96,8 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("servidorAutomatico"), serverAutoStart);
     s.setValue(QStringLiteral("buscarAnterior"), autoFetchPrior);
     s.setValue(QStringLiteral("nomesNaBarra"), toolbarText);
+    s.setValue(QStringLiteral("botaoDireito"), rightButtonTool);
+    s.setValue(QStringLiteral("botaoMeio"), middleButtonTool);
     s.remove(QStringLiteral("atalhos"));
     s.beginGroup(QStringLiteral("atalhos"));
     for (const auto& kv : shortcuts)

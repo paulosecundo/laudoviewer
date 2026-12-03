@@ -33,13 +33,27 @@ class EnhancementCurveDialog;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    explicit MainWindow(QWidget* parent = nullptr);
+    // secondary = janela extra (Janela › Nova janela): mostra os mesmos exames, sem banco nem servidor próprios
+    explicit MainWindow(QWidget* parent = nullptr, bool secondary = false);
+    // Abre outra janela com os exames desta (para a segunda tela). A rolagem, a janela/nível e o zoom
+    // sincronizados valem entre todas as janelas.
+    MainWindow* openNewWindow();
+    static QList<MainWindow*> windows();
+    bool isSecondary() const { return m_secondary; }
     ~MainWindow() override;
 
     void loadPaths(const QStringList& paths);
     void setLayoutGrid(int rows, int cols);
     // Layout escolhido pelo usuário: também preenche os quadros novos com as séries que não estão na tela
     void chooseLayout(int rows, int cols);
+    // Ferramenta de cada botão do mouse (esquerdo = setTool). Também: clique direito num ícone de ferramenta.
+    void setButtonTool(Qt::MouseButton button, Tool t);
+    Tool buttonTool(Qt::MouseButton button) const;
+    // Reconstrução do quadro ativo (botão da barra): plano, modo (fino, média, MIP, MinIP) e espessura
+    void setReconPlane(int plane);          // mpr::Plane; Original volta à série adquirida quando fino
+    void setReconMode(int mode);            // -1 = corte fino; senão mpr::Mode
+    void setReconThickness(double mm);      // 0 = corte fino
+    QMenu* reconMenu() const { return m_reconMenu; }
     int layoutRows() const { return m_rows; }
     int layoutCols() const { return m_cols; }
     class LayoutPicker* layoutPicker() const { return m_layoutPicker; }
@@ -56,6 +70,7 @@ public:
     int pageIndex() const { return m_pageIndex; }
     int pageCount() const { return int(m_pages.size()); }
     MeasurementPanel* measurementPanel() const { return m_measPanel; }
+    void setSync(bool on);   // rolagem sincronizada (vale para todas as janelas)
     void setSyncWindow(bool on);
     void setSyncZoom(bool on);
 
@@ -85,6 +100,7 @@ public:
     void applyShortcutOverrides(const std::map<QString, QString>& overrides);   // grava nas configurações
     QAction* commandAction(const QString& id) const;
     QToolBar* toolbar() const { return m_toolbar; }
+    SeriesBrowser* seriesBrowser() const { return m_browser; }
 
     // Banco de exames e rede
     StudyDatabase* studyDatabase() const { return m_db.get(); }
@@ -118,6 +134,15 @@ private:
     };
     std::vector<Command> m_commands;
     QToolBar* m_toolbar = nullptr;
+    Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;
+    QActionGroup* m_rightGroup = nullptr;
+    QActionGroup* m_middleGroup = nullptr;
+    QLabel* m_mouseLabel = nullptr;
+    QMenu* m_reconMenu = nullptr;
+    int m_slabMode = 1;   // último modo de placa escolhido (MIP)
+    void updateReconMenu();
+    void updateMouseIndicator();
+    bool eventFilter(QObject* o, QEvent* e) override;
     class LayoutPicker* m_layoutPicker = nullptr;
     void buildUi();
     void buildActions();
@@ -134,7 +159,6 @@ private:
     void applyPreset(int i);
     void applyPage(const HangingPage& page);
     void rebuildLinks();
-    void setSync(bool on);
     void onWindowChanged(Viewport* v);
     void onViewChanged(Viewport* v);
     void rebuildWindowMenu();
@@ -162,7 +186,10 @@ private:
     bool m_maximized = false;
     Tool m_tool = Tool::WindowLevel;
     bool m_sync = true;
-    bool m_syncing = false;
+    static inline bool m_syncing = false;   // comum a todas as janelas (evita eco na sincronização)
+    bool m_secondary = false;
+    QVector<Viewport*> syncViewports() const;   // quadros visíveis de todas as janelas
+    void rebuildLinksLocal();
     bool m_loading = false;
     QLabel* m_cursorLabel = nullptr;
     QActionGroup* m_toolGroup = nullptr;

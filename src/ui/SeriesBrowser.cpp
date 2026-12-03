@@ -20,6 +20,8 @@ SeriesBrowser::SeriesBrowser(QWidget* parent) : QTreeWidget(parent)
     setDragDropMode(QAbstractItemView::DragOnly);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setIndentation(12);
+    setWordWrap(true);   // descrições longas em até 3 linhas ao lado da miniatura
+    setTextElideMode(Qt::ElideRight);
     connect(this, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
         const QString uid = item->data(0, Qt::UserRole).toString();
         if (!uid.isEmpty())
@@ -45,10 +47,14 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
         sitem->setFont(0, f);
         for (const SeriesPtr& s : st->series) {
             auto* it = new QTreeWidgetItem(sitem);
-            it->setText(0, QStringLiteral("S%1 %2\n%3  [%4 img]")
-                               .arg(s->seriesNumber)
-                               .arg(s->modality, s->description.isEmpty() ? QStringLiteral("(sem descrição)") : s->description)
-                               .arg(s->images.size()));
+            // Só a descrição da série (Series Description); sem ela, o número da série
+            const QString desc = s->description.trimmed();
+            it->setText(0, desc.isEmpty() ? QStringLiteral("Série %1").arg(s->seriesNumber) : desc);
+            it->setToolTip(0, QStringLiteral("%1\nSérie %2 · %3 · %4 imagem(ns)")
+                                  .arg(desc.isEmpty() ? QStringLiteral("(sem descrição)") : desc)
+                                  .arg(s->seriesNumber)
+                                  .arg(s->modality)
+                                  .arg(s->images.size()));
             it->setData(0, Qt::UserRole, s->seriesUid);
             it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
             it->setSizeHint(0, QSize(0, kThumb + 6));
