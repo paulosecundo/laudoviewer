@@ -1,4 +1,7 @@
 #include "Volume3DWindow.h"
+#include "core/GpuVolumeRender.h"
+#include "core/Settings.h"
+#include <QThread>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -113,12 +116,42 @@ void Volume3DCanvas::setCamera(const vr::Camera& c)
     rerender(false);
 }
 
+Volume3DCanvas::~Volume3DCanvas()
+{
+    vr::gpu::releaseGrid(m_grid.get());
+}
+
+QImage Volume3DCanvas::renderImage(int downscale, bool* gpu) const
+{
+    const vr::Preset& p = vr::presets()[size_t(m_preset)];
+    const int w = std::max(1, width()), h = std::max(1, height());
+    vr::RenderOptions o = options();
+    if (appSettings().useGpu) {
+        QImage img = vr::gpu::render(m_grid, m_cam, p, w, h, o);
+        if (!img.isNull()) {
+            if (gpu)
+                *gpu = true;
+            return img;
+        }
+    }
+    if (gpu)
+        *gpu = false;
+    o.downscale = downscale;
+    return vr::render(*m_grid, m_cam, p, w, h, o);
+}
+
+QString Volume3DCanvas::backend() const
+{
+    if (m_usedGpu)
+        return QStringLiteral("GPU: %1").arg(vr::gpu::rendererName());
+    return QStringLiteral("CPU: %1 núcleos").arg(QThread::idealThreadCount());
+}
+
 QImage Volume3DCanvas::renderFull() const
 {
     if (!m_grid)
         return {};
-    return vr::render(*m_grid, m_cam, vr::presets()[size_t(m_preset)], std::max(1, width()), std::max(1, height()),
-                      options());
+    return renderImage(1, nullptr);
 }
 
 void Volume3DCanvas::rerender(bool interactive)
@@ -126,12 +159,16 @@ void Volume3DCanvas::rerender(bool interactive)
     if (!m_grid || width() <= 0 || height() <= 0)
         return;
     // Durante o arrasto, resolução reduzida; ao soltar, a imagem final
-    vr::RenderOptions o = options();
-    o.downscale = interactive ? 3 : 1;
-    m_image = vr::render(*m_grid, m_cam, vr::presets()[size_t(m_preset)], width(), height(), o);
+    // Na GPU a imagem já sai na resolução final; na CPU, resolução reduzida durante o arrasto e a final ao soltar
+    const bool wasGpu = m_usedGpu;
+    m_image = renderImage(interactive ? 3 : 1, &m_usedGpu);
     update();
-    if (interactive)
+    if (interactive && !m_usedGpu)
         m_fullTimer->start();
+    if (wasGpu != m_usedGpu || !m_backendKnown) {
+        m_backendKnown = true;
+        emit backendChanged(backend());
+    }
 }
 
 void Volume3DCanvas::showEvent(QShowEvent*)
@@ -350,6 +387,7 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
     connect(m_presets, &QComboBox::currentIndexChanged, m_canvas, &Volume3DCanvas::setPreset);
     connect(m_presets, &QComboBox::currentIndexChanged, this, &Volume3DWindow::updateInfo);
     connect(m_canvas, &Volume3DCanvas::shiftChanged, this, &Volume3DWindow::updateInfo);
+    connect(m_canvas, &Volume3DCanvas::backendChanged, this, &Volume3DWindow::updateInfo);
     updateInfo();
 }
 
@@ -378,8 +416,8 @@ void Volume3DWindow::updateInfo()
                                  .arg(m_canvas->shift() > 0 ? QStringLiteral("+") : QString())
                                  .arg(br.toString(m_canvas->shift(), 'f', 0));
     m_info->setText(QStringLiteral("Arrastar: girar · Shift+arrastar: limiar · botão direito ou roda: zoom · "
-                                   "meio: mover · 1–6: vistas · voxel %1 mm%2")
-                        .arg(br.toString(m_grid ? m_grid->spacing : 0, 'f', 2), shift));
+                                   "meio: mover · 1–6: vistas · voxel %1 mm%2 · %3")
+                        .arg(br.toString(m_grid ? m_grid->spacing : 0, 'f', 2), shift, m_canvas->backend()));
 }
 
 bool Volume3DWindow::saveImage(const QString& path) const

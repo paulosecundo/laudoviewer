@@ -1,4 +1,5 @@
 #include "SettingsDialog.h"
+#include "core/GpuVolumeRender.h"
 #include "core/DicomNetwork.h"
 
 #include <QCheckBox>
@@ -77,6 +78,14 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     vf->addRow(m_syncWindow);
     vf->addRow(m_syncZoom);
     vf->addRow(m_smooth);
+    m_gpu = new QCheckBox(QStringLiteral("Usar a placa de vídeo (GPU) no Volume 3D"));
+    m_gpu->setObjectName(QStringLiteral("usarGpu"));
+    m_gpu->setChecked(cur.useGpu);
+    m_gpu->setToolTip(vr::gpu::available()
+                          ? QStringLiteral("Placa detectada: %1").arg(vr::gpu::rendererName())
+                          : QStringLiteral("Sem aceleração disponível (%1): o 3D usa todos os núcleos do processador")
+                                .arg(vr::gpu::lastError()));
+    vf->addRow(m_gpu);
     vf->addRow(m_overlay);
     m_magSize = new QSpinBox;
     m_magSize->setRange(120, 600);
@@ -260,6 +269,7 @@ AppSettings SettingsDialog::result() const
     a.syncWindowDefault = m_syncWindow->isChecked();
     a.syncZoomDefault = m_syncZoom->isChecked();
     a.smoothInterpolation = m_smooth->isChecked();
+    a.useGpu = m_gpu->isChecked();
     a.showOverlay = m_overlay->isChecked();
     a.magnifierSize = m_magSize->value();
     a.magnifierFactor = m_magFactor->value();

@@ -14,6 +14,10 @@ class Volume3DCanvas : public QWidget {
     Q_OBJECT
 public:
     explicit Volume3DCanvas(QWidget* parent = nullptr);
+    ~Volume3DCanvas() override;
+    // Onde a última imagem foi calculada: "GPU: <placa>" ou "CPU: n núcleos"
+    QString backend() const;
+    bool usedGpu() const { return m_usedGpu; }
     void setGrid(const GridPtr& grid);
     void replaceGrid(const GridPtr& grid);   // mantém câmera, preset e recorte (ex.: remover mesa)
     // Caixa de recorte (frações de cada eixo) e corte frontal (0 = frente do volume, 1 = fundo)
@@ -33,6 +37,7 @@ public:
 
 signals:
     void shiftChanged(double shift);
+    void backendChanged(const QString& backend);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -45,6 +50,9 @@ protected:
 
 private:
     void rerender(bool interactive);
+    QImage renderImage(int downscale, bool* gpu) const;
+    bool m_usedGpu = false;
+    bool m_backendKnown = false;
     GridPtr m_grid;
     vr::Camera m_cam;
     int m_preset = 0;

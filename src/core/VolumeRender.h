@@ -86,6 +86,12 @@ QImage render(const VolumeGrid& grid, const Camera& cam, const Preset& preset, i
 // Profundidade do volume ao longo da direção de visão: [min, max] em mm a partir do centro
 void depthRange(const VolumeGrid& grid, const Camera& cam, double* minDepth, double* maxDepth);
 
+// Tabela da função de transferência (4096 entradas RGBA, cor 0..1 e opacidade por passo de stepMm), usada pela
+// CPU e pela GPU; índice = valor quantizado / 16
+std::vector<float> transferTable(const Preset& preset, const VolumeGrid& grid, double shift, double stepMm);
+// Janela da MIP (valores reais): entre o 1º e o 2º ponto do preset
+void mipWindow(const Preset& preset, const VolumeGrid& grid, double shift, double* lo, double* hi);
+
 // TC: remove a mesa e o que estiver fora do corpo. Em cada corte axial fica só o maior componente conexo
 // acima de -500 HU (com uma margem de 2 voxels); o resto vira ar. Devolve uma nova grade.
 GridPtr removeTable(const VolumeGrid& grid);

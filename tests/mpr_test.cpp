@@ -8,6 +8,7 @@
 #include "core/ImageCache.h"
 #include "core/Mpr.h"
 #include "core/VolumeRender.h"
+#include "core/GpuVolumeRender.h"
 #include "ui/Volume3DWindow.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -227,6 +228,55 @@ private slots:
         const QPointF b = pixelOf(img2, bright);
         QVERIFY(img2->valueAt(int(std::lround(b.x())), int(std::lround(b.y()))) > 400.0f);
         mpr::releaseVolume(id);
+    }
+
+    // GPU (OpenGL): mesma imagem que a CPU; sem OpenGL 3.3, a janela 3D usa a CPU sem erro
+    void gpuRendering()
+    {
+        const VolumePtr vol = mpr::buildVolume(m_series);
+        QVERIFY(vol);
+        const GridPtr grid = vr::buildGrid(*vol, 64);
+        Volume3DWindow win(grid, QStringLiteral("teste"));
+        win.resize(500, 400);
+        win.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win));
+        QTRY_VERIFY(!win.canvas()->lastImage().isNull());
+        if (!vr::gpu::available()) {
+            QVERIFY(!vr::gpu::lastError().isEmpty());
+            QVERIFY(!win.canvas()->usedGpu());
+            QVERIFY(win.canvas()->backend().startsWith(QStringLiteral("CPU")));
+            QSKIP(qPrintable(QStringLiteral("GPU indisponível: ") + vr::gpu::lastError()));
+        }
+        qInfo() << "GPU:" << vr::gpu::rendererName();
+        QVERIFY(win.canvas()->usedGpu());
+        QVERIFY(win.canvas()->backend().startsWith(QStringLiteral("GPU")));
+        const int w = 160, h = 120;
+        for (int preset : {0, int(vr::presets().size()) - 1}) {   // TC osso/tecidos e MIP
+            const vr::Preset& p = vr::presets()[size_t(preset)];
+            for (vr::View view : {vr::View::Anterior, vr::View::Right}) {
+                const vr::Camera cam = vr::standardView(view, *grid, w, h);
+                vr::RenderOptions o;
+                o.cropMax = Vec3(1, 0.8, 1);
+                const QImage cpu = vr::render(*grid, cam, p, w, h, o);
+                const QImage gpu = vr::gpu::render(grid, cam, p, w, h, o);
+                QVERIFY(!gpu.isNull());
+                QCOMPARE(gpu.size(), cpu.size());
+                double diff = 0, energy = 0;
+                for (int y = 0; y < h; ++y)
+                    for (int x = 0; x < w; ++x) {
+                        const QRgb a = cpu.pixel(x, y), b = gpu.pixel(x, y);
+                        diff += std::abs(qRed(a) - qRed(b)) + std::abs(qGreen(a) - qGreen(b)) + std::abs(qBlue(a) - qBlue(b));
+                        energy += qRed(a) + qGreen(a) + qBlue(a);
+                    }
+                QVERIFY(energy > 0);
+                QVERIFY2(diff / (3.0 * w * h) < 4.0, qPrintable(QString::number(diff / (3.0 * w * h))));
+            }
+        }
+        // configuração desligada: volta para a CPU
+        appSettings().useGpu = false;
+        win.canvas()->setPreset(0);
+        QVERIFY(!win.canvas()->usedGpu());
+        appSettings().useGpu = true;
     }
 
     void volumeRendering()

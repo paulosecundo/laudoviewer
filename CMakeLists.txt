@@ -8,7 +8,7 @@ set(CMAKE_AUTOMOC ON)
 
 option(LAUDO_BUILD_TESTS "Compila o teste de interface (Qt Test)" ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Sql)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Sql OpenGL)
 find_package(DCMTK CONFIG REQUIRED)
 find_package(OpenJPEG CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -31,6 +31,7 @@ set(CORE_SOURCES
     src/core/Mpr.h               src/core/Mpr.cpp
     src/core/EnhancedFrames.h    src/core/EnhancedFrames.cpp
     src/core/VolumeRender.h      src/core/VolumeRender.cpp
+    src/core/GpuVolumeRender.h   src/core/GpuVolumeRender.cpp
     src/core/Jpeg2000.h          src/core/Jpeg2000.cpp
     src/core/MrMetadata.h        src/core/MrMetadata.cpp
     src/core/DerivedImages.h     src/core/DerivedImages.cpp
@@ -57,7 +58,7 @@ set(CORE_SOURCES
 # Biblioteca interna: usada pelo executável e pelos testes
 add_library(laudo_core STATIC ${CORE_SOURCES})
 target_include_directories(laudo_core PUBLIC src)
-target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Sql DCMTK::DCMTK openjp2 ZLIB::ZLIB)
+target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Sql Qt6::OpenGL DCMTK::DCMTK openjp2 ZLIB::ZLIB)
 target_include_directories(laudo_core PRIVATE ${OPENJPEG_INCLUDE_DIRS})
 if(MSVC)
     target_compile_options(laudo_core PUBLIC /utf-8 /W3)

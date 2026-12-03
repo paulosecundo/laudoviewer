@@ -281,6 +281,28 @@ bool intersectBox(const Vec3& o, const Vec3& d, const Vec3& lo, const Vec3& hi, 
 
 } // namespace
 
+std::vector<float> vr::transferTable(const Preset& preset, const VolumeGrid& grid, double shift, double stepMm)
+{
+    const auto lut = buildLut(preset, grid, shift, stepMm);
+    std::vector<float> out;
+    out.reserve(lut.size() * 4);
+    for (const LutEntry& e : lut)
+        out.insert(out.end(), {e.r, e.g, e.b, e.a});
+    return out;
+}
+
+void vr::mipWindow(const Preset& preset, const VolumeGrid& grid, double shift, double* lo, double* hi)
+{
+    *lo = 0;
+    *hi = 1;
+    if (preset.points.size() >= 2) {
+        *lo = pointValue(preset, grid, preset.points[0].value, shift);
+        *hi = pointValue(preset, grid, preset.points[1].value, shift);
+        if (*hi <= *lo)
+            *hi = *lo + 1;
+    }
+}
+
 QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& preset, int width, int height,
                   double shift, int downscale)
 {

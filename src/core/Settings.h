@@ -21,6 +21,7 @@ struct AppSettings {
     bool syncWindowDefault = true;   // propaga janela/nível entre séries da mesma modalidade
     bool syncZoomDefault = false;    // propaga zoom/posição
     bool smoothInterpolation = true;
+    bool useGpu = true;                 // 3D na placa de vídeo (OpenGL), com volta automática para a CPU
     bool showOverlay = true;
     int magnifierSize = 260;         // px
     double magnifierFactor = 2.5;

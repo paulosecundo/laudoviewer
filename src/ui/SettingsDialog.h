@@ -27,6 +27,7 @@ private:
     QCheckBox* m_syncWindow;
     QCheckBox* m_syncZoom;
     QCheckBox* m_smooth;
+    QCheckBox* m_gpu;
     QCheckBox* m_overlay;
     QSpinBox* m_magSize;
     QDoubleSpinBox* m_magFactor;

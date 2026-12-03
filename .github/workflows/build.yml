@@ -13,13 +13,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dependências
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev zlib1g-dev dcmtk
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev zlib1g-dev dcmtk libgl-dev xvfb libgl1-mesa-dri
       - name: Compilar
         run: cmake --preset linux && cmake --build build/linux -j4
       - name: Testar
         env:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build/linux --output-on-failure
+      - name: Renderização 3D na GPU (OpenGL do Mesa sob Xvfb)
+        run: xvfb-run -a build/linux/mpr_test gpuRendering
 
   windows:
     name: Windows (executável)

@@ -27,6 +27,7 @@ AppSettings AppSettings::load()
     a.syncWindowDefault = s.value(QStringLiteral("syncWindow"), a.syncWindowDefault).toBool();
     a.syncZoomDefault = s.value(QStringLiteral("syncZoom"), a.syncZoomDefault).toBool();
     a.smoothInterpolation = s.value(QStringLiteral("smooth"), a.smoothInterpolation).toBool();
+    a.useGpu = s.value(QStringLiteral("usarGpu"), a.useGpu).toBool();
     a.showOverlay = s.value(QStringLiteral("overlay"), a.showOverlay).toBool();
     a.magnifierSize = s.value(QStringLiteral("magnifierSize"), a.magnifierSize).toInt();
     a.magnifierFactor = s.value(QStringLiteral("magnifierFactor"), a.magnifierFactor).toDouble();
@@ -86,6 +87,7 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("syncWindow"), syncWindowDefault);
     s.setValue(QStringLiteral("syncZoom"), syncZoomDefault);
     s.setValue(QStringLiteral("smooth"), smoothInterpolation);
+    s.setValue(QStringLiteral("usarGpu"), useGpu);
     s.setValue(QStringLiteral("overlay"), showOverlay);
     s.setValue(QStringLiteral("magnifierSize"), magnifierSize);
     s.setValue(QStringLiteral("magnifierFactor"), magnifierFactor);
