@@ -36,6 +36,8 @@
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
+#include "Icons.h"
+#include "ShortcutDialog.h"
 #include <QToolButton>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -822,8 +824,10 @@ void MainWindow::buildActions()
 {
     auto* tb = addToolBar(QStringLiteral("Ferramentas"));
     tb->setObjectName(QStringLiteral("mainToolbar"));
-    tb->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    tb->setToolButtonStyle(appSettings().toolbarText ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly);
+    tb->setIconSize(QSize(26, 26));
     tb->setMovable(false);
+    m_toolbar = tb;
 
     // Arquivo
     QMenu* file = menuBar()->addMenu(QStringLiteral("&Arquivo"));
@@ -841,33 +845,44 @@ void MainWindow::buildActions()
     file->addAction(QStringLiteral("Exportar imagem..."), QKeySequence(QStringLiteral("Ctrl+E")), this, &MainWindow::exportImage);
     file->addAction(QStringLiteral("Copiar imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this, &MainWindow::copyImage);
     file->addSeparator();
-    file->addAction(QStringLiteral("Configurações..."), QKeySequence(QStringLiteral("Ctrl+,")), this, &MainWindow::openSettings);
+    QAction* aSettings = file->addAction(QStringLiteral("Configurações..."), QKeySequence(QStringLiteral("Ctrl+,")), this,
+                                         &MainWindow::openSettings);
+    aSettings->setIcon(icons::get(QStringLiteral("settings")));
+    aSettings->setIconText(QStringLiteral("Config."));
+    file->addAction(QStringLiteral("Atalhos de teclado..."), this, &MainWindow::openShortcutDialog);
     file->addSeparator();
     file->addAction(QStringLiteral("Sair"), QKeySequence(QStringLiteral("Ctrl+Q")), this, &QWidget::close);
-    tb->addAction(aOpen);
+    aOpen->setIcon(icons::get(QStringLiteral("open")));
+    aOpen->setIconText(QStringLiteral("Abrir"));
+    aDb->setIcon(icons::get(QStringLiteral("database")));
     aDb->setIconText(QStringLiteral("Banco"));
+    aPacs->setIcon(icons::get(QStringLiteral("pacs")));
     aPacs->setIconText(QStringLiteral("PACS"));
+    tb->addAction(aOpen);
     tb->addAction(aDb);
     tb->addAction(aPacs);
-    aOpen->setText(QStringLiteral("Abrir"));
     tb->addSeparator();
 
     // Ferramentas (exclusivas)
     QMenu* tools = menuBar()->addMenu(QStringLiteral("&Ferramentas"));
     m_toolGroup = new QActionGroup(this);
-    struct ToolDef { Tool t; const char* label; const char* key; };
+    struct ToolDef { Tool t; const char* label; const char* key; const char* icon; const char* id; };
     const ToolDef defs[] = {
-        {Tool::WindowLevel, "W/L", "W"}, {Tool::Pan, "Mover", "P"}, {Tool::Zoom, "Zoom", "Z"},
-        {Tool::Length, "Distância", "D"}, {Tool::Angle, "Ângulo", "A"}, {Tool::Cobb, "Cobb", "C"},
-        {Tool::Ellipse, "Elipse", "E"}, {Tool::Rectangle, "Retângulo", "B"}, {Tool::Probe, "Sonda", "X"},
-        {Tool::Arrow, "Seta", "S"}, {Tool::Bidimensional, "Bidimensional", "Q"}, {Tool::Magnifier, "Lupa", "L"},
-        {Tool::Crosshair, "Cruz (MPR)", "J"},
+        {Tool::WindowLevel, "W/L", "W", "wl", "janela"},       {Tool::Scroll, "Rolar", "G", "scroll", "rolar"},
+        {Tool::Pan, "Mover", "P", "pan", "mover"},             {Tool::Zoom, "Zoom", "Z", "zoom", "zoom"},
+        {Tool::Length, "Distância", "D", "length", "distancia"}, {Tool::Angle, "Ângulo", "A", "angle", "angulo"},
+        {Tool::Cobb, "Cobb", "C", "cobb", "cobb"},             {Tool::Ellipse, "Elipse", "E", "ellipse", "elipse"},
+        {Tool::Rectangle, "Retângulo", "B", "rectangle", "retangulo"}, {Tool::Probe, "Sonda", "X", "probe", "sonda"},
+        {Tool::Arrow, "Seta", "S", "arrow", "seta"},           {Tool::Bidimensional, "Bidimensional", "Q", "bidim", "bidimensional"},
+        {Tool::Magnifier, "Lupa", "L", "magnifier", "lupa"},   {Tool::Crosshair, "Cruz (MPR)", "J", "crosshair", "cruz"},
     };
     for (const ToolDef& d : defs) {
-        QAction* a = tools->addAction(QString::fromUtf8(d.label));
+        QAction* a = tools->addAction(toolName(d.t));
+        a->setObjectName(QStringLiteral("ferramenta_") + QLatin1String(d.id));
+        a->setIconText(QString::fromUtf8(d.label));
+        a->setIcon(icons::get(QString::fromLatin1(d.icon)));
         a->setCheckable(true);
         a->setShortcut(QKeySequence(QString::fromLatin1(d.key)));
-        a->setToolTip(toolName(d.t) + QStringLiteral(" (") + QString::fromLatin1(d.key) + QLatin1Char(')'));
         a->setChecked(d.t == m_tool);
         a->setData(int(d.t));
         m_toolGroup->addAction(a);
@@ -882,6 +897,8 @@ void MainWindow::buildActions()
     QMenu* layouts = view->addMenu(QStringLiteral("Layout"));
     auto* layoutBtn = new QToolButton;
     layoutBtn->setText(QStringLiteral("Layout"));
+    layoutBtn->setToolTip(QStringLiteral("Layout (número de quadros)"));
+    layoutBtn->setIcon(icons::get(QStringLiteral("layout")));
     layoutBtn->setPopupMode(QToolButton::InstantPopup);
     layoutBtn->setMenu(layouts);
     const QPair<int, int> grids[] = {{1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {2, 3}, {3, 3}};
@@ -946,16 +963,28 @@ void MainWindow::buildActions()
     QAction* aMax = view->addAction(QStringLiteral("Maximizar viewport"));
     aMax->setShortcut(QKeySequence(QStringLiteral("F")));
     connect(aMax, &QAction::triggered, this, [this]() { toggleMaximize(m_active); });
+    QAction* aToolbarText = view->addAction(QStringLiteral("Nomes sob os ícones da barra"));
+    aToolbarText->setCheckable(true);
+    aToolbarText->setChecked(appSettings().toolbarText);
+    connect(aToolbarText, &QAction::toggled, this, [this](bool on) {
+        appSettings().toolbarText = on;
+        appSettings().save();
+        m_toolbar->setToolButtonStyle(on ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly);
+    });
+    aSync->setIcon(icons::get(QStringLiteral("sync")));
+    aSync->setIconText(QStringLiteral("Sinc."));
+    aTags->setIcon(icons::get(QStringLiteral("tags")));
+    aTags->setIconText(QStringLiteral("Tags"));
     tb->addAction(aSync);
-    aSync->setText(QStringLiteral("Sinc."));
     tb->addAction(aTags);
-    aTags->setText(QStringLiteral("Tags"));
 
     // Janela (presets de TC)
     m_windowMenu = menuBar()->addMenu(QStringLiteral("&Janela"));
     rebuildWindowMenu();
     auto* presetBtn = new QToolButton;
-    presetBtn->setText(QStringLiteral("Janelas TC"));
+    presetBtn->setText(QStringLiteral("Janelas"));
+    presetBtn->setToolTip(QStringLiteral("Janelas de TC predefinidas (teclas 1 a 9; 0 = janela do exame)"));
+    presetBtn->setIcon(icons::get(QStringLiteral("presets")));
     presetBtn->setPopupMode(QToolButton::InstantPopup);
     presetBtn->setMenu(m_windowMenu);
     tb->addWidget(presetBtn);
@@ -983,9 +1012,11 @@ void MainWindow::buildActions()
     proto->addAction(QStringLiteral("Página anterior"), QKeySequence(QStringLiteral("Shift+N")), this,
                      [this]() { showPage(m_pageIndex - 1); });
     tb->addSeparator();
+    aMammo->setIcon(icons::get(QStringLiteral("mammo")));
+    aMammo->setIconText(QStringLiteral("Mamo"));
+    aCompare->setIcon(icons::get(QStringLiteral("prior")));
+    aCompare->setIconText(QStringLiteral("Anterior"));
     tb->addAction(aMammo);
-    aMammo->setText(QStringLiteral("Mamo"));
-    aMammo->setToolTip(QStringLiteral("Mamografia: 4 incidências (M)"));
     tb->addAction(aCompare);
 
     // Reconstrução
@@ -1033,13 +1064,126 @@ void MainWindow::buildActions()
                      [this]() { setTool(Tool::Crosshair); });
     recon->addAction(QStringLiteral("Restaurar planos (axial, coronal, sagital)"), QKeySequence(QStringLiteral("Alt+0")),
                      this, &MainWindow::resetMprPlanes);
+    aMpr->setIcon(icons::get(QStringLiteral("mpr")));
+    a3d->setIcon(icons::get(QStringLiteral("volume3d")));
     tb->addAction(aMpr);
     tb->addAction(a3d);
-    aCompare->setText(QStringLiteral("Anterior"));
-    aCompare->setToolTip(QStringLiteral("Comparar com exame anterior (K)"));
+    tb->addSeparator();
+    tb->addAction(aSettings);
+
+    // Botões com menu acompanham o estilo da barra (só ícone ou ícone com nome)
+    for (QToolButton* b : {layoutBtn, presetBtn}) {
+        b->setToolButtonStyle(tb->toolButtonStyle());
+        b->setIconSize(tb->iconSize());
+        connect(tb, &QToolBar::toolButtonStyleChanged, b, &QToolButton::setToolButtonStyle);
+    }
 
     QMenu* help = menuBar()->addMenu(QStringLiteral("Aj&uda"));
     help->addAction(QStringLiteral("Atalhos e mouse"), QKeySequence(Qt::Key_F1), this, &MainWindow::showShortcuts);
+
+    collectCommands();
+    applyShortcuts();
+}
+
+// ---------------------------------------------------------------- atalhos personalizáveis
+
+namespace {
+QString cleanLabel(QString t)
+{
+    t.remove(QLatin1Char('&'));
+    if (t.endsWith(QLatin1String("...")))
+        t.chop(3);
+    return t.trimmed();
+}
+
+// Chave estável para as configurações: só letras e números sem acento
+QString commandId(const QString& group, const QString& label)
+{
+    const QString src = (cleanLabel(group) + QLatin1Char('_') + label).normalized(QString::NormalizationForm_D);
+    QString out;
+    for (const QChar c : src) {
+        if (c.isLetterOrNumber() && c.unicode() < 128)
+            out += c.toLower();
+        else if (!c.isMark() && !out.endsWith(QLatin1Char('_')))
+            out += QLatin1Char('_');
+    }
+    while (out.endsWith(QLatin1Char('_')))
+        out.chop(1);
+    return out;
+}
+} // namespace
+
+void MainWindow::collectCommands()
+{
+    m_commands.clear();
+    QSet<QAction*> seen;
+    std::function<void(QMenu*, const QString&)> walk = [&](QMenu* menu, const QString& group) {
+        for (QAction* a : menu->actions()) {
+            if (a->isSeparator())
+                continue;
+            if (a->menu()) {
+                if (a->menu() != m_windowMenu)   // presets de TC: recriados ao mudar as configurações
+                    walk(a->menu(), group + QStringLiteral(" › ") + cleanLabel(a->text()));
+                continue;
+            }
+            if (seen.contains(a))
+                continue;
+            seen.insert(a);
+            Command c;
+            c.action = a;
+            c.group = group;
+            c.tip = cleanLabel(a->text());
+            c.id = a->objectName().isEmpty() ? commandId(group, c.tip) : a->objectName();
+            c.defaultKey = a->shortcut();
+            m_commands.push_back(c);
+        }
+    };
+    for (QAction* top : menuBar()->actions())
+        if (top->menu() && top->menu() != m_windowMenu)
+            walk(top->menu(), cleanLabel(top->text()));
+}
+
+void MainWindow::applyShortcuts()
+{
+    const auto& over = appSettings().shortcuts;
+    for (Command& c : m_commands) {
+        const auto it = over.find(c.id);
+        const QKeySequence k = it != over.end() ? QKeySequence(it->second, QKeySequence::PortableText) : c.defaultKey;
+        c.action->setShortcut(k);
+        c.action->setToolTip(k.isEmpty() ? c.tip : QStringLiteral("%1 (%2)").arg(c.tip, k.toString(QKeySequence::NativeText)));
+    }
+}
+
+std::vector<ShortcutEntry> MainWindow::shortcutEntries() const
+{
+    std::vector<ShortcutEntry> out;
+    for (const Command& c : m_commands)
+        out.push_back({c.id, c.group, c.tip, c.defaultKey, c.action->shortcut()});
+    return out;
+}
+
+void MainWindow::applyShortcutOverrides(const std::map<QString, QString>& overrides)
+{
+    appSettings().shortcuts = overrides;
+    appSettings().save();
+    applyShortcuts();
+}
+
+QAction* MainWindow::commandAction(const QString& id) const
+{
+    for (const Command& c : m_commands)
+        if (c.id == id)
+            return c.action;
+    return nullptr;
+}
+
+void MainWindow::openShortcutDialog()
+{
+    ShortcutDialog dlg(shortcutEntries(), this);
+    if (dlg.exec() == QDialog::Accepted) {
+        applyShortcutOverrides(dlg.overrides());
+        statusBar()->showMessage(QStringLiteral("Atalhos salvos"), 5000);
+    }
 }
 
 // ---------------------------------------------------------------- layout e viewports
@@ -1494,8 +1638,8 @@ void MainWindow::showShortcuts()
         "Meio: mover &nbsp;|&nbsp; Direito: zoom<br>"
         "Roda: rolar cortes &nbsp;|&nbsp; Ctrl + roda: zoom<br>"
         "Duplo clique: maximizar viewport<br><br>"
-        "<b>Ferramentas</b><br>"
-        "W janela/nível · P mover · Z zoom · D distância · A ângulo · C Cobb<br>"
+        "<b>Ferramentas</b> (atalhos padrão; troque em Arquivo › Atalhos de teclado)<br>"
+        "W janela/nível · G rolar imagens · P mover · Z zoom · D distância · A ângulo · C Cobb<br>"
         "E elipse · B retângulo · X sonda · S seta · Q bidimensional · L lupa<br>"
         "Del apaga medida sob o cursor · Ctrl+Del apaga todas · Esc cancela<br><br>"
         "<b>Protocolos</b><br>"

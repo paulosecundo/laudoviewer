@@ -1,5 +1,6 @@
 #pragma once
 #include <QString>
+#include <map>
 #include <vector>
 #include "WindowPresets.h"
 
@@ -23,6 +24,10 @@ struct AppSettings {
     bool showOverlay = true;
     int magnifierSize = 260;         // px
     double magnifierFactor = 2.5;
+    bool toolbarText = false;        // nomes sob os ícones da barra de ferramentas
+    // Atalhos trocados pelo usuário: id do comando → tecla (QKeySequence::PortableText; vazio = sem atalho).
+    // Comandos ausentes usam o atalho padrão.
+    std::map<QString, QString> shortcuts;
 
     // Banco de exames e rede DICOM
     QString libraryDir;              // vazio = Documentos/LaudoViewer/Biblioteca

@@ -36,6 +36,11 @@ AppSettings AppSettings::load()
     a.localPort = s.value(QStringLiteral("porta"), a.localPort).toInt();
     a.serverAutoStart = s.value(QStringLiteral("servidorAutomatico"), a.serverAutoStart).toBool();
     a.autoFetchPrior = s.value(QStringLiteral("buscarAnterior"), a.autoFetchPrior).toBool();
+    a.toolbarText = s.value(QStringLiteral("nomesNaBarra"), a.toolbarText).toBool();
+    s.beginGroup(QStringLiteral("atalhos"));
+    for (const QString& k : s.childKeys())
+        a.shortcuts[k] = s.value(k).toString();
+    s.endGroup();
     const int nn = s.beginReadArray(QStringLiteral("estacoes"));
     for (int i = 0; i < nn; ++i) {
         s.setArrayIndex(i);
@@ -88,6 +93,12 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("porta"), localPort);
     s.setValue(QStringLiteral("servidorAutomatico"), serverAutoStart);
     s.setValue(QStringLiteral("buscarAnterior"), autoFetchPrior);
+    s.setValue(QStringLiteral("nomesNaBarra"), toolbarText);
+    s.remove(QStringLiteral("atalhos"));
+    s.beginGroup(QStringLiteral("atalhos"));
+    for (const auto& kv : shortcuts)
+        s.setValue(kv.first, kv.second);
+    s.endGroup();
     s.remove(QStringLiteral("estacoes"));
     s.beginWriteArray(QStringLiteral("estacoes"), int(nodes.size()));
     for (int i = 0; i < int(nodes.size()); ++i) {

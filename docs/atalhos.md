@@ -19,9 +19,15 @@ Na janela/nível, arrastar na horizontal muda a largura (WW) e na vertical muda 
 
 ## Ferramentas
 
+As teclas abaixo são as padrão. Em **Arquivo › Atalhos de teclado** dá para trocar o atalho de qualquer ferramenta ou
+comando de menu (clique no atalho e pressione a nova tecla; ✕ deixa sem atalho; "Restaurar padrões" volta ao
+original). Atalhos repetidos não são aceitos. A barra mostra só ícones; passe o mouse para ver o nome e o atalho, ou
+ligue **Visualizar › Nomes sob os ícones da barra**.
+
 | Tecla | Ferramenta | Como usar |
 |---|---|---|
 | `W` | Janela/nível | arrastar |
+| `G` | Rolar imagens | arrastar para baixo avança, para cima volta (a altura da imagem percorre a série; séries curtas, mais devagar) |
 | `P` | Mover | arrastar |
 | `Z` | Zoom | arrastar para cima/baixo |
 | `D` | Distância | arrastar |

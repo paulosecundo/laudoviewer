@@ -160,6 +160,7 @@ private:
     // Interação do mouse
     Qt::MouseButton m_dragButton = Qt::NoButton;
     QPoint m_lastPos, m_pressPos;
+    double m_scrollAccum = 0;   // ferramenta Rolar: pixels arrastados ainda sem trocar de imagem
     Tool m_dragTool = Tool::WindowLevel;
     bool m_hasDraft = false;
     Measurement m_draft;

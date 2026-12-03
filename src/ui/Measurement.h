@@ -7,7 +7,7 @@
 #include <QVector>
 #include "core/ImageLoader.h"
 
-enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair };
+enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair, Scroll };
 
 QString toolName(Tool t);
 bool isMeasurementTool(Tool t);

@@ -10,12 +10,18 @@
 #include "core/DicomModel.h"
 #include "core/HangingProtocol.h"
 #include "core/Settings.h"
+#include "ShortcutDialog.h"
+#include <QKeySequence>
+#include <map>
+#include <vector>
 
 class QGridLayout;
 class QLabel;
 class QActionGroup;
 class MeasurementPanel;
 class QMenu;
+class QToolBar;
+class QAction;
 class SeriesBrowser;
 class StoreServer;
 class StudyBrowser;
@@ -68,6 +74,12 @@ public:
     // Emitem dceSeriesReady com o número de séries criadas (0 e a mensagem em caso de erro).
     void openSubtraction() { computeDce(false); }
     void openDceMaps() { computeDce(true); }
+    // Atalhos de teclado personalizáveis (Arquivo › Atalhos de teclado)
+    void openShortcutDialog();
+    std::vector<ShortcutEntry> shortcutEntries() const;
+    void applyShortcutOverrides(const std::map<QString, QString>& overrides);   // grava nas configurações
+    QAction* commandAction(const QString& id) const;
+    QToolBar* toolbar() const { return m_toolbar; }
 
     // Banco de exames e rede
     StudyDatabase* studyDatabase() const { return m_db.get(); }
@@ -92,6 +104,15 @@ protected:
 
 private:
     void computeDce(bool maps);
+    void collectCommands();
+    void applyShortcuts();
+    struct Command {
+        QString id, group, tip;
+        QAction* action = nullptr;
+        QKeySequence defaultKey;
+    };
+    std::vector<Command> m_commands;
+    QToolBar* m_toolbar = nullptr;
     void buildUi();
     void buildActions();
     void setActive(Viewport* v);

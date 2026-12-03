@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.13.1 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.14.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,6 +38,8 @@ set(CORE_SOURCES
     src/core/Perfusion.h         src/core/Perfusion.cpp
     src/core/ZipArchive.h        src/core/ZipArchive.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
+    src/ui/Icons.h               src/ui/Icons.cpp
+    src/ui/ShortcutDialog.h      src/ui/ShortcutDialog.cpp
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/Volume3DWindow.h      src/ui/Volume3DWindow.cpp
     src/ui/EnhancementCurveDialog.h src/ui/EnhancementCurveDialog.cpp
@@ -94,6 +96,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(zip_test tests/zip_test.cpp tests/TestDicom.h)
     target_link_libraries(zip_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME zip_test COMMAND zip_test)
+    add_executable(interface_test tests/interface_test.cpp tests/TestDicom.h)
+    target_link_libraries(interface_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME interface_test COMMAND interface_test)
 endif()
 
 # Instalação / implantação no Windows (copia DLLs do Qt com windeployqt)

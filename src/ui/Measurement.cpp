@@ -22,6 +22,7 @@ QString toolName(Tool t)
     case Tool::Magnifier: return QStringLiteral("Lupa");
     case Tool::Bidimensional: return QStringLiteral("Bidimensional");
     case Tool::Crosshair: return QStringLiteral("Cruz (MPR)");
+    case Tool::Scroll: return QStringLiteral("Rolar imagens");
     }
     return {};
 }

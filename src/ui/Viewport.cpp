@@ -128,7 +128,9 @@ void Viewport::setTool(Tool t)
 {
     m_tool = t;
     m_hasDraft = false;
-    setCursor(isMeasurementTool(t) || t == Tool::Crosshair ? Qt::CrossCursor : Qt::ArrowCursor);
+    setCursor(isMeasurementTool(t) || t == Tool::Crosshair ? Qt::CrossCursor
+              : t == Tool::Scroll                         ? Qt::SizeVerCursor
+                                                          : Qt::ArrowCursor);
     update();
 }
 
@@ -996,6 +998,7 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     setFocus();
     m_lastPos = m_pressPos = e->pos();
     m_dragButton = e->button();
+    m_scrollAccum = 0;
     if (e->button() == Qt::LeftButton)
         m_dragTool = (e->modifiers() & Qt::ShiftModifier) ? Tool::WindowLevel : m_tool;
     else if (e->button() == Qt::MiddleButton)
@@ -1122,6 +1125,20 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
         update();
         emit viewChanged(this);
         break;
+    case Tool::Scroll: {
+        // Arrastar para baixo avança. Séries curtas: mais pixels por imagem; longas: a altura toda percorre a série.
+        const int n = imageCount();
+        if (n < 2)
+            break;
+        const double step = std::clamp(double(height()) / n, 2.0, 20.0);
+        m_scrollAccum += d.y();
+        const int slices = int(m_scrollAccum / step);
+        if (slices != 0) {
+            m_scrollAccum -= slices * step;
+            setIndex(std::clamp(m_index + slices, 0, n - 1));
+        }
+        break;
+    }
     default:
         break;
     }

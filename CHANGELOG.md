@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.14.0] — 2026-12-03
+
+- **Barra de ferramentas com ícones** no lugar dos nomes (desenhados pelo programa, nítidos em qualquer escala de
+  tela). A dica mostra o nome e o atalho; *Visualizar › Nomes sob os ícones da barra* mostra também os nomes.
+  Botão de configurações na barra.
+- **Ferramenta Rolar imagens** (`G`): arrastar com o botão esquerdo troca de corte, como a roda do mouse, e pode ser
+  alternada com as outras ferramentas durante a leitura.
+- **Atalhos personalizáveis** (*Arquivo › Atalhos de teclado*): qualquer ferramenta ou comando de menu, com busca,
+  aviso de atalho repetido e "Restaurar padrões". Gravados nas configurações.
+- Teste `interface_test`.
+
 ## [0.13.1] — 2026-12-03
 
 - **Exames em .zip**: abrir arquivos (`Ctrl+Shift+O`), arrastar e soltar, linha de comando ou uma pasta que contenha

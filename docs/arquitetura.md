@@ -12,6 +12,7 @@
 │   ├─ SettingsDialog ─ configurações                             │
 │   ├─ Volume3DWindow ─ janela do volume 3D                       │
 │   ├─ EnhancementCurveDialog ─ curva de realce                   │
+│   ├─ ShortcutDialog ─ atalhos; Icons ─ ícones vetoriais         │
 │   └─ TagDialog ─ tags DICOM                                     │
 │ Measurement ─ tipos de medida, cálculos (mm, °, estatística ROI)│
 └───────────────────────────────┬─────────────────────────────────┘

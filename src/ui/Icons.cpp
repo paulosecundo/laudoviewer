@@ -1,0 +1,291 @@
+#include "Icons.h"
+
+#include <QIconEngine>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
+#include <QtMath>
+#include <functional>
+#include <map>
+
+namespace {
+
+using Draw = std::function<void(QPainter&, const QColor& fg, const QColor& accent)>;
+
+// Seta com ponta, de a para b
+void arrowLine(QPainter& p, QPointF a, QPointF b, double head = 3.2)
+{
+    p.drawLine(a, b);
+    const double ang = std::atan2(b.y() - a.y(), b.x() - a.x());
+    const QPointF l = b - QPointF(std::cos(ang - 0.5), std::sin(ang - 0.5)) * head;
+    const QPointF r = b - QPointF(std::cos(ang + 0.5), std::sin(ang + 0.5)) * head;
+    p.drawLine(b, l);
+    p.drawLine(b, r);
+}
+
+const std::map<QString, Draw>& table()
+{
+    static const std::map<QString, Draw> t = {
+        {QStringLiteral("open"), [](QPainter& p, const QColor&, const QColor& a) {
+             QPainterPath f;
+             f.moveTo(3, 6); f.lineTo(9, 6); f.lineTo(11, 8); f.lineTo(20, 8); f.lineTo(20, 19); f.lineTo(3, 19);
+             f.closeSubpath();
+             p.drawPath(f);
+             p.setBrush(a);
+             QPainterPath front;
+             front.moveTo(3, 19); front.lineTo(6, 11); front.lineTo(22, 11); front.lineTo(20, 19); front.closeSubpath();
+             p.drawPath(front);
+         }},
+        {QStringLiteral("database"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawEllipse(QRectF(5, 3, 14, 5));
+             p.drawLine(QPointF(5, 5.5), QPointF(5, 18.5));
+             p.drawLine(QPointF(19, 5.5), QPointF(19, 18.5));
+             p.drawArc(QRectF(5, 9, 14, 5), 180 * 16, 180 * 16);
+             p.drawArc(QRectF(5, 16, 14, 5), 180 * 16, 180 * 16);
+             p.setPen(QPen(a, 2));
+             p.drawPoint(QPointF(16, 12));
+         }},
+        {QStringLiteral("pacs"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             p.drawEllipse(QRectF(3, 3, 18, 18));
+             p.drawEllipse(QRectF(8, 3, 8, 18));
+             p.drawLine(QPointF(3, 12), QPointF(21, 12));
+             p.setPen(QPen(a, 1.6));
+             p.drawLine(QPointF(4.5, 7.5), QPointF(19.5, 7.5));
+             p.drawLine(QPointF(4.5, 16.5), QPointF(19.5, 16.5));
+             Q_UNUSED(fg);
+         }},
+        {QStringLiteral("wl"), [](QPainter& p, const QColor& fg, const QColor&) {
+             p.drawEllipse(QRectF(4, 4, 16, 16));
+             QPainterPath half;
+             half.moveTo(12, 4);
+             half.arcTo(QRectF(4, 4, 16, 16), 90, 180);
+             half.closeSubpath();
+             p.fillPath(half, fg);
+         }},
+        {QStringLiteral("pan"), [](QPainter& p, const QColor&, const QColor&) {
+             arrowLine(p, {12, 12}, {12, 3});
+             arrowLine(p, {12, 12}, {12, 21});
+             arrowLine(p, {12, 12}, {3, 12});
+             arrowLine(p, {12, 12}, {21, 12});
+         }},
+        {QStringLiteral("zoom"), [](QPainter& p, const QColor&, const QColor&) {
+             p.drawEllipse(QRectF(3, 3, 13, 13));
+             p.drawLine(QPointF(14, 14), QPointF(21, 21));
+             p.drawLine(QPointF(6.5, 9.5), QPointF(12.5, 9.5));
+             p.drawLine(QPointF(9.5, 6.5), QPointF(9.5, 12.5));
+         }},
+        {QStringLiteral("length"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawLine(QPointF(4, 20), QPointF(20, 4));
+             p.drawLine(QPointF(2, 18), QPointF(6, 22));
+             p.drawLine(QPointF(18, 2), QPointF(22, 6));
+             p.setPen(QPen(a, 1.4));
+             for (double k : {0.3, 0.5, 0.7})
+                 p.drawLine(QPointF(4 + 16 * k - 1.5, 20 - 16 * k - 1.5), QPointF(4 + 16 * k + 1.5, 20 - 16 * k + 1.5));
+         }},
+        {QStringLiteral("angle"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawLine(QPointF(4, 19), QPointF(20, 19));
+             p.drawLine(QPointF(4, 19), QPointF(16, 5));
+             p.setPen(QPen(a, 1.6));
+             p.drawArc(QRectF(-4, 11, 16, 16), 0, 50 * 16);
+         }},
+        {QStringLiteral("cobb"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawLine(QPointF(3, 6), QPointF(13, 3));
+             p.drawLine(QPointF(3, 18), QPointF(13, 21));
+             p.setPen(QPen(a, 1.4, Qt::DashLine));
+             p.drawLine(QPointF(8, 4.5), QPointF(20, 12));
+             p.drawLine(QPointF(8, 19.5), QPointF(20, 12));
+         }},
+        {QStringLiteral("ellipse"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawEllipse(QRectF(3, 6, 18, 12));
+             p.setPen(QPen(a, 2.2, Qt::SolidLine, Qt::RoundCap));
+             p.drawPoint(QPointF(12, 12));
+         }},
+        {QStringLiteral("rectangle"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawRect(QRectF(4, 6, 16, 12));
+             p.setPen(QPen(a, 2.2, Qt::SolidLine, Qt::RoundCap));
+             p.drawPoint(QPointF(12, 12));
+         }},
+        {QStringLiteral("probe"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawLine(QPointF(12, 2), QPointF(12, 8));
+             p.drawLine(QPointF(12, 16), QPointF(12, 22));
+             p.drawLine(QPointF(2, 12), QPointF(8, 12));
+             p.drawLine(QPointF(16, 12), QPointF(22, 12));
+             p.setBrush(a);
+             p.setPen(Qt::NoPen);
+             p.drawEllipse(QPointF(12, 12), 2.2, 2.2);
+         }},
+        {QStringLiteral("arrow"), [](QPainter& p, const QColor&, const QColor&) {
+             arrowLine(p, {20, 20}, {5, 5}, 6);
+         }},
+        {QStringLiteral("bidim"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawLine(QPointF(3, 12), QPointF(21, 12));
+             p.drawLine(QPointF(3, 10), QPointF(3, 14));
+             p.drawLine(QPointF(21, 10), QPointF(21, 14));
+             p.setPen(QPen(a, 1.8));
+             p.drawLine(QPointF(12, 5), QPointF(12, 19));
+             p.drawLine(QPointF(10, 5), QPointF(14, 5));
+             p.drawLine(QPointF(10, 19), QPointF(14, 19));
+         }},
+        {QStringLiteral("magnifier"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawRect(QRectF(3, 3, 18, 18));
+             p.setPen(QPen(a, 1.8));
+             p.drawEllipse(QRectF(7, 7, 10, 10));
+             p.drawLine(QPointF(15.5, 15.5), QPointF(19, 19));
+         }},
+        {QStringLiteral("crosshair"), [](QPainter& p, const QColor&, const QColor&) {
+             p.setPen(QPen(QColor(230, 70, 70), 1.8));
+             p.drawLine(QPointF(2, 12), QPointF(9, 12));
+             p.drawLine(QPointF(15, 12), QPointF(22, 12));
+             p.setPen(QPen(QColor(80, 140, 255), 1.8));
+             p.drawLine(QPointF(12, 2), QPointF(12, 9));
+             p.drawLine(QPointF(12, 15), QPointF(12, 22));
+         }},
+        {QStringLiteral("scroll"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Pilha de cortes com seta para cima e para baixo
+             for (int i = 0; i < 3; ++i) {
+                 QPainterPath s;
+                 const double y = 14 - i * 4;
+                 s.moveTo(2, y + 3); s.lineTo(7, y); s.lineTo(15, y); s.lineTo(10, y + 3); s.closeSubpath();
+                 QColor fill = fg;
+                 fill.setAlpha(70);
+                 p.fillPath(s, i == 1 ? a : fill);
+                 p.drawPath(s);
+             }
+             p.setPen(QPen(fg, 1.8));
+             arrowLine(p, {19.5, 12}, {19.5, 3}, 3);
+             arrowLine(p, {19.5, 12}, {19.5, 21}, 3);
+         }},
+        {QStringLiteral("layout"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawRect(QRectF(3, 3, 18, 18));
+             p.drawLine(QPointF(12, 3), QPointF(12, 21));
+             p.drawLine(QPointF(3, 12), QPointF(21, 12));
+             p.fillRect(QRectF(4, 4, 7, 7), a);
+         }},
+        {QStringLiteral("sync"), [](QPainter& p, const QColor&, const QColor&) {
+             p.drawArc(QRectF(4, 4, 16, 16), 30 * 16, 150 * 16);
+             p.drawArc(QRectF(4, 4, 16, 16), 210 * 16, 150 * 16);
+             p.drawLine(QPointF(4.6, 9.5), QPointF(4.4, 13.8));
+             p.drawLine(QPointF(4.6, 9.5), QPointF(8.3, 11.5));
+             p.drawLine(QPointF(19.4, 14.5), QPointF(19.6, 10.2));
+             p.drawLine(QPointF(19.4, 14.5), QPointF(15.7, 12.5));
+         }},
+        {QStringLiteral("tags"), [](QPainter& p, const QColor&, const QColor& a) {
+             QPainterPath t;
+             t.moveTo(3, 4); t.lineTo(12, 4); t.lineTo(21, 13); t.lineTo(13, 21); t.lineTo(3, 11); t.closeSubpath();
+             p.drawPath(t);
+             p.setBrush(a);
+             p.drawEllipse(QPointF(7.5, 8.5), 1.6, 1.6);
+         }},
+        {QStringLiteral("presets"), [](QPainter& p, const QColor& fg, const QColor&) {
+             // Escala de cinza (janelas predefinidas)
+             p.drawRect(QRectF(3, 5, 18, 14));
+             for (int i = 0; i < 4; ++i) {
+                 const int g = 40 + i * 60;
+                 p.fillRect(QRectF(3.5 + i * 4.3, 5.5, 4.3, 13), QColor(g, g, g));
+             }
+             p.setPen(QPen(fg, 1.6));
+             p.setBrush(Qt::NoBrush);
+             p.drawRect(QRectF(3, 5, 18, 14));
+         }},
+        {QStringLiteral("mammo"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawLine(QPointF(11, 3), QPointF(11, 21));
+             p.drawArc(QRectF(1, 5, 9, 14), 90 * 16, 180 * 16);
+             p.drawLine(QPointF(5.5, 5), QPointF(10, 5));
+             p.drawLine(QPointF(5.5, 19), QPointF(10, 19));
+             p.drawArc(QRectF(14, 5, 9, 14), -90 * 16, 180 * 16);
+             p.drawLine(QPointF(13, 5), QPointF(18.5, 5));
+             p.drawLine(QPointF(13, 19), QPointF(18.5, 19));
+             p.setPen(QPen(a, 2.2, Qt::SolidLine, Qt::RoundCap));
+             p.drawPoint(QPointF(6, 12));
+         }},
+        {QStringLiteral("prior"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawArc(QRectF(4, 4, 16, 16), 120 * 16, 300 * 16);
+             p.drawLine(QPointF(3.5, 5.5), QPointF(4.4, 9.4));
+             p.drawLine(QPointF(4.4, 9.4), QPointF(8.3, 8.6));
+             p.setPen(QPen(a, 1.8));
+             p.drawLine(QPointF(12, 12), QPointF(12, 7.5));
+             p.drawLine(QPointF(12, 12), QPointF(15, 14));
+         }},
+        {QStringLiteral("mpr"), [](QPainter& p, const QColor&, const QColor&) {
+             p.setPen(QPen(QColor(230, 70, 70), 1.6));
+             p.drawRect(QRectF(3, 9, 12, 12));        // axial
+             p.setPen(QPen(QColor(80, 140, 255), 1.6));
+             p.drawRect(QRectF(9, 3, 12, 12));        // coronal
+             p.setPen(QPen(QColor(240, 200, 60), 1.6));
+             p.drawLine(QPointF(3, 9), QPointF(9, 3));
+             p.drawLine(QPointF(15, 21), QPointF(21, 15));
+         }},
+        {QStringLiteral("volume3d"), [](QPainter& p, const QColor&, const QColor& a) {
+             QPainterPath top, left, right;
+             top.moveTo(12, 3); top.lineTo(20, 7.5); top.lineTo(12, 12); top.lineTo(4, 7.5); top.closeSubpath();
+             left.moveTo(4, 7.5); left.lineTo(12, 12); left.lineTo(12, 21); left.lineTo(4, 16.5); left.closeSubpath();
+             right.moveTo(20, 7.5); right.lineTo(12, 12); right.lineTo(12, 21); right.lineTo(20, 16.5); right.closeSubpath();
+             p.fillPath(top, a.lighter(130));
+             p.fillPath(left, a);
+             p.fillPath(right, a.darker(150));
+             p.drawPath(top);
+             p.drawPath(left);
+             p.drawPath(right);
+         }},
+        {QStringLiteral("settings"), [](QPainter& p, const QColor&, const QColor&) {
+             for (int i = 0; i < 8; ++i) {
+                 const double ang = i * M_PI / 4;
+                 p.drawLine(QPointF(12 + 6.5 * std::cos(ang), 12 + 6.5 * std::sin(ang)),
+                            QPointF(12 + 9.5 * std::cos(ang), 12 + 9.5 * std::sin(ang)));
+             }
+             p.drawEllipse(QPointF(12, 12), 6.5, 6.5);
+             p.drawEllipse(QPointF(12, 12), 2.5, 2.5);
+         }},
+    };
+    return t;
+}
+
+class VectorIconEngine : public QIconEngine {
+public:
+    explicit VectorIconEngine(const QString& name) : m_name(name) {}
+    void paint(QPainter* p, const QRect& rect, QIcon::Mode mode, QIcon::State) override
+    {
+        const auto it = table().find(m_name);
+        if (it == table().end())
+            return;
+        const bool disabled = mode == QIcon::Disabled;
+        const QColor fg = disabled ? QColor(110, 110, 110) : QColor(225, 225, 225);
+        const QColor accent = disabled ? QColor(90, 90, 90) : QColor(255, 170, 40);
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing, true);
+        p->translate(rect.topLeft());
+        p->scale(rect.width() / 24.0, rect.height() / 24.0);
+        p->setBackground(QColor(45, 45, 48));
+        p->setPen(QPen(fg, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->setBrush(Qt::NoBrush);
+        it->second(*p, fg, accent);
+        p->restore();
+    }
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override
+    {
+        QPixmap pm(size);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        paint(&p, QRect(QPoint(0, 0), size), mode, state);
+        return pm;
+    }
+    QIconEngine* clone() const override { return new VectorIconEngine(m_name); }
+
+private:
+    QString m_name;
+};
+
+} // namespace
+
+QIcon icons::get(const QString& name)
+{
+    return QIcon(new VectorIconEngine(name));
+}
+
+QStringList icons::names()
+{
+    QStringList out;
+    for (const auto& kv : table())
+        out << kv.first;
+    return out;
+}
