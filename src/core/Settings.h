@@ -41,6 +41,7 @@ struct AppSettings {
     bool autoFetchPrior = true;      // ao abrir um exame, baixar do 1º PACS o anterior mais recente do paciente
 
     // Só nesta execução (não gravado)
+    bool hidePatientData = false;    // oculta nome, ID, nascimento e instituição na tela (aula, captura de tela)
     bool databaseEnabled = true;     // false com --sem-banco (visualizador gravado no CD)
 
     QString effectiveLibraryDir() const;

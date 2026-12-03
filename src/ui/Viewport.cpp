@@ -549,11 +549,15 @@ void Viewport::drawOverlay(QPainter& p)
     using namespace dicomutil;
     const LoadedImage& img = *m_image;
     QStringList tl, tr, bl, br;
+    const bool hide = appSettings().hidePatientData;
     if (m_study) {
-        tl << m_study->patientName
-           << (m_study->patientId.isEmpty() ? QString() : QStringLiteral("ID: ") + m_study->patientId);
+        if (hide)
+            tl << QStringLiteral("Dados do paciente ocultos");
+        else
+            tl << m_study->patientName
+               << (m_study->patientId.isEmpty() ? QString() : QStringLiteral("ID: ") + m_study->patientId);
         QStringList demo;
-        if (!m_study->patientBirthDate.isEmpty())
+        if (!hide && !m_study->patientBirthDate.isEmpty())
             demo << formatDate(m_study->patientBirthDate);
         const QString age = formatAge(m_study->patientBirthDate, m_study->studyDate);
         if (!age.isEmpty())
@@ -563,7 +567,8 @@ void Viewport::drawOverlay(QPainter& p)
         tl << demo.join(QStringLiteral("  "));
         tl << (formatDate(m_study->studyDate) + QLatin1Char(' ') + formatTime(m_study->studyTime)).trimmed();
         tl << m_study->studyDescription;
-        tr << m_study->institution;
+        if (!hide)
+            tr << m_study->institution;
     }
     if (m_series) {
         tr << QStringLiteral("Série %1: %2").arg(m_series->seriesNumber).arg(m_series->description);

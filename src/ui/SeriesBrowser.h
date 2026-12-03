@@ -14,6 +14,7 @@ signals:
     void seriesActivated(const QString& seriesUid);
 
 protected:
+    void resizeEvent(QResizeEvent* e) override;
     QMimeData* mimeData(const QList<QTreeWidgetItem*>& items) const override;
     QStringList mimeTypes() const override;
 

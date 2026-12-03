@@ -70,6 +70,8 @@ public:
     int pageIndex() const { return m_pageIndex; }
     int pageCount() const { return int(m_pages.size()); }
     MeasurementPanel* measurementPanel() const { return m_measPanel; }
+    // Oculta nome, ID, nascimento e instituição em todas as janelas (imagens, lista, título, cópias)
+    void setHidePatientData(bool hide);
     void setSync(bool on);   // rolagem sincronizada (vale para todas as janelas)
     void setSyncWindow(bool on);
     void setSyncZoom(bool on);
@@ -139,6 +141,8 @@ private:
     QActionGroup* m_middleGroup = nullptr;
     QLabel* m_mouseLabel = nullptr;
     QMenu* m_reconMenu = nullptr;
+    QAction* m_hideAction = nullptr;
+    void updateWindowTitle();
     int m_slabMode = 1;   // último modo de placa escolhido (MIP)
     void updateReconMenu();
     void updateMouseIndicator();

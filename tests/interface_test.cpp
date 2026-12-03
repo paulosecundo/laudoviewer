@@ -146,6 +146,29 @@ private slots:
         QVERIFY(study->child(0)->toolTip(0).contains(QStringLiteral("40 imagem")));
     }
 
+    void hidePatientData()
+    {
+        MainWindow w;
+        QVERIFY(open(w));
+        QTreeWidget* tree = w.seriesBrowser();
+        QVERIFY(tree->topLevelItem(0)->text(0).contains(QStringLiteral("TESTE")));
+        QVERIFY(w.windowTitle().contains(QStringLiteral("TESTE")));
+        QAction* hide = w.commandAction(QStringLiteral("ocultar_paciente"));
+        QVERIFY(hide && hide->isCheckable());
+        QCOMPARE(hide->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+H")));
+        hide->trigger();
+        QVERIFY(appSettings().hidePatientData);
+        QVERIFY(!tree->topLevelItem(0)->text(0).contains(QStringLiteral("TESTE")));
+        QVERIFY(tree->topLevelItem(0)->text(0).contains(QStringLiteral("oculto")));
+        QCOMPARE(w.windowTitle(), QStringLiteral("LaudoViewer"));
+        // A imagem copiada também sai sem o nome: o texto do canto muda
+        const QImage shown = w.activeViewport()->grab().toImage();
+        hide->trigger();
+        QVERIFY(!appSettings().hidePatientData);
+        QVERIFY(w.windowTitle().contains(QStringLiteral("TESTE")));
+        QVERIFY(w.activeViewport()->grab().toImage() != shown);
+    }
+
     void mouseButtonTools()
     {
         MainWindow w;

@@ -910,7 +910,7 @@ void MainWindow::buildUi()
     auto* dock = new QDockWidget(QStringLiteral("Estudos e séries"), this);
     dock->setObjectName(QStringLiteral("seriesDock"));
     dock->setWidget(m_browser);
-    dock->setMinimumWidth(240);
+    dock->setMinimumWidth(130);   // a lista se ajusta à largura (descrição em cima, imagem embaixo)
     addDockWidget(Qt::LeftDockWidgetArea, dock);
 
     m_measPanel = new MeasurementPanel;
@@ -1101,6 +1101,14 @@ void MainWindow::buildActions()
             v->setShowReferenceLines(on);
     });
     view->addSeparator();
+    m_hideAction = view->addAction(QStringLiteral("Ocultar dados do paciente"));
+    m_hideAction->setObjectName(QStringLiteral("ocultar_paciente"));
+    m_hideAction->setCheckable(true);
+    m_hideAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+H")));
+    m_hideAction->setIcon(icons::get(QStringLiteral("privacy")));
+    m_hideAction->setIconText(QStringLiteral("Ocultar"));
+    m_hideAction->setChecked(appSettings().hidePatientData);   // janelas novas seguem o estado atual
+    connect(m_hideAction, &QAction::toggled, this, &MainWindow::setHidePatientData);
     QAction* aTags = view->addAction(QStringLiteral("Tags DICOM..."), this, &MainWindow::showTags);
     aTags->setShortcut(QKeySequence(QStringLiteral("T")));
     view->addAction(QStringLiteral("Nova janela (segunda tela)"), QKeySequence(QStringLiteral("Ctrl+Shift+N")), this,
@@ -1124,6 +1132,7 @@ void MainWindow::buildActions()
     aTags->setIcon(icons::get(QStringLiteral("tags")));
     aTags->setIconText(QStringLiteral("Tags"));
     tb->addAction(aSync);
+    tb->addAction(m_hideAction);
     tb->addAction(aTags);
 
     // Janela (presets de TC)
@@ -1513,6 +1522,30 @@ void MainWindow::setTool(Tool t)
     updateMouseIndicator();
 }
 
+void MainWindow::setHidePatientData(bool hide)
+{
+    appSettings().hidePatientData = hide;
+    for (MainWindow* w : s_windows) {   // vale para todas as janelas
+        if (w->m_hideAction && w->m_hideAction->isChecked() != hide)
+            w->m_hideAction->setChecked(hide);
+        for (Viewport* v : w->m_viewports)
+            v->update();
+        w->m_browser->setStudies(w->m_studies);
+        w->updateWindowTitle();
+    }
+    statusBar()->showMessage(hide ? QStringLiteral("Dados do paciente ocultos (Ctrl+Shift+H mostra de novo)")
+                                  : QStringLiteral("Dados do paciente visíveis"),
+                             4000);
+}
+
+void MainWindow::updateWindowTitle()
+{
+    if (m_studies.empty() || appSettings().hidePatientData)
+        setWindowTitle(QStringLiteral("LaudoViewer"));
+    else
+        setWindowTitle(QStringLiteral("LaudoViewer — ") + m_studies.front()->patientName);
+}
+
 void MainWindow::setButtonTool(Qt::MouseButton button, Tool t)
 {
     if (button == Qt::LeftButton) {
@@ -1731,7 +1764,7 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
     }
     m_browser->setStudies(m_studies);
 
-    setWindowTitle(QStringLiteral("LaudoViewer — ") + first->patientName);
+    updateWindowTitle();
 
     if (newerOpen) {
         statusBar()->showMessage(QStringLiteral("Exame anterior de %1 carregado. Pressione K para comparar.")

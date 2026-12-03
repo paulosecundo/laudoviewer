@@ -230,6 +230,17 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(18.5, 6), QPointF(21.5, 6));
              p.drawLine(QPointF(18.5, 19), QPointF(21.5, 19));
          }},
+        {QStringLiteral("privacy"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Olho cortado
+             QPainterPath eye;
+             eye.moveTo(2, 12);
+             eye.quadTo(12, 3, 22, 12);
+             eye.quadTo(12, 21, 2, 12);
+             p.drawPath(eye);
+             p.drawEllipse(QPointF(12, 12), 3.2, 3.2);
+             p.setPen(QPen(a, 2.2, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(4, 20), QPointF(20, 4));
+         }},
         {QStringLiteral("volume3d"), [](QPainter& p, const QColor&, const QColor& a) {
              QPainterPath top, left, right;
              top.moveTo(12, 3); top.lineTo(20, 7.5); top.lineTo(12, 12); top.lineTo(4, 7.5); top.closeSubpath();
