@@ -1,0 +1,53 @@
+# Arquitetura
+
+## Visão geral
+
+```
+┌──────────────────────────── src/ui ─────────────────────────────┐
+│ MainWindow ─ menus, layouts, sincronização, abertura de arquivos│
+│   ├─ SeriesBrowser ─ árvore estudo/série + miniaturas           │
+│   ├─ Viewport (×9) ─ desenho 2D, mouse, medidas, sobreposições  │
+│   └─ TagDialog ─ tags DICOM                                     │
+│ Measurement ─ tipos de medida, cálculos (mm, °, estatística ROI)│
+└───────────────────────────────┬─────────────────────────────────┘
+┌──────────────────────────── src/core ───────────────────────────┐
+│ DicomIndexer ─ varre arquivos, lê só cabeçalho, agrupa e ordena │
+│ ImageLoader  ─ decodifica pixels (DCMTK) → valores de modalidade│
+│ ImageCache   ─ cache LRU thread-safe + pré-carga em 2º plano    │
+│ Render       ─ janela/nível → imagem de 8 bits                  │
+│ DicomUtils   ─ codecs, conjuntos de caracteres, datas           │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+`src/core` não depende de widgets: pode ser reaproveitado no futuro por um servidor DICOM, por exemplo.
+
+## Decisões
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Biblioteca DICOM | DCMTK | Madura, completa (rede, codecs, SR), licença BSD |
+| Interface | Qt 6 Widgets | Nativa no Windows, rápida, multiplataforma |
+| Desenho 2D | QPainter + LUT própria | Simples e rápido. A VTK entra só no MPR/3D |
+| Valores de pixel | `float` após a transformação de modalidade | HU exato nas ROIs, inclusive com slope fracionário |
+| Leitura | cabeçalho na indexação, pixels sob demanda | Abre CDs grandes em segundos |
+| Cache | LRU de 2 GB por arquivo, com pré-carga a partir do corte atual | Rolagem fluida sem estourar a memória |
+| Ordenação dos cortes | posição projetada na normal do plano, no sentido do InstanceNumber | Robusto a numeração invertida |
+| Duplicatas | SOP Instance UID | Mesmo exame aberto do CD e do disco |
+| Texto | ISO_IR 192 → UTF-8. Outros → Latin-1 | Equipamentos no Brasil usam ISO_IR 100 |
+| Calibração | PixelSpacing > ImagerPixelSpacing (aviso) > regiões de US | Mostra ao usuário a origem da medida |
+| Medidas | coordenadas de pixel da imagem, guardadas por arquivo#quadro | Independem de zoom e rotação e aparecem em qualquer viewport |
+
+## Fluxo ao abrir uma pasta
+
+1. `MainWindow::loadPaths` roda `DicomIndexer` em segundo plano (QtConcurrent), com barra de progresso.
+2. Os estudos são mesclados aos já abertos, e a lista de séries é atualizada (as miniaturas são geradas em
+   segundo plano).
+3. As séries do primeiro estudo são distribuídas pelos viewports visíveis.
+4. Cada `Viewport::setSeries` carrega o corte atual pelo `ImageCache` e dispara a pré-carga da série.
+
+## Sincronização e linhas de referência
+
+- **Rolagem sincronizada:** séries com o mesmo *Frame of Reference UID* e planos paralelos vão para o corte mais
+  próximo da posição 3D do viewport que mudou.
+- **Linhas de referência:** a interseção do plano de cada outro viewport com o plano atual é calculada em
+  coordenadas de pixel (`a·u + b·v + c = 0`) e recortada aos limites da imagem.

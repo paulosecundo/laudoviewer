@@ -1,0 +1,50 @@
+# Roadmap
+
+## Fase 1: visualizador 2D ✅ (v0.1)
+
+- [x] Abrir pasta, CD/DVD, arquivos e arrastar e soltar
+- [x] JPEG, JPEG-LS, RLE, MONOCHROME1, cor, multiframe
+- [x] Layouts, miniaturas, cine, sincronização, linhas de referência
+- [x] Janela/nível, presets de TC, inverter, girar, espelhar
+- [x] Distância, ângulo, Cobb, ROIs com HU, sonda, seta
+- [x] Calibração de RX/MG e de US
+- [x] Tags DICOM, exportar, copiar para o laudo
+- [x] Teste automatizado e build automático no Windows
+
+## Fase 2: fluxo de laudo
+
+- [ ] Hanging protocol de mamografia: 4 imagens (CC/MLO D/E) espelhadas, mamas lado a lado
+- [ ] Comparação com exame anterior do mesmo paciente
+- [ ] Sincronizar janela e zoom entre viewports
+- [ ] Lupa
+- [ ] Medida bidimensional (eixo maior × menor) e volume por elipsoide
+- [ ] Anotação de texto
+- [ ] Tela de configurações: presets e atalhos editáveis, tamanho do cache, layout padrão por modalidade
+- [ ] Salvar medidas (DICOM Presentation State) e exibir as que vêm do PACS
+
+## Fase 3: dados e rede
+
+- [ ] Banco local (SQLite): histórico, busca por nome/ID/data
+- [ ] Importar CD para o disco
+- [ ] Anonimizar e exportar em DICOM, gravar CD com visualizador
+- [ ] Receber do PACS (C-STORE SCP) e consultar/baixar (C-FIND / C-MOVE)
+- [ ] JPEG 2000 / HTJ2K (OpenJPEG)
+
+## Fase 4: avançado (VTK)
+
+- [ ] MPR ortogonal com crosshair
+- [ ] MPR oblíquo e curvo
+- [ ] MIP / MinIP / AvgIP com slab espesso
+- [ ] Renderização de volume 3D com presets
+- [ ] Enhanced CT/MR (multiframe com functional groups)
+- [ ] RM: mapa ADC, curvas de realce
+- [ ] Segmentação e volumetria
+
+## Fase 5: laudo e inteligência
+
+- [ ] Modelos de laudo com macros
+- [ ] Calculadoras: BI-RADS, TI-RADS, LI-RADS, PI-RADS, Lung-RADS, Fleischner, Bosniak, O-RADS
+- [ ] Enviar medidas para o texto do laudo e anexar imagens-chave
+- [ ] Exportar laudo em PDF / DOCX
+- [ ] Ditado por voz offline (whisper.cpp)
+- [ ] IA local (ONNX Runtime): segmentação de órgãos, nódulos pulmonares

@@ -1,11 +1,28 @@
-name: Build Windows
+name: Build
 
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  build:
+  linux:
+    name: Linux (testes)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependências
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libdcmtk-dev libnsl-dev
+      - name: Compilar
+        run: cmake --preset linux && cmake --build build/linux -j4
+      - name: Testar
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: build/linux/ui_smoke
+
+  windows:
+    name: Windows (executável)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -47,10 +64,12 @@ jobs:
         run: |
           $dist = "dist/LaudoViewer"
           New-Item -ItemType Directory -Force $dist | Out-Null
-          Copy-Item build/Release/*.exe, build/Release/*.dll $dist -Exclude ui_smoke.exe
+          Copy-Item build/Release/LaudoViewer.exe $dist
+          Copy-Item build/Release/*.dll $dist
           windeployqt --release --no-translations "$dist/LaudoViewer.exe"
           $dic = Get-ChildItem -Recurse build/vcpkg_installed -Filter dicom.dic | Select-Object -First 1
           if ($dic) { Copy-Item $dic.FullName $dist }
+          Copy-Item README.md, docs/atalhos.md $dist
 
       - uses: actions/upload-artifact@v4
         with:
