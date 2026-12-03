@@ -21,6 +21,7 @@ class StoreServer;
 class StudyBrowser;
 class StudyDatabase;
 class Viewport;
+class Volume3DWindow;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -55,6 +56,8 @@ public:
     // MPR oblíquo: gira os outros planos do MPR em torno da cruz, no eixo normal ao plano do viewport v
     void rotateMprPlanes(Viewport* v, double angleRad);
     void resetMprPlanes();   // volta para axial, coronal e sagital
+    // Renderização de volume 3D da série ativa (ou da série de origem do MPR). Assíncrono: emite volume3DReady.
+    void open3D();
 
     // Banco de exames e rede
     StudyDatabase* studyDatabase() const { return m_db.get(); }
@@ -67,6 +70,7 @@ signals:
     // Busca automática do exame anterior no PACS terminou (studyUid vazio = nada baixado)
     void priorFetchFinished(const QString& studyUid, const QString& message);
     void mprReady(bool ok, const QString& error);
+    void volume3DReady(Volume3DWindow* window, const QString& error);
 
 protected:
     void dragEnterEvent(QDragEnterEvent*) override;

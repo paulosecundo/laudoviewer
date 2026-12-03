@@ -9,6 +9,8 @@
 #include "core/DicomUtils.h"
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
+#include "ui/Volume3DWindow.h"
+#include <QComboBox>
 #include "ui/StudyBrowser.h"
 #include "ui/Viewport.h"
 
@@ -49,7 +51,7 @@ int main(int argc, char* argv[])
     configureDicomDictionary();
     QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
-    QApplication::setApplicationVersion(QStringLiteral("0.8.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.9.0"));
     applyDarkTheme(app);
     dicomutil::registerCodecs();
 
@@ -69,7 +71,11 @@ int main(int argc, char* argv[])
     QCommandLineOption mprOpt(QStringLiteral("mpr"), QStringLiteral("Após abrir, mostra o MPR (axial, coronal, sagital)"));
     QCommandLineOption slabOpt(QStringLiteral("mip"), QStringLiteral("Após o MPR, MIP com esta espessura no coronal (mm)"), QStringLiteral("mm"));
     QCommandLineOption noDbOpt(QStringLiteral("sem-banco"), QStringLiteral("Não usa o banco de exames (visualizador de CD)"));
-    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt, noDbOpt, mprOpt, slabOpt});
+    QCommandLineOption vrOpt(QStringLiteral("3d"), QStringLiteral("Após abrir, mostra o volume 3D com este preset (ex.: Ossos)"),
+                             QStringLiteral("preset"));
+    QCommandLineOption viewOpt(QStringLiteral("vista"), QStringLiteral("Vista do 3D: A, P, D, E, S ou I"), QStringLiteral("letra"));
+    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt, noDbOpt, mprOpt, slabOpt,
+                       vrOpt, viewOpt});
     parser.process(app);
     if (parser.isSet(noDbOpt))
         appSettings().databaseEnabled = false;
@@ -106,7 +112,28 @@ int main(int argc, char* argv[])
                 w.setSlab(1, mip);
             }, Qt::QueuedConnection);
         });
-    QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, compare, page, openMpr]() {
+    const bool open3d = parser.isSet(vrOpt);
+    if (open3d) {
+        const QString presetName = parser.value(vrOpt), view = parser.value(viewOpt).toUpper(), shot = parser.value(shotOpt);
+        QObject::connect(&w, &MainWindow::volume3DReady, &w, [presetName, view, shot](Volume3DWindow* win) {
+            if (!win)
+                return;
+            for (int i = 0; i < int(vr::presets().size()); ++i)
+                if (vr::presets()[size_t(i)].name.startsWith(presetName, Qt::CaseInsensitive))
+                    win->presetBox()->setCurrentIndex(i);
+            const QString views = QStringLiteral("APDESI");
+            if (!view.isEmpty() && views.contains(view.left(1)))
+                win->canvas()->setView(vr::View(views.indexOf(view.left(1))));
+            if (!shot.isEmpty())
+                QTimer::singleShot(800, win, [win, shot]() {
+                    win->grab().save(shot);
+                    QApplication::quit();
+                });
+        });
+    }
+    QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, compare, page, openMpr, open3d]() {
+        if (open3d)
+            QTimer::singleShot(0, &w, [&w]() { w.open3D(); });
         if (compare)
             w.compareWithPrior();
         if (page > 0)
@@ -138,7 +165,7 @@ int main(int argc, char* argv[])
                 grabAndQuit();
             }
         });
-    } else if (parser.isSet(shotOpt)) {
+    } else if (parser.isSet(shotOpt) && !open3d) {
         const QString out = parser.value(shotOpt);
         QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, out]() {
             QTimer::singleShot(2000, &w, [&w, out]() {

@@ -10,6 +10,7 @@
 │   ├─ MeasurementPanel ─ lista de medidas, volume, texto do laudo │
 │   ├─ StudyBrowser ─ banco de exames, importação, PACS            │
 │   ├─ SettingsDialog ─ configurações                             │
+│   ├─ Volume3DWindow ─ janela do volume 3D                       │
 │   └─ TagDialog ─ tags DICOM                                     │
 │ Measurement ─ tipos de medida, cálculos (mm, °, estatística ROI)│
 └───────────────────────────────┬─────────────────────────────────┘
@@ -27,6 +28,7 @@
 │ Anonymizer   ─ cópias anonimizadas                              │
 │ MediaExporter ─ CD/pendrive: pasta DICOM, DICOMDIR, visualizador │
 │ Mpr          ─ volume, MPR (também oblíquo), MIP/MinIP/média    │
+│ VolumeRender ─ 3D: grade reamostrada, ray casting, presets      │
 └─────────────────────────────────────────────────────────────────┘
 ```
 

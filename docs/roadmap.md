@@ -45,7 +45,8 @@
 - [x] MIP / MinIP / média com espessura ajustável, também no plano de aquisição
 - [x] MPR oblíquo: `Ctrl` + arrastar com a cruz gira os planos (v0.7)
 - [ ] MPR curvo
-- [ ] Renderização de volume 3D com presets (VTK ou ray casting próprio)
+- [x] Renderização de volume 3D com presets (ray casting próprio, v0.9)
+- [ ] 3D: recorte (caixa ou plano), escultura e remoção da mesa; render na GPU para volumes grandes
 - [x] Enhanced CT/MR (multiframe com functional groups): geometria, rescale e janela por quadro; fases, valores de b e ecos separados em séries (v0.8)
 - [ ] RM: mapa ADC, curvas de realce
 - [ ] Segmentação e volumetria

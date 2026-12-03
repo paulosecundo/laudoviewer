@@ -7,6 +7,9 @@
 #include "core/DicomIndexer.h"
 #include "core/ImageCache.h"
 #include "core/Mpr.h"
+#include "core/VolumeRender.h"
+#include "ui/Volume3DWindow.h"
+#include <QComboBox>
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
 #include "ui/Viewport.h"
@@ -224,6 +227,84 @@ private slots:
         mpr::releaseVolume(id);
     }
 
+    void volumeRendering()
+    {
+        const VolumePtr vol = mpr::buildVolume(m_series);
+        QVERIFY(vol);
+        std::atomic<int> progress{0};
+        const GridPtr grid = vr::buildGrid(*vol, 64, &progress);
+        QVERIFY(grid);
+        QCOMPARE(grid->spacing, 1.0);
+        QCOMPARE(grid->nx, 32);
+        QCOMPARE(grid->nz, 20);
+        QCOMPARE(progress.load(), 20);
+        QVERIFY(std::abs(grid->valueAt(Vec3(15, 15, -10)) - 500) < 1);
+        QVERIFY(std::abs(grid->valueAt(Vec3(2, 25, -15)) - 100) < 1);
+        QVERIFY(std::abs(grid->low - 100) < 2);          // percentil 1: fundo
+        QVERIFY(std::abs(grid->high - 500) < 2);         // percentil 99,5: esfera
+        // Grade limitada: maxDim menor aumenta o voxel
+        QVERIFY(vr::buildGrid(*vol, 16)->spacing > 2);
+
+        // Projeção de um ponto do paciente na tela
+        auto project = [](const vr::Camera& c, const Vec3& p, int w, int h) {
+            const Vec3 d = p - c.center;
+            return QPoint(int(std::floor(w / 2.0 + d.dot(c.right) / c.mmPerPixel)),
+                          int(std::floor(h / 2.0 - d.dot(c.up) / c.mmPerPixel)));
+        };
+        const int W = 96, H = 96;
+        int mip = -1, bone = -1;
+        for (int i = 0; i < int(vr::presets().size()); ++i) {
+            if (vr::presets()[size_t(i)].mip)
+                mip = i;
+            if (vr::presets()[size_t(i)].name == QStringLiteral("Ossos"))
+                bone = i;
+        }
+        QVERIFY(mip >= 0 && bone >= 0);
+        QCOMPARE(vr::defaultPreset(QStringLiteral("CT")), bone);
+        const Vec3 bright(5, 5, -3), sphere(15, 15, -10);
+        for (vr::View v : {vr::View::Anterior, vr::View::Posterior, vr::View::Right, vr::View::Superior}) {
+            const vr::Camera cam = vr::standardView(v, *grid, W, H);
+            QVERIFY(std::abs(cam.dir().length() - 1) < 1e-9);
+            const QImage img = vr::render(*grid, cam, vr::presets()[size_t(mip)], W, H);
+            QCOMPARE(img.size(), QSize(W, H));
+            const QPoint s = project(cam, sphere, W, H);
+            QCOMPARE(qGray(img.pixel(s)), 255);                         // esfera na MIP
+            QCOMPARE(qGray(img.pixel(1, 1)), 0);                         // fora do volume
+            {
+                const QPoint b = project(cam, bright, W, H);
+                int best = 0;                                           // o ponto claro (1 voxel) ± 1 pixel
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        best = std::max(best, qGray(img.pixel(std::clamp(b.x() + dx, 0, W - 1), std::clamp(b.y() + dy, 0, H - 1))));
+                QCOMPARE(best, 255);
+            }
+        }
+        // Anterior × posterior: o ponto claro (lado esquerdo do paciente: x pequeno = direita) troca de lado
+        const vr::Camera ant = vr::standardView(vr::View::Anterior, *grid, W, H);
+        const vr::Camera post = vr::standardView(vr::View::Posterior, *grid, W, H);
+        QVERIFY(project(ant, bright, W, H).x() < W / 2);
+        QVERIFY(project(post, bright, W, H).x() > W / 2);
+
+        // Ossos (> 120 HU): a esfera (500) aparece, o fundo (100) é transparente
+        const QImage b = vr::render(*grid, ant, vr::presets()[size_t(bone)], W, H);
+        QVERIFY(qGray(b.pixel(project(ant, sphere, W, H))) > 80);
+        QCOMPARE(qGray(b.pixel(project(ant, Vec3(27, 15, -17), W, H))), 0);
+        // Deslocar o limiar para 50 HU passa a mostrar o fundo (100)
+        const QImage b2 = vr::render(*grid, ant, vr::presets()[size_t(bone)], W, H, -80);
+        QVERIFY(qGray(b2.pixel(project(ant, Vec3(27, 15, -17), W, H))) > 40);
+        // Resolução reduzida (interação) devolve o mesmo tamanho
+        QCOMPARE(vr::render(*grid, ant, vr::presets()[size_t(bone)], W, H, 0, 3).size(), QSize(W, H));
+
+        // Rotação mantém a base ortonormal; 90° em torno do eixo vertical leva a anterior para a lateral
+        vr::Camera c = ant;
+        c.rotate(3.14159265358979 / 2, 0);
+        QVERIFY(std::abs(c.right.dot(c.up)) < 1e-9);
+        QVERIFY(std::abs(std::abs(c.dir().x) - 1) < 1e-9);
+        c.rotate(0.3, 0.4);
+        c.roll(0.2);
+        QVERIFY(std::abs(c.right.dot(c.up)) < 1e-9 && std::abs(c.up.length() - 1) < 1e-9);
+    }
+
     void thickSlabs()
     {
         const int id = mpr::registerVolume(mpr::buildVolume(m_series));
@@ -406,6 +487,35 @@ private slots:
             QVERIFY(mpr::parseSeries(vps[i]->series(), &spec));
             QCOMPARE(spec.plane, expected[i]);
         }
+
+        // Volume 3D da série (a partir de um plano do MPR usa a série de origem)
+        qRegisterMetaType<Volume3DWindow*>();
+        QSignalSpy vr3d(&w, &MainWindow::volume3DReady);
+        w.open3D();
+        QTRY_COMPARE_WITH_TIMEOUT(vr3d.count(), 1, 20000);
+        auto* win = vr3d.at(0).at(0).value<Volume3DWindow*>();
+        QVERIFY(win);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        Volume3DCanvas* canvas = win->canvas();
+        QTRY_VERIFY(!canvas->lastImage().isNull());
+        QCOMPARE(win->presetBox()->currentText(), QStringLiteral("Ossos"));
+        const Vec3 right0 = canvas->camera().right;
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, canvas->rect().center());
+        QTest::mouseMove(canvas, canvas->rect().center() + QPoint(60, 0));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, canvas->rect().center() + QPoint(60, 0));
+        QVERIFY(canvas->camera().right.dot(right0) < 0.99);             // girou
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::ShiftModifier, canvas->rect().center());
+        QTest::mouseMove(canvas, canvas->rect().center() + QPoint(0, 30));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::ShiftModifier, canvas->rect().center() + QPoint(0, 30));
+        QVERIFY(canvas->shift() > 0);                                    // limiar deslocado
+        win->presetBox()->setCurrentText(QStringLiteral("MIP"));
+        QCOMPARE(canvas->shift(), 0.0);
+        QTest::keyClick(win, Qt::Key_3);                                 // vista pela direita
+        QVERIFY(std::abs(canvas->camera().dir().x - 1) < 1e-9);
+        const QString png = m_dir.filePath(QStringLiteral("3d.png"));
+        QVERIFY(win->saveImage(png));
+        QVERIFY(QImage(png).width() == canvas->width());
+        win->close();
 
         // Série que não é volume (RX): mensagem, sem travar
         QCOMPARE(int(w.studies().size()), 1);

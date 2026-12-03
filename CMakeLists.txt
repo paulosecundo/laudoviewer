@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.8.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,8 +28,10 @@ set(CORE_SOURCES
     src/core/MediaExporter.h     src/core/MediaExporter.cpp
     src/core/Mpr.h               src/core/Mpr.cpp
     src/core/EnhancedFrames.h    src/core/EnhancedFrames.cpp
+    src/core/VolumeRender.h      src/core/VolumeRender.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
+    src/ui/Volume3DWindow.h      src/ui/Volume3DWindow.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
     src/ui/Viewport.h            src/ui/Viewport.cpp

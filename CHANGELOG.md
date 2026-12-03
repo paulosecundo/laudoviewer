@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.0] — 2026-12-03
+
+- **Volume 3D** (`Ctrl+R`): renderização de volume por ray casting próprio (sem VTK nem placa de vídeo), com
+  iluminação de superfície. Presets Ossos, Vasos (angio TC), Pele, Tecidos moles, Realce (RM, PET) e MIP.
+- Girar, zoom, mover, ajuste do limiar com `Shift` + arrastar, vistas padrão (`1`–`6`) com letras de orientação, e
+  "Salvar imagem" em PNG. Imagem em resolução reduzida durante o arrasto.
+- Linha de comando: `--3d <preset>` e `--vista A|P|D|E|S|I`.
+- Testes do 3D no `mpr_test` (grade, projeção das vistas, presets, limiar, janela).
+
 ## [0.8.0] — 2026-12-03
 
 - **Enhanced CT/MR** (multiframe moderno, um arquivo com todos os cortes): posição, orientação, espaçamento,

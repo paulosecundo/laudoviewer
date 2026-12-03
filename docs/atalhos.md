@@ -90,6 +90,23 @@ Cada plano do MPR tem uma cor, e a linha dessa cor nos outros planos mostra onde
 segure `Ctrl` e arraste em volta da cruz: a linha acompanha o mouse e os outros planos giram junto. Repetindo em
 outro plano, obtém-se um oblíquo duplo. Ao girar, o zoom do plano girado volta ao ajuste à tela.
 
+## Volume 3D
+
+`Ctrl+R` (ou o botão **3D**) abre a renderização de volume da série ativa numa janela separada.
+
+| Mouse / tecla | Ação |
+|---|---|
+| arrastar | girar |
+| `Shift` ou `Ctrl` + arrastar | deslocar o limiar (para cima/direita mostra mais tecido; para baixo/esquerda, menos) |
+| botão direito arrastando ou roda | zoom |
+| botão do meio | mover |
+| `1` a `6` | vistas anterior, posterior, direita, esquerda, superior e inferior |
+
+Presets: **Ossos**, **Vasos (angio TC)**, **Pele**, **Tecidos moles** (em HU, para TC), **Realce (RM, PET)** e
+**MIP** (relativos à faixa de valores do exame). "Salvar imagem..." grava um PNG. Volumes grandes são reamostrados
+(no máximo 384 voxels por eixo; o tamanho do voxel aparece no rodapé); durante o arrasto a imagem é calculada em
+resolução menor e refeita ao soltar.
+
 ## Painel de medidas e volume
 
 O painel **Medidas** (à direita) lista todas as medidas da sessão, com série e número da imagem.

@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+#include "Volume3DWindow.h"
+#include "core/VolumeRender.h"
 #include "MeasurementPanel.h"
 #include "SeriesBrowser.h"
 #include "SettingsDialog.h"
@@ -334,6 +336,48 @@ void MainWindow::onCrosshair(Viewport* v, const Vec3& point)
     m_syncing = false;
     for (Viewport* o : m_viewports)
         o->update();
+}
+
+void MainWindow::open3D()
+{
+    if (!m_active || !m_active->series())
+        return;
+    SeriesPtr src = m_active->series();
+    mpr::Spec spec;
+    if (mpr::parseSeries(src, &spec)) {
+        const VolumePtr vol = mpr::volume(spec.volumeId);
+        if (!vol)
+            return;
+        src = vol->source;
+    }
+    withVolume(src, [this, src](int id) {
+        const VolumePtr vol = mpr::volume(id);
+        if (!vol)
+            return;
+        auto progress = std::make_shared<std::atomic<int>>(0);
+        auto* dlg = new QProgressDialog(QStringLiteral("Preparando o volume 3D..."), QString(), 0, 384, this);
+        dlg->setWindowModality(Qt::WindowModal);
+        dlg->setMinimumDuration(400);
+        dlg->setAttribute(Qt::WA_DeleteOnClose);
+        auto* timer = new QTimer(dlg);
+        connect(timer, &QTimer::timeout, dlg, [dlg, progress]() { dlg->setValue(std::min(383, progress->load())); });
+        timer->start(100);
+        auto* watcher = new QFutureWatcher<GridPtr>(this);
+        connect(watcher, &QFutureWatcher<GridPtr>::finished, this, [this, watcher, dlg, src]() {
+            const GridPtr grid = watcher->result();
+            watcher->deleteLater();
+            dlg->close();
+            if (!grid) {
+                emit volume3DReady(nullptr, QStringLiteral("Falha ao preparar o volume 3D"));
+                return;
+            }
+            auto* win = new Volume3DWindow(grid, src->description, this);
+            win->show();
+            statusBar()->showMessage(QStringLiteral("3D: arraste para girar; Shift+arrastar ajusta o limiar"), 6000);
+            emit volume3DReady(win, {});
+        });
+        watcher->setFuture(QtConcurrent::run([vol, progress]() { return vr::buildGrid(*vol, 384, progress.get()); }));
+    });
 }
 
 QList<Viewport*> MainWindow::mprViewports(int volumeId) const
@@ -790,6 +834,9 @@ void MainWindow::buildActions()
                         cur > 0 ? cur : 10);
         });
     }
+    QAction* a3d = recon->addAction(QStringLiteral("Volume 3D"), QKeySequence(QStringLiteral("Ctrl+R")), this,
+                                    &MainWindow::open3D);
+    a3d->setIconText(QStringLiteral("3D"));
     recon->addSeparator();
     recon->addAction(QStringLiteral("Aumentar espessura"), QKeySequence(QStringLiteral("]")), this,
                      [this]() { stepSlabThickness(+1); });
@@ -801,6 +848,7 @@ void MainWindow::buildActions()
     recon->addAction(QStringLiteral("Restaurar planos (axial, coronal, sagital)"), QKeySequence(QStringLiteral("Alt+0")),
                      this, &MainWindow::resetMprPlanes);
     tb->addAction(aMpr);
+    tb->addAction(a3d);
     aCompare->setText(QStringLiteral("Anterior"));
     aCompare->setToolTip(QStringLiteral("Comparar com exame anterior (K)"));
 
@@ -1265,7 +1313,7 @@ void MainWindow::showShortcuts()
         "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
-        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
+        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }
