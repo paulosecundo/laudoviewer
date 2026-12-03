@@ -7,6 +7,8 @@
 │ MainWindow ─ menus, layouts, sincronização, abertura de arquivos│
 │   ├─ SeriesBrowser ─ árvore estudo/série + miniaturas           │
 │   ├─ Viewport (×9) ─ desenho 2D, mouse, medidas, sobreposições  │
+│   ├─ MeasurementPanel ─ lista de medidas, volume, texto do laudo │
+│   ├─ SettingsDialog ─ configurações                             │
 │   └─ TagDialog ─ tags DICOM                                     │
 │ Measurement ─ tipos de medida, cálculos (mm, °, estatística ROI)│
 └───────────────────────────────┬─────────────────────────────────┘
@@ -17,6 +19,7 @@
 │ Render       ─ janela/nível → imagem de 8 bits                  │
 │ DicomUtils   ─ codecs, conjuntos de caracteres, datas           │
 │ HangingProtocol ─ páginas de exibição, mamografia, anterior     │
+│ Settings     ─ preferências do usuário (QSettings / registro)   │
 └─────────────────────────────────────────────────────────────────┘
 ```
 

@@ -60,6 +60,7 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build/linux --output-on-failure
 
 - `ui_smoke`: gera uma TC sintética e verifica a ordenação dos cortes, os valores de HU, os codecs sem perdas,
   as medidas e a interface com cliques simulados.
+- `features_test`: bidimensional, volume, painel de medidas, sincronismo de janela/zoom, lupa e configurações.
 - `hanging_test`: incidências e espelhamento da mamografia, busca do exame anterior, série correspondente e
   sincronismo na comparação.
 

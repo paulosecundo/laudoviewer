@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0] — 2026-12-03
+
+- Medida **bidimensional** (`Q`): eixo maior e eixo menor perpendicular (perpendicularidade em mm, mesmo com
+  pixel não quadrado).
+- Painel **Medidas**: lista da sessão, ir para a imagem com duplo clique, **volume por elipsoide** (3 últimos
+  diâmetros ou os selecionados) e **copiar para o laudo**.
+- **Lupa** (`L`): ampliação circular sob o cursor; a roda ajusta de 1,5× a 8×.
+- **Sincronizar janela/nível** entre séries da mesma modalidade (ligado por padrão) e **zoom/posição**
+  (espelhado entre mama direita e esquerda).
+- **Configurações** (`Ctrl+,`): presets de janela de TC editáveis, memória do cache, lupa, protocolo automático
+  de mamografia, sincronismos, interpolação e textos sobre a imagem (`O`).
+- Teste `features_test`. O build Windows agora passa no GitHub Actions e gera o executável.
+
 ## [0.2.0] — 2026-12-03
 
 Hanging protocols e comparação com exame anterior.

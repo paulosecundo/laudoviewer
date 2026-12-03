@@ -8,16 +8,19 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 
 ![Tela do LaudoViewer](docs/img/tela-principal.png)
 
-## Recursos (v0.2)
+## Recursos (v0.3)
 
 - **Abertura:** pasta, CD/DVD, arquivos avulsos e arrastar e soltar do Explorer. Remove imagens duplicadas.
 - **Formatos:** sem compressão, JPEG, JPEG-LS e RLE. Imagens 8/16 bits, MONOCHROME1, cor (US/Doppler), multiframe (cine).
 - **Visualização:** layouts de 1×1 a 3×3, miniaturas, cine, sincronização de rolagem, linhas de referência, inverter,
   girar e espelhar.
 - **Janela/nível:** pelo mouse, janela do DICOM ou automática, 9 presets de TC nas teclas `1`–`9`.
-- **Medidas:** distância, ângulo, Cobb, ROI elíptica e retangular (área, média, DP, mín/máx em HU), sonda de pixel, seta.
+- **Medidas:** distância, bidimensional, ângulo, Cobb, ROI elíptica e retangular (área, média, DP, mín/máx em HU),
+  sonda de pixel, seta. Painel de medidas com volume por elipsoide e cópia do texto para o laudo.
+- **Lupa** e **sincronização** de rolagem, janela/nível e zoom entre viewports.
 - **Calibração:** TC/RM, detector de RX/MG (sinalizada na tela) e regiões de ultrassom.
 - **Laudo:** `Ctrl+C` copia a imagem com as medidas para colar no laudo, e há exportação PNG/JPEG e visualizador de tags.
+- **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
 - **Hanging protocols:** mamografia em 4 incidências costas com costas (automático), mamografia atual × anterior,
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.
 

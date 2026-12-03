@@ -9,8 +9,9 @@ struct WindowPreset {
     QString shortcut; // tecla
 };
 
-// Presets de janela para TC (em HU). Tecla 0 = janela original do DICOM.
-inline const std::vector<WindowPreset>& ctPresets()
+// Presets de janela padrão para TC (em HU). Tecla 0 = janela original do DICOM.
+// Os presets em uso (editáveis) ficam em appSettings().ctPresets.
+inline const std::vector<WindowPreset>& defaultCtPresets()
 {
     static const std::vector<WindowPreset> presets = {
         {QStringLiteral("Cérebro"), 80, 40, QStringLiteral("1")},

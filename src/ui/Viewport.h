@@ -29,6 +29,14 @@ public:
     void setPeers(const QList<Viewport*>& peers) { m_peers = peers; }
     void setShowReferenceLines(bool on) { m_showRefLines = on; update(); }
 
+    // Estado para sincronismo
+    double windowCenter() const { return m_wc; }
+    double windowWidth() const { return m_ww; }
+    double zoom() const { return m_zoom; }
+    QPointF pan() const { return m_pan; }
+    int alignH() const { return m_alignH; }
+    void setViewState(double zoom, const QPointF& pan);
+
     // Padrões do hanging protocol (restaurados com R)
     void setDisplayDefaults(bool flipH, bool flipV, int alignH);
     void setCaption(const QString& caption) { m_caption = caption; update(); }
@@ -67,6 +75,8 @@ signals:
     void cursorInfo(const QString& text);
     void maximizeRequested(Viewport* self);
     void seriesDropped(Viewport* self, const QString& seriesUid);
+    void windowChanged(Viewport* self);
+    void viewChanged(Viewport* self);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -97,6 +107,8 @@ private:
     bool patientDirections(Vec3& row, Vec3& col) const;
     QString imageKey() const;
     void finishDraft();
+    void storeMeasurement(Measurement m);
+    void drawMagnifier(QPainter& p);
 
     StudyPtr m_study;
     SeriesPtr m_series;
@@ -130,6 +142,8 @@ private:
     bool m_hasDraft = false;
     Measurement m_draft;
     int m_draftFixed = 0;
+    bool m_magnifying = false;
+    QPoint m_magPos;
 
     QTimer m_cine;
     double m_fps = 15;

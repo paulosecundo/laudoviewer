@@ -1,12 +1,13 @@
 #pragma once
 #include <QHash>
+#include <QObject>
 #include <QPointF>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 #include "core/ImageLoader.h"
 
-enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow };
+enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional };
 
 QString toolName(Tool t);
 bool isMeasurementTool(Tool t);
@@ -15,8 +16,17 @@ int requiredPoints(Tool t);
 
 // Medida/anotação em coordenadas de pixel da imagem.
 struct Measurement {
+    Measurement() = default;
+    Measurement(Tool t, QVector<QPointF> p) : type(t), pts(std::move(p)) {}
+
     Tool type = Tool::Length;
     QVector<QPointF> pts;
+    // Preenchidos ao gravar (lista de medidas / laudo)
+    quint64 seq = 0;              // ordem de criação
+    QString imageKey;             // arquivo#quadro
+    QString context;              // ex.: "S2 Im 12"
+    QStringList summary;          // texto da medida
+    std::vector<double> diametersMm; // distância (1) ou eixos da bidimensional (2)
 };
 
 namespace measure {
@@ -31,11 +41,31 @@ struct RoiStats {
     double mean = 0, sd = 0, min = 0, max = 0, areaMm2 = 0;
 };
 RoiStats roiStats(const Measurement& m, const LoadedImage& img);
+
+// Ponto final do eixo curto, perpendicular (em mm) ao eixo longo a-b, partindo de start.
+QPointF perpendicularEnd(const QPointF& a, const QPointF& b, const QPointF& start, const QPointF& p,
+                         const LoadedImage& img);
+std::vector<double> diameters(const Measurement& m, const LoadedImage& img);
+// Volume do elipsoide (π/6 · a · b · c), diâmetros em mm, resultado em mL (cm³).
+double ellipsoidVolumeMl(double a, double b, double c);
 }
 
 // Medidas por imagem (chave = arquivo#quadro), compartilhadas entre viewports.
 class MeasurementStore {
 public:
     static QVector<Measurement>& forImage(const QString& key);
+    static void add(const QString& key, Measurement m);
+    static void removeAt(const QString& key, int index);
+    static void clearImage(const QString& key);
     static void clearAll();
+    static QVector<Measurement> all(); // todas, em ordem de criação
+};
+
+// Avisa a interface quando medidas são criadas ou apagadas.
+class MeasurementNotifier : public QObject {
+    Q_OBJECT
+public:
+    static MeasurementNotifier& instance();
+signals:
+    void changed();
 };

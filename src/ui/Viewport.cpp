@@ -2,7 +2,7 @@
 #include "core/DicomUtils.h"
 #include "core/ImageCache.h"
 #include "core/Render.h"
-#include "core/WindowPresets.h"
+#include "core/Settings.h"
 
 #include <QDragEnterEvent>
 #include <QLocale>
@@ -147,6 +147,7 @@ void Viewport::setWindow(double center, double width)
     m_windowSet = true;
     m_dirty = true;
     update();
+    emit windowChanged(this);
 }
 
 void Viewport::resetWindow()
@@ -158,6 +159,7 @@ void Viewport::resetWindow()
     }
     m_dirty = true;
     update();
+    emit windowChanged(this);
 }
 
 void Viewport::toggleInvert()
@@ -214,10 +216,28 @@ void Viewport::toggleCine()
 
 void Viewport::addMeasurement(const Measurement& m)
 {
-    if (!imageKey().isEmpty()) {
-        MeasurementStore::forImage(imageKey()).append(m);
-        update();
-    }
+    storeMeasurement(m);
+}
+
+void Viewport::storeMeasurement(Measurement m)
+{
+    if (imageKey().isEmpty() || !m_image)
+        return;
+    m.context = QStringLiteral("S%1 Im %2").arg(m_series ? m_series->seriesNumber : 0).arg(m_index + 1);
+    if (m_series && !m_series->description.isEmpty())
+        m.context += QStringLiteral(" (") + m_series->description + QLatin1Char(')');
+    m.summary = measure::describe(m, *m_image);
+    m.diametersMm = measure::diameters(m, *m_image);
+    MeasurementStore::add(imageKey(), m);
+    update();
+}
+
+void Viewport::setViewState(double zoom, const QPointF& pan)
+{
+    m_zoom = std::clamp(zoom, 0.05, 50.0);
+    m_pan = pan;
+    update();
+    emit viewChanged(this);
 }
 
 static double distToSegment(const QPointF& p, const QPointF& a, const QPointF& b)
@@ -257,13 +277,13 @@ void Viewport::deleteMeasurementNear(const QPoint& screenPos)
             best = i;
         }
     }
-    list.removeAt(best >= 0 ? best : list.size() - 1);
+    MeasurementStore::removeAt(imageKey(), best >= 0 ? best : int(list.size()) - 1);
     update();
 }
 
 void Viewport::deleteAllMeasurements()
 {
-    MeasurementStore::forImage(imageKey()).clear();
+    MeasurementStore::clearImage(imageKey());
     update();
 }
 
@@ -389,7 +409,7 @@ void Viewport::paintEvent(QPaintEvent*)
     if (m_image) {
         ensureRendered();
         p.save();
-        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, appSettings().smoothInterpolation);
         p.setTransform(imageToScreen());
         p.drawImage(QPointF(0, 0), m_rendered);
         p.restore();
@@ -403,8 +423,10 @@ void Viewport::paintEvent(QPaintEvent*)
             drawMeasurement(p, m_draft, true);
         drawOrientation(p);
         drawScaleBar(p);
-        drawOverlay(p);
+        if (appSettings().showOverlay)
+            drawOverlay(p);
         drawCaption(p);
+        drawMagnifier(p);
     } else {
         p.setPen(QColor(110, 110, 110));
         const QString msg = !m_error.isEmpty() ? m_error
@@ -499,6 +521,34 @@ void Viewport::drawOverlay(QPainter& p)
     drawTextBlock(p, tr, Qt::AlignTop | Qt::AlignRight);
     drawTextBlock(p, bl, Qt::AlignBottom | Qt::AlignLeft);
     drawTextBlock(p, br, Qt::AlignBottom | Qt::AlignRight);
+}
+
+void Viewport::drawMagnifier(QPainter& p)
+{
+    if (!m_magnifying || !m_image)
+        return;
+    const double size = appSettings().magnifierSize;
+    const double f = appSettings().magnifierFactor;
+    const QRectF box(m_magPos.x() - size / 2, m_magPos.y() - size / 2, size, size);
+    p.save();
+    QPainterPath clip;
+    clip.addEllipse(box);
+    p.setClipPath(clip);
+    p.fillRect(box, Qt::black);
+    // Amplia em torno do cursor: imagem → tela → escala centrada no cursor
+    const QTransform t = imageToScreen() * QTransform::fromTranslate(-m_magPos.x(), -m_magPos.y())
+                         * QTransform::fromScale(f, f) * QTransform::fromTranslate(m_magPos.x(), m_magPos.y());
+    p.setTransform(t);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, appSettings().smoothInterpolation);
+    p.drawImage(QPointF(0, 0), m_rendered);
+    p.restore();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QPen(QColor(255, 170, 0), 2));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(box);
+    p.setPen(QColor(255, 170, 0));
+    p.drawText(box.adjusted(0, 0, 0, -8), Qt::AlignBottom | Qt::AlignHCenter,
+               QStringLiteral("%1×").arg(QLocale(QLocale::Portuguese, QLocale::Brazil).toString(f, 'f', 1)));
 }
 
 void Viewport::drawCaption(QPainter& p)
@@ -704,6 +754,14 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         labelPos = QPointF(sr.right() + 6, sr.top());
         break;
     }
+    case Tool::Bidimensional:
+        p.drawLine(s[0], s[1]);
+        if (s.size() >= 4)
+            p.drawLine(s[2], s[3]);
+        for (const QPointF& q : s)
+            handle(q);
+        labelPos = s[1] + QPointF(8, -8);
+        break;
     case Tool::Probe:
         p.drawLine(s[0] - QPointF(6, 0), s[0] + QPointF(6, 0));
         p.drawLine(s[0] - QPointF(0, 6), s[0] + QPointF(0, 6));
@@ -716,7 +774,7 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         return;
     // Ângulo/Cobb incompletos ainda não têm valor
     Measurement complete = m;
-    if (complete.pts.size() < requiredPoints(m.type))
+    if (complete.pts.size() < requiredPoints(m.type) && m.type != Tool::Bidimensional)
         return;
     const QStringList lines = measure::describe(complete, *m_image);
     if (lines.isEmpty())
@@ -810,9 +868,10 @@ void Viewport::updateCursorInfo(const QPoint& pos)
 
 void Viewport::finishDraft()
 {
-    if (m_hasDraft)
-        MeasurementStore::forImage(imageKey()).append(m_draft);
+    const bool had = m_hasDraft;
     m_hasDraft = false;
+    if (had)
+        storeMeasurement(m_draft);
     update();
 }
 
@@ -829,10 +888,23 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     else if (e->button() == Qt::RightButton)
         m_dragTool = Tool::Zoom;
 
+    if (m_image && e->button() == Qt::LeftButton && m_dragTool == Tool::Magnifier) {
+        m_magnifying = true;
+        m_magPos = e->pos();
+        setCursor(Qt::BlankCursor);
+        update();
+        return;
+    }
     if (!m_image || e->button() != Qt::LeftButton || !isMeasurementTool(m_dragTool))
         return;
 
     const QPointF ip = screenToImage(e->pos());
+    if (m_dragTool == Tool::Bidimensional && m_hasDraft && m_draft.type == Tool::Bidimensional
+        && m_draft.pts.size() == 2) {
+        m_draft.pts << ip << ip; // 2º arrasto: eixo curto, perpendicular
+        update();
+        return;
+    }
     if (m_dragTool == Tool::Probe) {
         addMeasurement({Tool::Probe, {ip}});
     } else if (isClickTool(m_dragTool)) {
@@ -860,6 +932,19 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     const QPoint d = e->pos() - m_lastPos;
     m_lastPos = e->pos();
 
+    if (m_magnifying) {
+        m_magPos = e->pos();
+        update();
+        return;
+    }
+    if (m_hasDraft && m_image && m_draft.type == Tool::Bidimensional && m_draft.pts.size() == 4) {
+        if (m_dragButton == Qt::LeftButton) {
+            m_draft.pts[3] = measure::perpendicularEnd(m_draft.pts[0], m_draft.pts[1], m_draft.pts[2],
+                                                       screenToImage(e->pos()), *m_image);
+            update();
+        }
+        return;
+    }
     if (m_hasDraft && m_image) {
         const QPointF ip = screenToImage(e->pos());
         if (isClickTool(m_draft.type) || m_dragButton == Qt::LeftButton) {
@@ -880,15 +965,18 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
         m_windowSet = true;
         m_dirty = true;
         update();
+        emit windowChanged(this);
         break;
     }
     case Tool::Pan:
         m_pan += d;
         update();
+        emit viewChanged(this);
         break;
     case Tool::Zoom:
         m_zoom = std::clamp(m_zoom * std::exp(-d.y() * 0.01), 0.05, 50.0);
         update();
+        emit viewChanged(this);
         break;
     default:
         break;
@@ -897,6 +985,22 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
 
 void Viewport::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (m_magnifying && e->button() == Qt::LeftButton) {
+        m_magnifying = false;
+        setCursor(isMeasurementTool(m_tool) ? Qt::CrossCursor : Qt::ArrowCursor);
+        update();
+    }
+    if (e->button() == m_dragButton && m_hasDraft && m_draft.type == Tool::Bidimensional) {
+        const QPoint d = e->pos() - m_pressPos;
+        const bool moved = std::abs(d.x()) + std::abs(d.y()) > 3;
+        if (m_draft.pts.size() == 2 && !moved)
+            m_hasDraft = false;          // clique sem arrastar: cancela
+        else if (m_draft.pts.size() == 4)
+            moved ? finishDraft() : void(m_draft.pts.resize(2)); // espera o eixo curto
+        m_dragButton = Qt::NoButton;
+        update();
+        return;
+    }
     if (e->button() == m_dragButton && m_hasDraft && !isClickTool(m_draft.type)) {
         const QPoint d = e->pos() - m_pressPos;
         if (std::abs(d.x()) + std::abs(d.y()) > 3)
@@ -920,9 +1024,16 @@ void Viewport::wheelEvent(QWheelEvent* e)
     const int delta = e->angleDelta().y();
     if (delta == 0)
         return;
+    if (m_magnifying) {
+        double& f = appSettings().magnifierFactor;
+        f = std::clamp(f * (delta > 0 ? 1.25 : 0.8), 1.5, 8.0);
+        update();
+        return;
+    }
     if (e->modifiers() & Qt::ControlModifier) {
         m_zoom = std::clamp(m_zoom * (delta > 0 ? 1.1 : 1 / 1.1), 0.05, 50.0);
         update();
+        emit viewChanged(this);
     } else {
         setIndex(m_index + (delta > 0 ? -1 : 1));
     }
@@ -936,8 +1047,8 @@ void Viewport::keyPressEvent(QKeyEvent* e)
         const int n = k - Qt::Key_0;
         if (n == 0)
             resetWindow();
-        else if (m_series && m_series->modality == QLatin1String("CT") && n <= int(ctPresets().size()))
-            setWindow(ctPresets()[n - 1].center, ctPresets()[n - 1].width);
+        else if (m_series && m_series->modality == QLatin1String("CT") && n <= int(appSettings().ctPresets.size()))
+            setWindow(appSettings().ctPresets[n - 1].center, appSettings().ctPresets[n - 1].width);
         return;
     }
     switch (k) {

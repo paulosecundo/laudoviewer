@@ -1,10 +1,13 @@
 #include "MainWindow.h"
+#include "MeasurementPanel.h"
 #include "SeriesBrowser.h"
+#include "SettingsDialog.h"
 #include "TagDialog.h"
 #include "Viewport.h"
 #include "core/DicomIndexer.h"
 #include "core/DicomUtils.h"
-#include "core/WindowPresets.h"
+#include "core/ImageCache.h"
+#include "core/Settings.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -33,6 +36,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
     setWindowTitle(QStringLiteral("LaudoViewer"));
     setAcceptDrops(true);
+    m_syncWindow = appSettings().syncWindowDefault;
+    m_syncZoom = appSettings().syncZoomDefault;
+    ImageCache::instance().setBudgetBytes(size_t(appSettings().cacheMb) * 1024 * 1024);
     buildUi();
     buildActions();
     setLayoutGrid(1, 1);
@@ -59,6 +65,8 @@ void MainWindow::buildUi()
         connect(v, &Viewport::activated, this, &MainWindow::setActive);
         connect(v, &Viewport::imageChanged, this, &MainWindow::onImageChanged);
         connect(v, &Viewport::maximizeRequested, this, &MainWindow::toggleMaximize);
+        connect(v, &Viewport::windowChanged, this, &MainWindow::onWindowChanged);
+        connect(v, &Viewport::viewChanged, this, &MainWindow::onViewChanged);
         connect(v, &Viewport::cursorInfo, this, [this](const QString& t) { m_cursorLabel->setText(t); });
         connect(v, &Viewport::seriesDropped, this, [this](Viewport* vp, const QString& uid) {
             StudyPtr st;
@@ -88,6 +96,13 @@ void MainWindow::buildUi()
     dock->setMinimumWidth(240);
     addDockWidget(Qt::LeftDockWidgetArea, dock);
 
+    m_measPanel = new MeasurementPanel;
+    connect(m_measPanel, &MeasurementPanel::measurementActivated, this, &MainWindow::goToImage);
+    auto* mdock = new QDockWidget(QStringLiteral("Medidas"), this);
+    mdock->setObjectName(QStringLiteral("measurementDock"));
+    mdock->setWidget(m_measPanel);
+    addDockWidget(Qt::RightDockWidgetArea, mdock);
+
     m_cursorLabel = new QLabel;
     statusBar()->addPermanentWidget(m_cursorLabel);
 }
@@ -108,6 +123,8 @@ void MainWindow::buildActions()
     file->addAction(QStringLiteral("Exportar imagem..."), QKeySequence(QStringLiteral("Ctrl+E")), this, &MainWindow::exportImage);
     file->addAction(QStringLiteral("Copiar imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this, &MainWindow::copyImage);
     file->addSeparator();
+    file->addAction(QStringLiteral("Configurações..."), QKeySequence(QStringLiteral("Ctrl+,")), this, &MainWindow::openSettings);
+    file->addSeparator();
     file->addAction(QStringLiteral("Sair"), QKeySequence(QStringLiteral("Ctrl+Q")), this, &QWidget::close);
     tb->addAction(aOpen);
     aOpen->setText(QStringLiteral("Abrir"));
@@ -121,7 +138,7 @@ void MainWindow::buildActions()
         {Tool::WindowLevel, "W/L", "W"}, {Tool::Pan, "Mover", "P"}, {Tool::Zoom, "Zoom", "Z"},
         {Tool::Length, "Distância", "D"}, {Tool::Angle, "Ângulo", "A"}, {Tool::Cobb, "Cobb", "C"},
         {Tool::Ellipse, "Elipse", "E"}, {Tool::Rectangle, "Retângulo", "B"}, {Tool::Probe, "Sonda", "X"},
-        {Tool::Arrow, "Seta", "S"},
+        {Tool::Arrow, "Seta", "S"}, {Tool::Bidimensional, "Bidimensional", "Q"}, {Tool::Magnifier, "Lupa", "L"},
     };
     for (const ToolDef& d : defs) {
         QAction* a = tools->addAction(QString::fromUtf8(d.label));
@@ -129,6 +146,7 @@ void MainWindow::buildActions()
         a->setShortcut(QKeySequence(QString::fromLatin1(d.key)));
         a->setToolTip(toolName(d.t) + QStringLiteral(" (") + QString::fromLatin1(d.key) + QLatin1Char(')'));
         a->setChecked(d.t == m_tool);
+        a->setData(int(d.t));
         m_toolGroup->addAction(a);
         const Tool t = d.t;
         connect(a, &QAction::triggered, this, [this, t]() { setTool(t); });
@@ -170,6 +188,25 @@ void MainWindow::buildActions()
                                      "e religue para fixar o deslocamento."));
     connect(aSync, &QAction::toggled, this, &MainWindow::setSync);
     m_syncAction = aSync;
+    m_syncWindowAction = view->addAction(QStringLiteral("Sincronizar janela/nível"));
+    m_syncWindowAction->setCheckable(true);
+    m_syncWindowAction->setChecked(m_syncWindow);
+    m_syncWindowAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+W")));
+    connect(m_syncWindowAction, &QAction::toggled, this, &MainWindow::setSyncWindow);
+    m_syncZoomAction = view->addAction(QStringLiteral("Sincronizar zoom/posição"));
+    m_syncZoomAction->setCheckable(true);
+    m_syncZoomAction->setChecked(m_syncZoom);
+    m_syncZoomAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Z")));
+    connect(m_syncZoomAction, &QAction::toggled, this, &MainWindow::setSyncZoom);
+    QAction* aOverlay = view->addAction(QStringLiteral("Textos sobre a imagem"));
+    aOverlay->setCheckable(true);
+    aOverlay->setChecked(appSettings().showOverlay);
+    aOverlay->setShortcut(QKeySequence(QStringLiteral("O")));
+    connect(aOverlay, &QAction::toggled, this, [this](bool on) {
+        appSettings().showOverlay = on;
+        for (Viewport* v : m_viewports)
+            v->update();
+    });
     QAction* aRef = view->addAction(QStringLiteral("Linhas de referência"));
     aRef->setCheckable(true);
     aRef->setChecked(true);
@@ -192,18 +229,12 @@ void MainWindow::buildActions()
     aTags->setText(QStringLiteral("Tags"));
 
     // Janela (presets de TC)
-    QMenu* win = menuBar()->addMenu(QStringLiteral("&Janela"));
-    win->addAction(QStringLiteral("Original do DICOM (0)"), this, [this]() { applyPreset(-1); });
-    const auto& presets = ctPresets();
-    for (int i = 0; i < int(presets.size()); ++i) {
-        const auto& p = presets[i];
-        win->addAction(QStringLiteral("%1  (W %2 / L %3)  [%4]").arg(p.name).arg(p.width).arg(p.center).arg(p.shortcut),
-                       this, [this, i]() { applyPreset(i); });
-    }
+    m_windowMenu = menuBar()->addMenu(QStringLiteral("&Janela"));
+    rebuildWindowMenu();
     auto* presetBtn = new QToolButton;
     presetBtn->setText(QStringLiteral("Janelas TC"));
     presetBtn->setPopupMode(QToolButton::InstantPopup);
-    presetBtn->setMenu(win);
+    presetBtn->setMenu(m_windowMenu);
     tb->addWidget(presetBtn);
 
     // Protocolos de exibição
@@ -312,10 +343,9 @@ void MainWindow::setTool(Tool t)
     m_tool = t;
     for (Viewport* v : m_viewports)
         v->setTool(t);
-    const auto acts = m_toolGroup->actions();
-    const int idx = static_cast<int>(t);
-    if (idx < acts.size())
-        acts[idx]->setChecked(true);
+    for (QAction* a : m_toolGroup->actions())
+        if (a->data().toInt() == int(t))
+            a->setChecked(true);
     statusBar()->showMessage(QStringLiteral("Ferramenta: ") + toolName(t), 2000);
 }
 
@@ -357,7 +387,7 @@ void MainWindow::applyPreset(int i)
     if (i < 0)
         m_active->resetWindow();
     else
-        m_active->setWindow(ctPresets()[i].center, ctPresets()[i].width);
+        m_active->setWindow(appSettings().ctPresets[i].center, appSettings().ctPresets[i].width);
 }
 
 bool MainWindow::findSeries(const QString& uid, StudyPtr& study, SeriesPtr& series) const
@@ -480,7 +510,8 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
     }
 
     // Mamografia: aplica o protocolo de 4 incidências automaticamente
-    if (first->modalities == QStringList{QStringLiteral("MG")} && applyMammoProtocol(first))
+    if (appSettings().autoMammoProtocol && first->modalities == QStringList{QStringLiteral("MG")}
+        && applyMammoProtocol(first))
         return;
 
     // Distribui as séries do primeiro estudo aberto pelos viewports visíveis
@@ -680,7 +711,7 @@ void MainWindow::showShortcuts()
         "Duplo clique: maximizar viewport<br><br>"
         "<b>Ferramentas</b><br>"
         "W janela/nível · P mover · Z zoom · D distância · A ângulo · C Cobb<br>"
-        "E elipse · B retângulo · X sonda · S seta<br>"
+        "E elipse · B retângulo · X sonda · S seta · Q bidimensional · L lupa<br>"
         "Del apaga medida sob o cursor · Ctrl+Del apaga todas · Esc cancela<br><br>"
         "<b>Protocolos</b><br>"
         "M mamografia 4 incidências · K comparar com anterior · N / Shift+N página seguinte / anterior<br><br>"
@@ -688,6 +719,110 @@ void MainWindow::showShortcuts()
         "0 janela original · 1–9 presets de TC<br>"
         "I inverter · R restaurar · H/V espelhar · . , girar<br>"
         "↑↓ PgUp PgDn Home End navegar · Espaço cine · + − velocidade<br>"
-        "F maximizar · F11 tela cheia · T tags DICOM · Ctrl+L sincronizar<br>"
+        "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
+        "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar"));
+}
+
+// ---------------------------------------------------------------- sincronismo de janela e zoom
+
+void MainWindow::setSyncWindow(bool on)
+{
+    m_syncWindow = on;
+    if (m_syncWindowAction && m_syncWindowAction->isChecked() != on)
+        m_syncWindowAction->setChecked(on);
+}
+
+void MainWindow::setSyncZoom(bool on)
+{
+    m_syncZoom = on;
+    if (m_syncZoomAction && m_syncZoomAction->isChecked() != on)
+        m_syncZoomAction->setChecked(on);
+}
+
+void MainWindow::onWindowChanged(Viewport* v)
+{
+    if (!m_syncWindow || m_syncing || !v->series() || !v->currentImage() || v->currentImage()->isColor)
+        return;
+    m_syncing = true;
+    for (Viewport* o : visibleViewports()) {
+        if (o == v || !o->series() || !o->currentImage() || o->currentImage()->isColor)
+            continue;
+        if (o->series()->modality == v->series()->modality)
+            o->setWindow(v->windowCenter(), v->windowWidth());
+    }
+    m_syncing = false;
+}
+
+void MainWindow::onViewChanged(Viewport* v)
+{
+    if (!m_syncZoom || m_syncing || !v->currentImage())
+        return;
+    m_syncing = true;
+    for (Viewport* o : visibleViewports()) {
+        if (o == v || !o->currentImage())
+            continue;
+        // Posição proporcional ao tamanho do viewport; espelhada entre mamas direita/esquerda
+        QPointF pan(v->pan().x() * o->width() / std::max(1, v->width()),
+                    v->pan().y() * o->height() / std::max(1, v->height()));
+        if (v->alignH() * o->alignH() < 0)
+            pan.setX(-pan.x());
+        o->setViewState(v->zoom(), pan);
+    }
+    m_syncing = false;
+}
+
+// ---------------------------------------------------------------- configurações e medidas
+
+void MainWindow::rebuildWindowMenu()
+{
+    m_windowMenu->clear();
+    m_windowMenu->addAction(QStringLiteral("Original do DICOM (0)"), this, [this]() { applyPreset(-1); });
+    const auto& presets = appSettings().ctPresets;
+    for (int i = 0; i < int(presets.size()); ++i) {
+        const auto& p = presets[i];
+        m_windowMenu->addAction(QStringLiteral("%1  (W %2 / L %3)  [%4]").arg(p.name).arg(p.width).arg(p.center).arg(i + 1),
+                                this, [this, i]() { applyPreset(i); });
+    }
+}
+
+void MainWindow::openSettings()
+{
+    SettingsDialog dlg(appSettings(), this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    appSettings() = dlg.result();
+    appSettings().save();
+    ImageCache::instance().setBudgetBytes(size_t(appSettings().cacheMb) * 1024 * 1024);
+    setSyncWindow(appSettings().syncWindowDefault);
+    setSyncZoom(appSettings().syncZoomDefault);
+    rebuildWindowMenu();
+    for (Viewport* v : m_viewports)
+        v->update();
+    statusBar()->showMessage(QStringLiteral("Configurações salvas"), 3000);
+}
+
+void MainWindow::goToImage(const QString& imageKey)
+{
+    QVector<Viewport*> order = visibleViewports();
+    if (m_active)
+        order.prepend(m_active);
+    for (Viewport* v : order) {
+        if (!v->series())
+            continue;
+        for (int i = 0; i < v->imageCount(); ++i)
+            if (v->series()->images[i].key() == imageKey) {
+                setActive(v);
+                v->setIndex(i);
+                return;
+            }
+    }
+    // Série não está na tela: abre no viewport ativo
+    for (const StudyPtr& st : m_studies)
+        for (const SeriesPtr& s : st->series)
+            for (int i = 0; i < int(s->images.size()); ++i)
+                if (s->images[i].key() == imageKey && m_active) {
+                    m_active->setSeries(st, s, i);
+                    return;
+                }
 }

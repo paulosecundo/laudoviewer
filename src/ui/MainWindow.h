@@ -9,6 +9,8 @@
 class QGridLayout;
 class QLabel;
 class QActionGroup;
+class MeasurementPanel;
+class QMenu;
 class SeriesBrowser;
 class Viewport;
 
@@ -32,6 +34,9 @@ public:
     void showPage(int index);
     int pageIndex() const { return m_pageIndex; }
     int pageCount() const { return int(m_pages.size()); }
+    MeasurementPanel* measurementPanel() const { return m_measPanel; }
+    void setSyncWindow(bool on);
+    void setSyncZoom(bool on);
 
 signals:
     void loadFinished();
@@ -58,6 +63,11 @@ private:
     void applyPage(const HangingPage& page);
     void rebuildLinks();
     void setSync(bool on);
+    void onWindowChanged(Viewport* v);
+    void onViewChanged(Viewport* v);
+    void rebuildWindowMenu();
+    void openSettings();
+    void goToImage(const QString& imageKey);
 
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;
@@ -75,6 +85,12 @@ private:
     QLabel* m_cursorLabel = nullptr;
     QActionGroup* m_toolGroup = nullptr;
     QAction* m_syncAction = nullptr;
+    QAction* m_syncWindowAction = nullptr;
+    QAction* m_syncZoomAction = nullptr;
+    QMenu* m_windowMenu = nullptr;
+    MeasurementPanel* m_measPanel = nullptr;
+    bool m_syncWindow = true;
+    bool m_syncZoom = false;
 
     std::vector<HangingPage> m_pages;
     int m_pageIndex = -1;

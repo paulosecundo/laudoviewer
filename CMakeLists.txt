@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.2.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,9 @@ set(CORE_SOURCES
     src/core/Render.h            src/core/Render.cpp
     src/core/WindowPresets.h
     src/core/HangingProtocol.h   src/core/HangingProtocol.cpp
+    src/core/Settings.h          src/core/Settings.cpp
+    src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
+    src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
     src/ui/Viewport.h            src/ui/Viewport.cpp
     src/ui/SeriesBrowser.h       src/ui/SeriesBrowser.cpp
@@ -51,6 +54,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(hanging_test tests/hanging_test.cpp tests/TestDicom.h)
     target_link_libraries(hanging_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME hanging_test COMMAND hanging_test)
+    add_executable(features_test tests/features_test.cpp tests/TestDicom.h)
+    target_link_libraries(features_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME features_test COMMAND features_test)
 endif()
 
 # Instalação / implantação no Windows (copia DLLs do Qt com windeployqt)

@@ -31,6 +31,8 @@ Na janela/nível, arrastar na horizontal muda a largura (WW) e na vertical muda 
 | `B` | ROI retangular | arrastar |
 | `X` | Sonda de pixel | clique: fixa o valor |
 | `S` | Seta | arrastar (a ponta fica onde começou) |
+| `Q` | Bidimensional | arrastar o eixo maior; depois arrastar o eixo menor (fica perpendicular automaticamente) |
+| `L` | Lupa | segurar o botão esquerdo; a roda muda a ampliação |
 | `Del` | Apagar a medida sob o cursor | |
 | `Ctrl+Del` | Apagar todas as medidas da imagem | |
 | `Esc` | Cancelar medida em andamento | |
@@ -64,6 +66,16 @@ Na comparação de TC/RM, o anterior abre na série mais parecida (mesmo plano, 
 relativa equivalente. Ao rolar um, o outro acompanha. Se o alinhamento não estiver bom, desligue a
 sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue. O deslocamento fica fixado.
 
+## Painel de medidas e volume
+
+O painel **Medidas** (à direita) lista todas as medidas da sessão, com série e número da imagem.
+
+- **Duplo clique:** vai para a imagem da medida.
+- **Volume (elipsoide):** usa os 3 diâmetros mais recentes (distâncias ou eixos de bidimensional), ou os
+  selecionados. Fórmula: a × b × c × 0,523. Exemplo de nódulo de tireoide: bidimensional no corte transversal e
+  distância no longitudinal.
+- **Copiar para o laudo:** copia as medidas (todas ou as selecionadas) e o volume como texto.
+
 ## Janela e arquivos
 
 | Tecla | Ação |
@@ -73,6 +85,10 @@ sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue.
 | `Ctrl+C` | copiar imagem (com medidas) para colar no laudo |
 | `Ctrl+E` | exportar PNG/JPEG |
 | `Ctrl+L` | ligar/desligar sincronização de rolagem |
+| `Ctrl+Shift+W` | sincronizar janela/nível entre séries da mesma modalidade |
+| `Ctrl+Shift+Z` | sincronizar zoom e posição |
+| `O` | mostrar/ocultar textos sobre a imagem |
+| `Ctrl+,` | configurações (presets de janela, cache, lupa, comportamento) |
 | `T` | tags DICOM |
 | `F` | maximizar viewport |
 | `F11` | tela cheia |

@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QLocale>
 #include <QtMath>
+#include <algorithm>
 #include <cmath>
 
 QString toolName(Tool t)
@@ -18,13 +19,15 @@ QString toolName(Tool t)
     case Tool::Rectangle: return QStringLiteral("ROI retangular");
     case Tool::Probe: return QStringLiteral("Sonda de pixel");
     case Tool::Arrow: return QStringLiteral("Seta");
+    case Tool::Magnifier: return QStringLiteral("Lupa");
+    case Tool::Bidimensional: return QStringLiteral("Bidimensional");
     }
     return {};
 }
 
 bool isMeasurementTool(Tool t)
 {
-    return t != Tool::WindowLevel && t != Tool::Pan && t != Tool::Zoom;
+    return t != Tool::WindowLevel && t != Tool::Pan && t != Tool::Zoom && t != Tool::Magnifier;
 }
 
 bool isClickTool(Tool t)
@@ -36,6 +39,7 @@ int requiredPoints(Tool t)
 {
     switch (t) {
     case Tool::Probe: return 1;
+    case Tool::Bidimensional: return 4;
     case Tool::Angle: return 3;
     case Tool::Cobb: return 4;
     default: return 2;
@@ -161,6 +165,14 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
         }
         break;
     }
+    case Tool::Bidimensional:
+        if (m.pts.size() >= 4) {
+            const double a = lengthMm(m.pts[0], m.pts[1], img), b = lengthMm(m.pts[2], m.pts[3], img);
+            out << num(a) + QStringLiteral(" × ") + num(b) + unitLen;
+        } else if (m.pts.size() >= 2) {
+            out << num(lengthMm(m.pts[0], m.pts[1], img)) + unitLen;
+        }
+        break;
     case Tool::Probe:
         if (!m.pts.isEmpty()) {
             const int x = int(std::floor(m.pts[0].x())), y = int(std::floor(m.pts[0].y()));
@@ -180,6 +192,34 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
     return out;
 }
 
+QPointF perpendicularEnd(const QPointF& a, const QPointF& b, const QPointF& start, const QPointF& p,
+                         const LoadedImage& img)
+{
+    const double sx = img.hasSpacing ? img.spacingX : 1, sy = img.hasSpacing ? img.spacingY : 1;
+    const QPointF dir((b.x() - a.x()) * sx, (b.y() - a.y()) * sy);
+    const double len = std::hypot(dir.x(), dir.y());
+    if (len <= 0)
+        return p;
+    const QPointF perp(-dir.y() / len, dir.x() / len);
+    const QPointF d((p.x() - start.x()) * sx, (p.y() - start.y()) * sy);
+    const double t = d.x() * perp.x() + d.y() * perp.y();
+    return QPointF(start.x() + perp.x() * t / sx, start.y() + perp.y() * t / sy);
+}
+
+std::vector<double> diameters(const Measurement& m, const LoadedImage& img)
+{
+    if (m.type == Tool::Length && m.pts.size() >= 2)
+        return {lengthMm(m.pts[0], m.pts[1], img)};
+    if (m.type == Tool::Bidimensional && m.pts.size() >= 4)
+        return {lengthMm(m.pts[0], m.pts[1], img), lengthMm(m.pts[2], m.pts[3], img)};
+    return {};
+}
+
+double ellipsoidVolumeMl(double a, double b, double c)
+{
+    return M_PI / 6.0 * a * b * c / 1000.0;
+}
+
 } // namespace measure
 
 static QHash<QString, QVector<Measurement>>& storeMap()
@@ -193,7 +233,47 @@ QVector<Measurement>& MeasurementStore::forImage(const QString& key)
     return storeMap()[key];
 }
 
+void MeasurementStore::add(const QString& key, Measurement m)
+{
+    static quint64 seq = 0;
+    m.seq = ++seq;
+    m.imageKey = key;
+    storeMap()[key].append(m);
+    emit MeasurementNotifier::instance().changed();
+}
+
+void MeasurementStore::removeAt(const QString& key, int index)
+{
+    auto& list = storeMap()[key];
+    if (index >= 0 && index < list.size()) {
+        list.removeAt(index);
+        emit MeasurementNotifier::instance().changed();
+    }
+}
+
+void MeasurementStore::clearImage(const QString& key)
+{
+    storeMap()[key].clear();
+    emit MeasurementNotifier::instance().changed();
+}
+
 void MeasurementStore::clearAll()
 {
     storeMap().clear();
+    emit MeasurementNotifier::instance().changed();
+}
+
+QVector<Measurement> MeasurementStore::all()
+{
+    QVector<Measurement> out;
+    for (const auto& list : std::as_const(storeMap()))
+        out += list;
+    std::sort(out.begin(), out.end(), [](const Measurement& a, const Measurement& b) { return a.seq < b.seq; });
+    return out;
+}
+
+MeasurementNotifier& MeasurementNotifier::instance()
+{
+    static MeasurementNotifier n;
+    return n;
 }

@@ -17,11 +17,13 @@
 - [x] Mamografia atual × anterior (páginas CC e MLO)
 - [x] Comparação com exame anterior para TC/RM/RX (série correspondente + sincronismo por deslocamento)
 - [ ] Protocolos configuráveis pelo usuário (por modalidade/descrição)
-- [ ] Sincronizar janela e zoom entre viewports
-- [ ] Lupa
-- [ ] Medida bidimensional (eixo maior × menor) e volume por elipsoide
+- [x] Sincronizar janela e zoom entre viewports
+- [x] Lupa
+- [x] Medida bidimensional (eixo maior × menor) e volume por elipsoide
+- [x] Painel de medidas com cópia para o laudo
 - [ ] Anotação de texto
-- [ ] Tela de configurações: presets e atalhos editáveis, tamanho do cache, layout padrão por modalidade
+- [x] Tela de configurações: presets de janela, cache, lupa, comportamento
+- [ ] Configurações: atalhos editáveis e layout padrão por modalidade
 - [ ] Salvar medidas (DICOM Presentation State) e exibir as que vêm do PACS
 
 ## Fase 3: dados e rede
