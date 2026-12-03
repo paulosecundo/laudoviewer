@@ -5,6 +5,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QHash>
+#include <QMutex>
 #include <QSet>
 #include <QTextStream>
 
@@ -111,22 +112,28 @@ media::Result media::exportFiles(const QStringList& files, const QString& outDir
         return r;
     }
 
-    // DICOMDIR
+    // DICOMDIR. Algumas versões do DCMTK leem os arquivos relativos à pasta atual (como o dcmmkdir), então
+    // entramos na pasta de destino enquanto o DICOMDIR é montado.
+    static QMutex cwdMutex;
+    QMutexLocker cwdLock(&cwdMutex);
+    const QString previousCwd = QDir::currentPath();
+    QDir::setCurrent(out.absolutePath());
     DicomDirInterface ddir;
     ddir.disableTransferSyntaxCheck(OFTrue); // mantém a compressão original (JPEG, JPEG-LS, RLE)
     ddir.enableInventMode(OFTrue);           // completa atributos obrigatórios ausentes
     const QString dicomDirPath = out.filePath(QStringLiteral("DICOMDIR"));
-    OFCondition c = ddir.createNewDicomDir(DicomDirInterface::AP_GeneralPurpose, toOFFilename(dicomDirPath),
+    OFCondition c = ddir.createNewDicomDir(DicomDirInterface::AP_GeneralPurpose, OFFilename("DICOMDIR"),
                                            OFString(opt.fileSetId.left(16).toLatin1().constData()));
     for (const QString& rel : relPaths) {
         if (c.bad())
             break;
-        const OFCondition a = ddir.addDicomFile(OFFilename(rel.toLatin1().constData()), toOFFilename(out.absolutePath()));
+        const OFCondition a = ddir.addDicomFile(OFFilename(rel.toLatin1().constData()));
         if (a.bad())
             r.errors << QStringLiteral("DICOMDIR: %1 (%2)").arg(rel, QString::fromLatin1(a.text()));
     }
     if (c.good())
         c = ddir.writeDicomDir();
+    QDir::setCurrent(previousCwd);
     if (c.good())
         r.dicomDir = dicomDirPath;
     else
