@@ -1,6 +1,10 @@
 #include "Volume3DWindow.h"
 
+#include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QGridLayout>
+#include <QSlider>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -33,6 +37,41 @@ void Volume3DCanvas::setGrid(const GridPtr& grid)
     m_hasView = false; // o enquadramento é feito quando o widget tiver o tamanho final (resizeEvent)
     if (isVisible())
         setView(vr::View::Anterior);
+}
+
+void Volume3DCanvas::replaceGrid(const GridPtr& grid)
+{
+    m_grid = grid;
+    rerender(false);
+}
+
+void Volume3DCanvas::setCrop(const Vec3& min, const Vec3& max)
+{
+    m_cropMin = min;
+    m_cropMax = max;
+    rerender(true);
+}
+
+void Volume3DCanvas::setClip(bool on, double fraction)
+{
+    m_clip = on;
+    m_clipFraction = std::clamp(fraction, 0.0, 1.0);
+    rerender(true);
+}
+
+vr::RenderOptions Volume3DCanvas::options() const
+{
+    vr::RenderOptions o;
+    o.shift = m_shift;
+    o.cropMin = m_cropMin;
+    o.cropMax = m_cropMax;
+    if (m_clip && m_grid) {
+        double lo = 0, hi = 0;
+        vr::depthRange(*m_grid, m_cam, &lo, &hi);
+        o.clip = true;
+        o.clipDepth = lo + (hi - lo) * m_clipFraction;
+    }
+    return o;
 }
 
 void Volume3DCanvas::setPreset(int index)
@@ -79,7 +118,7 @@ QImage Volume3DCanvas::renderFull() const
     if (!m_grid)
         return {};
     return vr::render(*m_grid, m_cam, vr::presets()[size_t(m_preset)], std::max(1, width()), std::max(1, height()),
-                      m_shift, 1);
+                      options());
 }
 
 void Volume3DCanvas::rerender(bool interactive)
@@ -87,8 +126,9 @@ void Volume3DCanvas::rerender(bool interactive)
     if (!m_grid || width() <= 0 || height() <= 0)
         return;
     // Durante o arrasto, resolução reduzida; ao soltar, a imagem final
-    m_image = vr::render(*m_grid, m_cam, vr::presets()[size_t(m_preset)], width(), height(), m_shift,
-                         interactive ? 3 : 1);
+    vr::RenderOptions o = options();
+    o.downscale = interactive ? 3 : 1;
+    m_image = vr::render(*m_grid, m_cam, vr::presets()[size_t(m_preset)], width(), height(), o);
     update();
     if (interactive)
         m_fullTimer->start();
@@ -228,9 +268,79 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
     bar->addWidget(save);
     bar->addStretch();
 
+    // Recorte
+    auto* bar2 = new QHBoxLayout;
+    m_removeTable = new QCheckBox(QStringLiteral("Remover mesa"), this);
+    m_removeTable->setToolTip(QStringLiteral("TC: apaga a mesa e o que estiver fora do corpo"));
+    m_removeTable->setEnabled(grid && grid->modality == QLatin1String("CT"));
+    bar2->addWidget(m_removeTable);
+    bar2->addSpacing(12);
+    m_clipOn = new QCheckBox(QStringLiteral("Corte frontal"), this);
+    m_clipOn->setToolTip(QStringLiteral("Remove a parte do volume mais próxima de quem olha, paralela à tela"));
+    bar2->addWidget(m_clipOn);
+    m_clipDepth = new QSlider(Qt::Horizontal, this);
+    m_clipDepth->setRange(0, 1000);
+    m_clipDepth->setValue(500);
+    m_clipDepth->setEnabled(false);
+    m_clipDepth->setMinimumWidth(160);
+    bar2->addWidget(m_clipDepth);
+    bar2->addSpacing(12);
+    auto* cropButton = new QToolButton(this);
+    cropButton->setText(QStringLiteral("Caixa de recorte"));
+    cropButton->setCheckable(true);
+    bar2->addWidget(cropButton);
+    auto* cropReset = new QPushButton(QStringLiteral("Restaurar recorte"), this);
+    bar2->addWidget(cropReset);
+    bar2->addStretch();
+
+    m_cropPanel = new QWidget(this);
+    auto* grid2 = new QGridLayout(m_cropPanel);
+    grid2->setContentsMargins(0, 0, 0, 0);
+    const char* axes[3][3] = {{"Direita", "Esquerda", "D–E"}, {"Anterior", "Posterior", "A–P"}, {"Pés", "Cabeça", "Pés–cabeça"}};
+    for (int a = 0; a < 3; ++a) {
+        grid2->addWidget(new QLabel(QString::fromUtf8(axes[a][2]), m_cropPanel), a, 0);
+        for (int w = 0; w < 2; ++w) {
+            auto* sl = new QSlider(Qt::Horizontal, m_cropPanel);
+            sl->setRange(0, 100);
+            sl->setValue(w == 0 ? 0 : 100);
+            sl->setToolTip(QStringLiteral("%1 %2").arg(w == 0 ? QStringLiteral("Recorta a partir de:")
+                                                               : QStringLiteral("Recorta até:"),
+                                                       QString::fromUtf8(axes[a][w])));
+            connect(sl, &QSlider::valueChanged, this, &Volume3DWindow::applyCrop);
+            m_crop[a][w] = sl;
+            grid2->addWidget(sl, a, 1 + w);
+        }
+    }
+    m_cropPanel->setVisible(false);
+    connect(cropButton, &QToolButton::toggled, m_cropPanel, &QWidget::setVisible);
+    connect(cropReset, &QPushButton::clicked, this, [this]() {
+        for (auto& axis : m_crop) {
+            axis[0]->setValue(0);
+            axis[1]->setValue(100);
+        }
+        m_clipOn->setChecked(false);
+    });
+    auto clipChanged = [this]() {
+        m_clipDepth->setEnabled(m_clipOn->isChecked());
+        m_canvas->setClip(m_clipOn->isChecked(), m_clipDepth->value() / 1000.0);
+    };
+    connect(m_clipOn, &QCheckBox::toggled, this, clipChanged);
+    connect(m_clipDepth, &QSlider::valueChanged, this, clipChanged);
+    connect(m_clipDepth, &QSlider::sliderReleased, this, clipChanged);
+    connect(m_removeTable, &QCheckBox::toggled, this, [this](bool on) {
+        if (on && !m_tableless) {
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            m_tableless = vr::removeTable(*m_grid);
+            QApplication::restoreOverrideCursor();
+        }
+        m_canvas->replaceGrid(on ? m_tableless : m_grid);
+    });
+
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(6, 6, 6, 6);
     lay->addLayout(bar);
+    lay->addLayout(bar2);
+    lay->addWidget(m_cropPanel);
     lay->addWidget(m_canvas, 1);
     lay->addWidget(m_info);
     m_info->setStyleSheet(QStringLiteral("color: gray"));
@@ -241,6 +351,18 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
     connect(m_presets, &QComboBox::currentIndexChanged, this, &Volume3DWindow::updateInfo);
     connect(m_canvas, &Volume3DCanvas::shiftChanged, this, &Volume3DWindow::updateInfo);
     updateInfo();
+}
+
+void Volume3DWindow::applyCrop()
+{
+    Vec3 lo, hi;
+    double* mins[3] = {&lo.x, &lo.y, &lo.z};
+    double* maxs[3] = {&hi.x, &hi.y, &hi.z};
+    for (int a = 0; a < 3; ++a) {
+        *mins[a] = std::min(m_crop[a][0]->value(), m_crop[a][1]->value()) / 100.0;
+        *maxs[a] = std::max(m_crop[a][0]->value(), m_crop[a][1]->value()) / 100.0;
+    }
+    m_canvas->setCrop(lo, hi);
 }
 
 void Volume3DWindow::updateInfo()

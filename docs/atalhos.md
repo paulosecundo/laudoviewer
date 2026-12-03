@@ -107,6 +107,13 @@ Presets: **Ossos**, **Vasos (angio TC)**, **Pele**, **Tecidos moles** (em HU, pa
 (no máximo 384 voxels por eixo; o tamanho do voxel aparece no rodapé); durante o arrasto a imagem é calculada em
 resolução menor e refeita ao soltar.
 
+**Recorte:**
+
+- **Remover mesa** (TC): apaga a mesa e o que estiver fora do corpo (em cada corte fica o maior bloco de tecido).
+- **Corte frontal**: remove a parte mais próxima de quem olha, num plano paralelo à tela; o controle desliza o
+  plano da frente para o fundo. Como acompanha a rotação, serve para "abrir" o tórax ou o crânio de qualquer lado.
+- **Caixa de recorte**: limites direita–esquerda, anterior–posterior e pés–cabeça. "Restaurar recorte" volta tudo.
+
 ## Painel de medidas e volume
 
 O painel **Medidas** (à direita) lista todas as medidas da sessão, com série e número da imagem.

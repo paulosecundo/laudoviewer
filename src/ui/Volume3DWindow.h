@@ -2,7 +2,9 @@
 #include <QWidget>
 #include "core/VolumeRender.h"
 
+class QCheckBox;
 class QComboBox;
+class QSlider;
 class QLabel;
 class QTimer;
 
@@ -13,6 +15,11 @@ class Volume3DCanvas : public QWidget {
 public:
     explicit Volume3DCanvas(QWidget* parent = nullptr);
     void setGrid(const GridPtr& grid);
+    void replaceGrid(const GridPtr& grid);   // mantém câmera, preset e recorte (ex.: remover mesa)
+    // Caixa de recorte (frações de cada eixo) e corte frontal (0 = frente do volume, 1 = fundo)
+    void setCrop(const Vec3& min, const Vec3& max);
+    void setClip(bool on, double fraction);
+    vr::RenderOptions options() const;
     void setPreset(int index);
     int preset() const { return m_preset; }
     void setView(vr::View v);
@@ -42,6 +49,9 @@ private:
     vr::Camera m_cam;
     int m_preset = 0;
     double m_shift = 0;
+    Vec3 m_cropMin{0, 0, 0}, m_cropMax{1, 1, 1};
+    bool m_clip = false;
+    double m_clipFraction = 0.5;
     bool m_hasView = false;
     int m_pendingView = 0;
     QImage m_image;
@@ -58,9 +68,21 @@ public:
     Volume3DCanvas* canvas() const { return m_canvas; }
     QComboBox* presetBox() const { return m_presets; }
     bool saveImage(const QString& path) const;
+    QCheckBox* removeTableBox() const { return m_removeTable; }
+    QCheckBox* clipBox() const { return m_clipOn; }
+    QSlider* clipSlider() const { return m_clipDepth; }
+    // Sliders de recorte: [eixo][0 = mínimo, 1 = máximo], de 0 a 100
+    QSlider* cropSlider(int axis, int which) const { return m_crop[axis][which]; }
 
 private:
     void updateInfo();
+    void applyCrop();
+    QCheckBox* m_removeTable;
+    QCheckBox* m_clipOn;
+    QSlider* m_clipDepth;
+    QSlider* m_crop[3][2];
+    QWidget* m_cropPanel;
+    GridPtr m_tableless;
     Volume3DCanvas* m_canvas;
     QComboBox* m_presets;
     QLabel* m_info;

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.0] — 2026-12-03
+
+- **3D: recorte**. "Remover mesa" (TC) apaga a mesa e o que estiver fora do corpo; "Corte frontal" remove a parte
+  do volume mais próxima de quem olha, num plano paralelo à tela que acompanha a rotação; "Caixa de recorte" limita
+  cada eixo (direita–esquerda, anterior–posterior, pés–cabeça).
+
 ## [0.10.0] — 2026-12-03
 
 - **JPEG 2000** (sem perda e com perda), a compressão mais usada por PACS para arquivar: imagens monocromáticas

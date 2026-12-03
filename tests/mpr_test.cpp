@@ -9,7 +9,9 @@
 #include "core/Mpr.h"
 #include "core/VolumeRender.h"
 #include "ui/Volume3DWindow.h"
+#include <QCheckBox>
 #include <QComboBox>
+#include <QSlider>
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
 #include "ui/Viewport.h"
@@ -295,6 +297,30 @@ private slots:
         // Resolução reduzida (interação) devolve o mesmo tamanho
         QCOMPARE(vr::render(*grid, ant, vr::presets()[size_t(bone)], W, H, 0, 3).size(), QSize(W, H));
 
+        // Caixa de recorte: cortando x > 9 mm some a esfera (x = 15), o ponto claro (x = 5) fica
+        vr::RenderOptions crop;
+        crop.cropMax = Vec3(0.3, 1, 1);
+        const QImage cropped = vr::render(*grid, ant, vr::presets()[size_t(mip)], W, H, crop);
+        QCOMPARE(qGray(cropped.pixel(project(ant, sphere, W, H))), 0);
+        {
+            const QPoint b = project(ant, bright, W, H);
+            int best = 0;
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    best = std::max(best, qGray(cropped.pixel(b.x() + dx, b.y() + dy)));
+            QCOMPARE(best, 255);
+        }
+        // Corte frontal (vista anterior olha para +y): plano atrás da esfera (y > 22,5) a remove
+        double dmin = 0, dmax = 0;
+        vr::depthRange(*grid, ant, &dmin, &dmax);
+        QVERIFY(std::abs(dmin + 15.5) < 1e-9 && std::abs(dmax - 15.5) < 1e-9);
+        vr::RenderOptions clip;
+        clip.clip = true;
+        clip.clipDepth = 7;
+        QCOMPARE(qGray(vr::render(*grid, ant, vr::presets()[size_t(mip)], W, H, clip).pixel(project(ant, sphere, W, H))), 0);
+        clip.clipDepth = -15;
+        QCOMPARE(qGray(vr::render(*grid, ant, vr::presets()[size_t(mip)], W, H, clip).pixel(project(ant, sphere, W, H))), 255);
+
         // Rotação mantém a base ortonormal; 90° em torno do eixo vertical leva a anterior para a lateral
         vr::Camera c = ant;
         c.rotate(3.14159265358979 / 2, 0);
@@ -303,6 +329,34 @@ private slots:
         c.rotate(0.3, 0.4);
         c.roll(0.2);
         QVERIFY(std::abs(c.right.dot(c.up)) < 1e-9 && std::abs(c.up.length() - 1) < 1e-9);
+    }
+
+    void removeTable()
+    {
+        // Grade de TC: corpo (disco de 40 HU, raio 10) e mesa (faixa de 200 HU) separados por ar
+        VolumeGrid g;
+        g.nx = g.ny = 40;
+        g.nz = 3;
+        g.vmin = -1024;
+        g.vmax = 3071;
+        g.modality = QStringLiteral("CT");
+        g.data.assign(size_t(40 * 40 * 3), uint16_t(std::lround(g.toQ(-1000))));
+        for (int z = 0; z < 3; ++z)
+            for (int y = 0; y < 40; ++y)
+                for (int x = 0; x < 40; ++x) {
+                    uint16_t& v = g.data[(size_t(z) * 40 + y) * 40 + x];
+                    if ((x - 20) * (x - 20) + (y - 15) * (y - 15) <= 100)
+                        v = uint16_t(std::lround(g.toQ(40)));
+                    else if (y >= 33 && y <= 35)
+                        v = uint16_t(std::lround(g.toQ(200)));
+                }
+        const GridPtr clean = vr::removeTable(g);
+        auto hu = [](const VolumeGrid& gr, int x, int y, int z) { return gr.toValue(gr.data[(size_t(z) * 40 + y) * 40 + x]); };
+        QVERIFY(std::abs(hu(*clean, 20, 15, 1) - 40) < 1);       // corpo intacto
+        QVERIFY(std::abs(hu(*clean, 20, 25, 1) - 40) < 1);       // borda do corpo
+        QVERIFY(hu(*clean, 20, 34, 1) < -990);                   // mesa removida
+        QVERIFY(hu(*clean, 5, 34, 2) < -990);
+        QVERIFY(std::abs(hu(g, 20, 34, 1) - 200) < 1);           // a grade original não muda
     }
 
     void thickSlabs()
@@ -508,6 +562,17 @@ private slots:
         QTest::mouseMove(canvas, canvas->rect().center() + QPoint(0, 30));
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::ShiftModifier, canvas->rect().center() + QPoint(0, 30));
         QVERIFY(canvas->shift() > 0);                                    // limiar deslocado
+        // Recorte pela interface
+        QVERIFY(win->removeTableBox()->isEnabled());              // TC
+        win->removeTableBox()->setChecked(true);
+        win->clipBox()->setChecked(true);
+        QVERIFY(win->clipSlider()->isEnabled());
+        QVERIFY(canvas->options().clip);
+        win->cropSlider(0, 1)->setValue(40);
+        QVERIFY(std::abs(canvas->options().cropMax.x - 0.4) < 1e-9);
+        win->clipBox()->setChecked(false);
+        win->removeTableBox()->setChecked(false);
+        win->cropSlider(0, 1)->setValue(100);
         win->presetBox()->setCurrentText(QStringLiteral("MIP"));
         QCOMPARE(canvas->shift(), 0.0);
         QTest::keyClick(win, Qt::Key_3);                                 // vista pela direita

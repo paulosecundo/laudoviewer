@@ -284,7 +284,30 @@ bool intersectBox(const Vec3& o, const Vec3& d, const Vec3& lo, const Vec3& hi, 
 QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& preset, int width, int height,
                   double shift, int downscale)
 {
-    downscale = std::max(1, downscale);
+    RenderOptions o;
+    o.shift = shift;
+    o.downscale = downscale;
+    return render(grid, cam, preset, width, height, o);
+}
+
+void vr::depthRange(const VolumeGrid& grid, const Camera& cam, double* minDepth, double* maxDepth)
+{
+    const Vec3 lo = grid.boxMin(), hi = grid.boxMax(), c = grid.center(), d = cam.dir();
+    *minDepth = 1e18;
+    *maxDepth = -1e18;
+    for (int i = 0; i < 8; ++i) {
+        const Vec3 p((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y, (i & 4) ? hi.z : lo.z);
+        const double t = (p - c).dot(d);
+        *minDepth = std::min(*minDepth, t);
+        *maxDepth = std::max(*maxDepth, t);
+    }
+}
+
+QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& preset, int width, int height,
+                  const RenderOptions& opt)
+{
+    const double shift = opt.shift;
+    int downscale = std::max(1, opt.downscale);
     const int w = std::max(1, (width + downscale - 1) / downscale);
     const int h = std::max(1, (height + downscale - 1) / downscale);
     QImage img(w, h, QImage::Format_RGB32);
@@ -297,7 +320,13 @@ QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& prese
     const double stepMm = grid.spacing * (downscale > 1 ? 1.0 : 0.5);
     const double stepVox = stepMm / grid.spacing;
     const std::vector<LutEntry> lut = buildLut(preset, grid, shift, stepMm);
-    const Vec3 lo = grid.boxMin(), hi = grid.boxMax();
+    const Vec3 boxLo = grid.boxMin(), boxHi = grid.boxMax(), ext = boxHi - boxLo;
+    auto frac = [](double v) { return std::clamp(v, 0.0, 1.0); };
+    const Vec3 lo(boxLo.x + ext.x * frac(opt.cropMin.x), boxLo.y + ext.y * frac(opt.cropMin.y),
+                  boxLo.z + ext.z * frac(opt.cropMin.z));
+    const Vec3 hi(boxLo.x + ext.x * frac(opt.cropMax.x), boxLo.y + ext.y * frac(opt.cropMax.y),
+                  boxLo.z + ext.z * frac(opt.cropMax.z));
+    const Vec3 volCenter = grid.center();
     const Vec3 light = -dir;      // luz na posição do observador
     const double far = (hi - lo).length() * 2;
 
@@ -320,8 +349,14 @@ QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& prese
             double t0, t1;
             if (!intersectBox(o, dir, lo, hi, &t0, &t1))
                 continue;
-            // percorre em coordenadas de voxel
-            const Vec3 g0 = (o + dir * t0 - lo) * (1.0 / grid.spacing);
+            if (opt.clip) { // plano de corte: começa no plano (t em que (p - centro)·dir = clipDepth)
+                const double tc = (volCenter - o).dot(dir) + opt.clipDepth;
+                t0 = std::max(t0, tc);
+                if (t0 >= t1)
+                    continue;
+            }
+            // percorre em coordenadas de voxel (da grade inteira)
+            const Vec3 g0 = (o + dir * t0 - boxLo) * (1.0 / grid.spacing);
             const Vec3 gd = dir * stepVox;
             const int steps = int((t1 - t0) / stepMm) + 1;
             if (preset.mip) {
@@ -377,4 +412,61 @@ QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& prese
     if (downscale > 1)
         return img.scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     return img;
+}
+
+GridPtr vr::removeTable(const VolumeGrid& grid)
+{
+    auto out = std::make_shared<VolumeGrid>(grid);
+    const uint16_t air = uint16_t(std::lround(grid.toQ(-1000)));
+    const uint16_t thr = uint16_t(std::lround(grid.toQ(-500)));
+    const int nx = grid.nx, ny = grid.ny;
+    std::vector<int> zs(static_cast<size_t>(grid.nz));
+    std::iota(zs.begin(), zs.end(), 0);
+    VolumeGrid* g = out.get();
+    QtConcurrent::blockingMap(zs, [&](int z) {
+        uint16_t* slice = g->data.data() + size_t(z) * nx * ny;
+        // rótulos dos componentes conexos (4-vizinhança) acima do limiar
+        std::vector<int> label(size_t(nx) * ny, 0);
+        std::vector<int> sizes(1, 0);
+        std::vector<int> stack;
+        for (int i = 0; i < nx * ny; ++i) {
+            if (label[size_t(i)] || slice[i] < thr)
+                continue;
+            const int id = int(sizes.size());
+            sizes.push_back(0);
+            stack.push_back(i);
+            label[size_t(i)] = id;
+            while (!stack.empty()) {
+                const int p = stack.back();
+                stack.pop_back();
+                ++sizes[size_t(id)];
+                const int x = p % nx, y = p / nx;
+                const int nb[4] = {x > 0 ? p - 1 : -1, x < nx - 1 ? p + 1 : -1, y > 0 ? p - nx : -1, y < ny - 1 ? p + nx : -1};
+                for (int q : nb)
+                    if (q >= 0 && !label[size_t(q)] && slice[q] >= thr) {
+                        label[size_t(q)] = id;
+                        stack.push_back(q);
+                    }
+            }
+        }
+        if (sizes.size() < 2)
+            return;
+        const int keep = int(std::max_element(sizes.begin() + 1, sizes.end()) - sizes.begin());
+        // margem de 2 voxels em volta do corpo (pele, ar junto à superfície)
+        std::vector<uint8_t> mask(size_t(nx) * ny, 0);
+        for (int i = 0; i < nx * ny; ++i)
+            if (label[size_t(i)] == keep) {
+                const int x = i % nx, y = i / nx;
+                for (int dy = -2; dy <= 2; ++dy)
+                    for (int dx = -2; dx <= 2; ++dx) {
+                        const int xx = x + dx, yy = y + dy;
+                        if (xx >= 0 && yy >= 0 && xx < nx && yy < ny)
+                            mask[size_t(yy) * nx + xx] = 1;
+                    }
+            }
+        for (int i = 0; i < nx * ny; ++i)
+            if (!mask[size_t(i)])
+                slice[i] = std::min(slice[i], air);
+    });
+    return out;
 }

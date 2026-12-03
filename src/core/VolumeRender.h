@@ -66,9 +66,28 @@ struct Camera {
 };
 Camera standardView(View v, const VolumeGrid& grid, int width, int height);
 
-// shift desloca a função de transferência (HU, ou fração nos presets relativos): ajusta o limiar
-// downscale > 1 renderiza em resolução menor (interação) e amplia
+struct RenderOptions {
+    double shift = 0;        // desloca a função de transferência (HU, ou fração nos presets relativos)
+    int downscale = 1;       // > 1: resolução menor (interação), ampliada no fim
+    // Caixa de recorte em fração de cada eixo do paciente (x = direita→esquerda, y = anterior→posterior,
+    // z = pés→cabeça), de 0 a 1
+    Vec3 cropMin{0, 0, 0}, cropMax{1, 1, 1};
+    // Corte frontal: remove o que estiver mais perto do observador que este plano, paralelo à tela.
+    // Distância em mm a partir do centro do volume, ao longo da direção de visão (negativo = mais perto).
+    bool clip = false;
+    double clipDepth = 0;
+};
+
+// shift / downscale: veja RenderOptions
 QImage render(const VolumeGrid& grid, const Camera& cam, const Preset& preset, int width, int height,
               double shift = 0, int downscale = 1);
+QImage render(const VolumeGrid& grid, const Camera& cam, const Preset& preset, int width, int height,
+              const RenderOptions& options);
+// Profundidade do volume ao longo da direção de visão: [min, max] em mm a partir do centro
+void depthRange(const VolumeGrid& grid, const Camera& cam, double* minDepth, double* maxDepth);
+
+// TC: remove a mesa e o que estiver fora do corpo. Em cada corte axial fica só o maior componente conexo
+// acima de -500 HU (com uma margem de 2 voxels); o resto vira ar. Devolve uma nova grade.
+GridPtr removeTable(const VolumeGrid& grid);
 
 } // namespace vr
