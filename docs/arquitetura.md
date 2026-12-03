@@ -24,6 +24,7 @@
 │ StudyDatabase ─ banco SQLite + biblioteca de arquivos           │
 │ DicomNetwork ─ C-ECHO, C-FIND, C-MOVE/C-GET e servidor C-STORE  │
 │ Anonymizer   ─ cópias anonimizadas                              │
+│ MediaExporter ─ CD/pendrive: pasta DICOM, DICOMDIR, visualizador │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -85,5 +86,9 @@ testáveis sem interface e, no futuro, poderão vir de um arquivo de configuraç
 - Cada thread abre a própria conexão SQLite. Threads de trabalho chamam `releaseThreadConnection()` ao terminar.
 - `StoreServer` (C-STORE SCP) grava cada imagem recebida com `StudyDatabase::storeDataset` e avisa a interface por
   sinal ao fim de cada associação. O laço confere o pedido de parada a cada 1 s.
+- `dicomnet::sendFiles` usa o `DcmStorageSCU` do DCMTK, que negocia os contextos e abre várias associações se
+  houver mais de 128 tipos de imagem.
+- A busca do exame anterior (`MainWindow::fetchPriorFor`) roda depois de cada abertura feita pelo usuário (não
+  depois de abrir o próprio anterior) e procura cada estudo uma vez por sessão.
 - `dicomnet::retrieveStudy` usa C-MOVE (o PACS conecta de volta no `StoreServer`) ou C-GET (as imagens vêm na mesma
   associação e são gravadas direto no banco).

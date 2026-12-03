@@ -48,6 +48,13 @@ computador" mostra o que já foi baixado.
 
 Sem nenhum filtro, a consulta traz só os exames **de hoje**, para não puxar o PACS inteiro.
 
+**Exame anterior automático:** com a opção ligada (padrão), ao abrir qualquer exame o LaudoViewer consulta o
+**primeiro PACS da lista** pelo ID do paciente, baixa o exame anterior mais recente (de preferência da mesma
+modalidade) e o deixa aberto em segundo plano. Quando a barra de status avisar, pressione `K` para comparar.
+
+**Enviar ao PACS:** na aba "Neste computador", selecione os exames e clique em **Enviar ao PACS...** (por exemplo,
+um CD externo importado que precisa ir para o PACS do hospital). O PACS precisa aceitar envios desta estação.
+
 ## Problemas comuns
 
 | Mensagem | Causa provável |

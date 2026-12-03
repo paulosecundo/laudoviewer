@@ -5,6 +5,7 @@
 
 #include "dcmtk/dcmnet/scp.h"
 #include "dcmtk/dcmnet/scu.h"
+#include "dcmtk/dcmnet/dstorscu.h"
 
 using namespace dicomutil;
 
@@ -285,6 +286,106 @@ bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, cons
         return finalStatus == 0xB000 && failed == 0; // aviso sem falhas também vale
     }
     return true;
+}
+
+namespace {
+
+class SendScu : public DcmStorageSCU {
+public:
+    dicomnet::RetrieveProgress* progress = nullptr;
+    int sent = 0, failed = 0;
+    QString lastFailure;
+
+protected:
+    void notifySOPInstanceSent(const TransferEntry& e) override
+    {
+        if (e.RequestSent && (e.ResponseStatusCode == STATUS_Success || (e.ResponseStatusCode & 0xF000) == 0xB000)) {
+            ++sent;
+        } else {
+            ++failed;
+            lastFailure = QStringLiteral("status 0x%1").arg(e.ResponseStatusCode, 4, 16, QLatin1Char('0'));
+        }
+        if (progress) {
+            progress->completed = sent;
+            progress->failed = failed;
+            progress->remaining = int(getNumberOfSOPInstancesToBeSent());
+        }
+    }
+};
+
+} // namespace
+
+bool dicomnet::sendFiles(const QString& localAe, const DicomNode& node, const QStringList& files,
+                         RetrieveProgress* progress, QString* error)
+{
+    SendScu scu;
+    scu.progress = progress;
+    configureScu(scu, localAe, node, 15);
+    scu.setDecompressionMode(DcmStorageSCU::DM_losslessOnly); // se o destino não aceitar a compressão sem perda
+    int unreadable = 0;
+    for (const QString& f : files)
+        if (scu.addDicomFile(toOFFilename(f), ERM_fileOnly, OFFalse).bad())
+            ++unreadable;
+    if (scu.getNumberOfSOPInstances() == 0) {
+        if (error)
+            *error = QStringLiteral("Nenhum arquivo DICOM para enviar");
+        return false;
+    }
+    if (progress) {
+        progress->completed = 0;
+        progress->remaining = int(scu.getNumberOfSOPInstances());
+    }
+    OFCondition c = scu.addPresentationContexts();
+    if (c.good())
+        c = scu.initNetwork();
+    if (c.bad()) {
+        if (error)
+            *error = QStringLiteral("Falha ao preparar o envio: %1").arg(QString::fromLatin1(c.text()));
+        return false;
+    }
+    // Mais de 128 tipos de imagem exigem várias associações
+    for (int round = 0; round < 64 && scu.getNumberOfSOPInstancesToBeSent() > 0; ++round) {
+        if (progress && progress->cancel)
+            break;
+        c = scu.negotiateAssociation();
+        if (c.bad())
+            break;
+        c = scu.sendSOPInstances();
+        scu.releaseAssociation();
+        if (c.bad())
+            break;
+    }
+    const int notSent = int(scu.getNumberOfSOPInstancesToBeSent());
+    if (progress)
+        progress->remaining = 0;
+    QStringList problems;
+    if (c.bad() && scu.sent == 0)
+        problems << QStringLiteral("Falha ao conectar: %1").arg(QString::fromLatin1(c.text()));
+    if (scu.failed)
+        problems << QStringLiteral("%1 imagem(ns) recusada(s) (%2)").arg(scu.failed).arg(scu.lastFailure);
+    if (notSent && !(c.bad() && scu.sent == 0))
+        problems << QStringLiteral("%1 imagem(ns) não enviada(s)").arg(notSent);
+    if (unreadable)
+        problems << QStringLiteral("%1 arquivo(s) ilegível(is)").arg(unreadable);
+    if (error)
+        *error = problems.join(QStringLiteral("; "));
+    return problems.isEmpty() || (unreadable && problems.size() == 1);
+}
+
+std::vector<StudyRow> dicomnet::findPriorStudies(const QString& localAe, const DicomNode& node, const QString& patientId,
+                                                 const QString& excludeStudyUid, const QString& beforeDate, QString* error)
+{
+    std::vector<StudyRow> out;
+    if (patientId.trimmed().isEmpty())
+        return out;
+    StudyQuery q;
+    q.patientId = patientId.trimmed();
+    if (beforeDate.size() == 8)
+        q.to = QDate::fromString(beforeDate, QStringLiteral("yyyyMMdd"));
+    for (StudyRow& r : findStudies(localAe, node, q, error))
+        if (r.studyUid != excludeStudyUid && r.patientId == patientId.trimmed())
+            out.push_back(std::move(r));
+    return out;
 }
 
 // ---------------------------------------------------------------- servidor

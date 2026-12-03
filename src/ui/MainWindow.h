@@ -1,11 +1,13 @@
 #pragma once
 #include <QMainWindow>
+#include <QSet>
 #include <QVector>
 #include <atomic>
 #include <memory>
 #include "Measurement.h"
 #include "core/DicomModel.h"
 #include "core/HangingProtocol.h"
+#include "core/Settings.h"
 
 class QGridLayout;
 class QLabel;
@@ -50,6 +52,8 @@ public:
 
 signals:
     void loadFinished();
+    // Busca automática do exame anterior no PACS terminou (studyUid vazio = nada baixado)
+    void priorFetchFinished(const QString& studyUid, const QString& message);
 
 protected:
     void dragEnterEvent(QDragEnterEvent*) override;
@@ -81,6 +85,8 @@ private:
     void importToDatabase();
     void updateServerIndicator();
     void onStudiesReceived(const QStringList& studyUids, int images, const QString& callingAe);
+    void fetchPriorFor(const StudyPtr& study);
+    bool ensureServerFor(const DicomNode& node, QString* error);
 
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;
@@ -109,6 +115,9 @@ private:
     StoreServer* m_server = nullptr;
     StudyBrowser* m_studyBrowser = nullptr;
     QLabel* m_serverIndicator = nullptr;
+    QSet<QString> m_priorChecked;   // estudos cujo anterior já foi procurado nesta sessão
+    bool m_fetchingPrior = false;
+    bool m_loadingPrior = false;
 
     std::vector<HangingPage> m_pages;
     int m_pageIndex = -1;

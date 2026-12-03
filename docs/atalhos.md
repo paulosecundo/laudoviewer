@@ -104,9 +104,14 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
 | Período / modalidade | filtros rápidos (hoje, ontem, 7 dias, 30 dias, 12 meses ou período) |
 | Duplo clique no exame | abre no visualizador |
 | Importar CD/DVD | procura o disco com DICOMDIR e copia tudo para a biblioteca |
+| Gravar CD/pendrive | DICOMDIR + visualizador; para CD, grave a pasta pelo Explorer ("Enviar para › Unidade de DVD") |
+| Enviar ao PACS | envia os exames selecionados (C-STORE) |
 | Exportar anonimizado | cópia sem nome, ID, nascimento, instituição e médicos, com novos UIDs |
 | Aba PACS → Consultar | busca no PACS com os mesmos filtros (sem filtro, só os exames de hoje) |
 | Duplo clique no resultado do PACS | baixa e abre |
+
+Ao abrir um exame, o anterior do mesmo paciente é baixado do PACS em segundo plano (se ligado nas configurações):
+a barra de status avisa, e `K` compara.
 
 Linha de comando: `LaudoViewer.exe --importar E:\` importa o CD da unidade E:, e `--biblioteca D:\Exames` usa
 outra pasta de biblioteca nesta execução. Veja também [rede-pacs.md](rede-pacs.md).

@@ -30,6 +30,11 @@ public:
     QTableWidget* localTable() const { return m_local; }
     QTableWidget* remoteTable() const { return m_remote; }
     QString selectedLocalStudy() const;
+    QStringList selectedLocalStudies() const;
+    // Envia os exames selecionados para a estação nodeIndex (índice em appSettings().nodes)
+    void sendSelected(int nodeIndex);
+    // Grava os exames selecionados em outDir (CD/pendrive), com ou sem o visualizador
+    void exportMediaSelected(const QString& outDir, bool includeViewer);
     bool busy() const { return m_busy; }
 
 signals:
@@ -37,6 +42,8 @@ signals:
     void importFinished(int imported, int skipped);
     void queryFinished(int count, const QString& error);
     void retrieveFinished(const QString& studyUid, bool ok, const QString& error);
+    void sendFinished(int sent, const QString& error);
+    void mediaExportFinished(int files, const QString& dicomDir, const QString& error);
     void serverStateChanged();
 
 public slots:
@@ -49,6 +56,8 @@ private:
     void importFolder();
     void importCd();
     void exportAnonymized();
+    void askSend();
+    void askExportMedia();
     void deleteSelected();
     void showFiles();
     void testNode();

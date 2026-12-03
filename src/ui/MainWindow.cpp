@@ -73,6 +73,11 @@ void MainWindow::openDatabase()
         delete m_server;
         m_server = nullptr;
     }
+    m_db.reset();
+    if (!appSettings().databaseEnabled) {
+        updateServerIndicator();
+        return;
+    }
     m_db = std::make_unique<StudyDatabase>(appSettings().effectiveLibraryDir());
     QString err;
     if (!m_db->open(&err)) {
@@ -135,6 +140,101 @@ void MainWindow::updateServerIndicator()
                                         : QStringLiteral("color:#888; padding: 0 6px"));
     m_serverIndicator->setToolTip(on ? QStringLiteral("Recebendo imagens (C-STORE).")
                                      : QStringLiteral("Recebimento desligado. Ligue no Banco de exames ou em Configurações."));
+}
+
+bool MainWindow::ensureServerFor(const DicomNode& node, QString* error)
+{
+    if (node.useGet || !m_server || m_server->isListening())
+        return true;
+    const bool ok = m_server->startServer(appSettings().localAeTitle, appSettings().localPort, error);
+    updateServerIndicator();
+    if (m_studyBrowser)
+        m_studyBrowser->updateServerStatus();
+    return ok;
+}
+
+void MainWindow::fetchPriorFor(const StudyPtr& study)
+{
+    if (!appSettings().autoFetchPrior || !m_db || appSettings().nodes.empty() || m_fetchingPrior || !study
+        || study->patientId.trimmed().isEmpty() || m_priorChecked.contains(study->studyUid))
+        return;
+    m_priorChecked.insert(study->studyUid);
+    const DicomNode node = appSettings().nodes.front();
+    QString err;
+    if (!ensureServerFor(node, &err)) {
+        statusBar()->showMessage(QStringLiteral("Exame anterior: %1").arg(err), 8000);
+        return;
+    }
+    m_fetchingPrior = true;
+    statusBar()->showMessage(QStringLiteral("Procurando exame anterior de %1 em %2...").arg(study->patientName, node.name));
+    QStringList modalities = study->modalities;
+    const QString ae = appSettings().localAeTitle;
+    const QString patientId = study->patientId, uid = study->studyUid, date = study->studyDate;
+    StudyDatabase* db = m_db.get();
+    struct Out {
+        QString uid, date, message;
+        bool downloaded = false;
+    };
+    auto* watcher = new QFutureWatcher<Out>(this);
+    connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher]() {
+        const Out r = watcher->result();
+        watcher->deleteLater();
+        m_fetchingPrior = false;
+        statusBar()->showMessage(r.message, 15000);
+        if (!r.uid.isEmpty() && m_db) {
+            m_priorChecked.insert(r.uid); // não procurar o anterior do anterior
+            bool open = false;
+            for (const StudyPtr& st : m_studies)
+                open |= st->studyUid == r.uid;
+            if (!open && !m_loading) {
+                m_loadingPrior = true;
+                loadPaths(m_db->studyFiles(r.uid));
+                if (!m_loading)
+                    m_loadingPrior = false;
+            }
+        }
+        emit priorFetchFinished(r.uid, r.message);
+    });
+    watcher->setFuture(QtConcurrent::run([ae, node, patientId, uid, date, modalities, db]() {
+        Out out;
+        QString err;
+        // O dia do próprio exame entra na busca (dois exames no mesmo dia); depois filtra pela data/hora
+        const auto priors = dicomnet::findPriorStudies(ae, node, patientId, uid, date, &err);
+        std::vector<StudyRow> older;
+        for (const StudyRow& p : priors)
+            if (date.isEmpty() || p.studyDate <= date)
+                older.push_back(p);
+        if (older.empty()) {
+            out.message = err.isEmpty() ? QStringLiteral("Nenhum exame anterior no PACS") : QStringLiteral("Exame anterior: %1").arg(err);
+            return out;
+        }
+        // Prefere a mesma modalidade (se o PACS informar ModalitiesInStudy); senão, o mais recente
+        const StudyRow* best = &older.front();
+        for (const StudyRow& p : older) {
+            bool match = false;
+            for (const QString& m : modalities)
+                match |= p.modalities.split(QLatin1Char('/')).contains(m);
+            if (match) {
+                best = &p;
+                break;
+            }
+        }
+        out.uid = best->studyUid;
+        out.date = dicomutil::formatDate(best->studyDate);
+        const QString what = QStringLiteral("Exame anterior de %1%2").arg(out.date,
+                                 best->description.isEmpty() ? QString() : QStringLiteral(" (") + best->description + QLatin1Char(')'));
+        if (db->instanceCount(best->studyUid) > 0) {
+            out.message = what + QStringLiteral(" já está no banco. Pressione K para comparar.");
+        } else if (dicomnet::retrieveStudy(ae, node, best->studyUid, db, nullptr, &err)) {
+            out.downloaded = true;
+            out.message = what + QStringLiteral(" baixado do PACS. Pressione K para comparar.");
+        } else {
+            out.message = what + QStringLiteral(": falha ao baixar (%1)").arg(err);
+            out.uid.clear();
+        }
+        db->releaseThreadConnection();
+        return out;
+    }));
 }
 
 void MainWindow::onStudiesReceived(const QStringList& studyUids, int images, const QString& callingAe)
@@ -575,7 +675,11 @@ void MainWindow::loadPaths(const QStringList& paths)
             QMessageBox::information(this, QStringLiteral("LaudoViewer"), QStringLiteral("Nenhuma imagem DICOM encontrada."));
         else
             onIndexed(r.studies);
+        const bool wasPrior = m_loadingPrior;
+        m_loadingPrior = false;
         emit loadFinished();
+        if (!wasPrior && !r.studies.empty())
+            fetchPriorFor(r.studies.front()); // o indexador ordena do mais recente para o mais antigo
     });
     watcher->setFuture(QtConcurrent::run([paths, progress, cancel, total]() {
         const QStringList files = DicomIndexer::collectFiles(paths);

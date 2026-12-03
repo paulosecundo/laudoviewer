@@ -1,6 +1,7 @@
 // Testes da fase 3: banco local, importação, anonimização, servidor de recebimento e consulta/baixar do PACS.
 // A parte de PACS usa o dcmqrscp e o storescu do DCMTK quando estão instalados (senão é pulada).
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTableWidget>
 #include <QStandardPaths>
@@ -11,13 +12,16 @@
 #include "core/Anonymizer.h"
 #include "core/DicomIndexer.h"
 #include "core/DicomNetwork.h"
+#include "core/MediaExporter.h"
 #include "core/Settings.h"
 #include "core/StudyDatabase.h"
 #include "ui/MainWindow.h"
 #include "ui/StudyBrowser.h"
+#include "ui/Viewport.h"
 
 static const QByteArray kStudyA = "1.2.826.0.1.99.40.1";
 static const QByteArray kStudyB = "1.2.826.0.1.99.40.2";
+static const QByteArray kStudyC = "1.2.826.0.1.99.40.3"; // anterior do paciente do estudo A
 
 // Mini-PACS do DCMTK (dcmqrscp) com os arquivos de teste carregados
 class TestPacs {
@@ -67,7 +71,7 @@ class LibraryTest : public QObject {
     Q_OBJECT
     QTemporaryDir m_tmp;
     QString m_src;       // arquivos de origem
-    QStringList m_filesA, m_filesB;
+    QStringList m_filesA, m_filesB, m_filesC;
     int m_basePort = 0;
 
     static TestImage img(const QByteArray& study, const QByteArray& series, const QByteArray& modality, int i)
@@ -122,6 +126,16 @@ private slots:
             write(img(kStudyA, "1.2.826.0.1.99.40.1.2", "MR", i), m_filesA);
         for (int i = 0; i < 2; ++i)
             write(img(kStudyB, "1.2.826.0.1.99.40.2.1", "MG", i), m_filesB);
+        QDir().mkpath(m_tmp.filePath(QStringLiteral("anterior")));
+        for (int i = 0; i < 3; ++i) {
+            TestImage t = img(kStudyA, "1.2.826.0.1.99.40.3.1", "CT", i);
+            t.studyUid = kStudyC;
+            t.studyDate = "20251110";
+            t.studyDescription = "TC DE CRÂNIO (ANTERIOR)";
+            const QString p = m_tmp.filePath(QStringLiteral("anterior/c%1.dcm").arg(i));
+            QVERIFY(writeTestImage(p, t));
+            m_filesC << p;
+        }
         QFile junk(QDir(m_src).filePath(QStringLiteral("leiame.txt")));
         QVERIFY(junk.open(QIODevice::WriteOnly));
         junk.write(QByteArray(200, 'x'));
@@ -374,6 +388,121 @@ private slots:
         QVERIFY(!err.isEmpty());
     }
 
+    void sendToPacs()
+    {
+        if (!hasTool("dcmqrscp") || !hasTool("storescu"))
+            QSKIP("dcmqrscp/storescu (DCMTK) não instalados");
+        TestPacs pacs;
+        QVERIFY2(pacs.start(m_tmp.filePath(QStringLiteral("pacs_envio")), m_basePort + 6, m_basePort + 7, m_filesB),
+                 qPrintable(pacs.error));
+        dicomnet::RetrieveProgress progress;
+        QString err;
+        QVERIFY2(dicomnet::sendFiles(QStringLiteral("LAUDOTESTE"), pacs.node, m_filesA, &progress, &err), qPrintable(err));
+        QCOMPARE(progress.completed.load(), 5);
+        QCOMPARE(progress.failed.load(), 0);
+        StudyQuery q;
+        q.patientId = QStringLiteral("123");
+        const auto rows = dicomnet::findStudies(QStringLiteral("LAUDOTESTE"), pacs.node, q, &err);
+        QCOMPARE(int(rows.size()), 1);
+        QCOMPARE(rows[0].studyUid, QString::fromLatin1(kStudyA));
+        // Destino desligado
+        DicomNode off{QStringLiteral("x"), QStringLiteral("X"), QStringLiteral("127.0.0.1"), m_basePort + 3, false};
+        QVERIFY(!dicomnet::sendFiles(QStringLiteral("LAUDOTESTE"), off, m_filesB, nullptr, &err));
+        QVERIFY(!err.isEmpty());
+    }
+
+    void mediaExport()
+    {
+        const QString out = m_tmp.filePath(QStringLiteral("cd"));
+        const QString fakeViewer = m_tmp.filePath(QStringLiteral("visualizador"));
+        QDir().mkpath(fakeViewer + QStringLiteral("/platforms"));
+        for (const char* f : {"LaudoViewer.exe", "Qt6Core.dll", "platforms/qwindows.dll", "lixo.pdb"}) {
+            QFile file(fakeViewer + QLatin1Char('/') + QLatin1String(f));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("x");
+        }
+        media::Options opt;
+        opt.viewerDir = fakeViewer;
+        std::atomic<int> progress{0};
+        const media::Result r = media::exportFiles(m_filesA + m_filesB + m_filesA, out, opt, &progress);
+        QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join(QLatin1Char('\n'))));
+        QCOMPARE(r.files, 7); // duplicatas ignoradas
+        QVERIFY(QFile::exists(r.dicomDir));
+        QVERIFY(QFile::exists(out + QStringLiteral("/LaudoViewer/LaudoViewer.exe")));
+        QVERIFY(QFile::exists(out + QStringLiteral("/LaudoViewer/platforms/qwindows.dll")));
+        QVERIFY(!QFile::exists(out + QStringLiteral("/LaudoViewer/lixo.pdb")));
+        QVERIFY(QFile::exists(out + QStringLiteral("/ABRIR EXAMES.bat")));
+
+        // Nomes PS3.10: maiúsculas e dígitos, até 8 caracteres
+        const QRegularExpression valid(QStringLiteral("^[A-Z0-9_]{1,8}$"));
+        const QStringList files = DicomIndexer::collectFiles({out + QStringLiteral("/DICOM")});
+        QCOMPARE(files.size(), 7);
+        for (const QString& f : files)
+            for (const QString& part : QDir(out).relativeFilePath(f).split(QLatin1Char('/')))
+                QVERIFY2(valid.match(part).hasMatch(), qPrintable(part));
+
+        // DICOMDIR com 7 registros IMAGE
+        DcmFileFormat dd;
+        QVERIFY(dd.loadFile(dicomutil::toOFFilename(r.dicomDir)).good());
+        DcmSequenceOfItems* seq = nullptr;
+        QVERIFY(dd.getDataset()->findAndGetSequence(DCM_DirectoryRecordSequence, seq).good());
+        int images = 0, patients = 0;
+        for (unsigned long i = 0; i < seq->card(); ++i) {
+            const QString type = dicomutil::getString(seq->getItem(i), DCM_DirectoryRecordType);
+            images += type == QLatin1String("IMAGE");
+            patients += type == QLatin1String("PATIENT");
+        }
+        QCOMPARE(images, 7);
+        QCOMPARE(patients, 2);
+        // Abrir o "CD" pela raiz funciona como qualquer CD
+        const auto studies = DicomIndexer::index(DicomIndexer::collectFiles({out})).studies;
+        QCOMPARE(int(studies.size()), 2);
+
+        // Não sobrescreve um disco que já tem exames
+        const media::Result again = media::exportFiles(m_filesB, out, {});
+        QVERIFY(again.dicomDir.isEmpty());
+        QVERIFY(!again.errors.isEmpty());
+    }
+
+    void priorFetch()
+    {
+        if (!hasTool("dcmqrscp") || !hasTool("storescu"))
+            QSKIP("dcmqrscp/storescu (DCMTK) não instalados");
+        AppSettings& cfg = appSettings();
+        cfg.libraryDir = m_tmp.filePath(QStringLiteral("biblioteca_anterior"));
+        cfg.localAeTitle = QStringLiteral("LAUDOTESTE");
+        cfg.localPort = m_basePort + 9;
+        cfg.serverAutoStart = false;
+        cfg.autoFetchPrior = true;
+        TestPacs pacs;
+        QVERIFY2(pacs.start(m_tmp.filePath(QStringLiteral("pacs_anterior")), m_basePort + 8, cfg.localPort,
+                            m_filesA + m_filesC),
+                 qPrintable(pacs.error));
+        cfg.nodes = {pacs.node};
+
+        MainWindow w;
+        w.resize(1200, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QCOMPARE(w.studyDatabase()->importFiles(m_filesA, true).imported, 5);
+        QSignalSpy fetched(&w, &MainWindow::priorFetchFinished);
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths(w.studyDatabase()->studyFiles(QString::fromLatin1(kStudyA)));
+        QVERIFY(fetched.wait(30000));
+        QCOMPARE(fetched.at(0).at(0).toString(), QString::fromLatin1(kStudyC));
+        QVERIFY2(fetched.at(0).at(1).toString().contains(QStringLiteral("10/11/2025")),
+                 qPrintable(fetched.at(0).at(1).toString()));
+        QCOMPARE(w.studyDatabase()->instanceCount(QString::fromLatin1(kStudyC)), 3);
+        // O anterior é aberto em segundo plano (sem trocar a tela) e K compara
+        QTRY_COMPARE_WITH_TIMEOUT(int(w.studies().size()), 2, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded.count() >= 2, 20000);
+        QCOMPARE(w.visibleViewports().first()->series()->images.size(), qsizetype(3));
+        QVERIFY(w.compareWithPrior());
+        QTest::qWait(300);
+        QCOMPARE(fetched.count(), 1); // não procura o anterior do anterior
+        cfg.autoFetchPrior = false;
+    }
+
     void browserInterface()
     {
         AppSettings& cfg = appSettings();
@@ -383,6 +512,7 @@ private slots:
         cfg.importCopy = true;
         cfg.serverAutoStart = false;
         cfg.autoMammoProtocol = false;
+        cfg.autoFetchPrior = false;
         TestPacs pacs;
         const bool havePacs = hasTool("dcmqrscp") && hasTool("storescu");
         if (havePacs) {

@@ -35,6 +35,7 @@ AppSettings AppSettings::load()
     a.localAeTitle = s.value(QStringLiteral("aeTitle"), a.localAeTitle).toString();
     a.localPort = s.value(QStringLiteral("porta"), a.localPort).toInt();
     a.serverAutoStart = s.value(QStringLiteral("servidorAutomatico"), a.serverAutoStart).toBool();
+    a.autoFetchPrior = s.value(QStringLiteral("buscarAnterior"), a.autoFetchPrior).toBool();
     const int nn = s.beginReadArray(QStringLiteral("estacoes"));
     for (int i = 0; i < nn; ++i) {
         s.setArrayIndex(i);
@@ -86,6 +87,7 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("aeTitle"), localAeTitle);
     s.setValue(QStringLiteral("porta"), localPort);
     s.setValue(QStringLiteral("servidorAutomatico"), serverAutoStart);
+    s.setValue(QStringLiteral("buscarAnterior"), autoFetchPrior);
     s.remove(QStringLiteral("estacoes"));
     s.beginWriteArray(QStringLiteral("estacoes"), int(nodes.size()));
     for (int i = 0; i < int(nodes.size()); ++i) {

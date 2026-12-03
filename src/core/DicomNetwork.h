@@ -29,6 +29,16 @@ std::vector<StudyRow> findStudies(const QString& localAe, const DicomNode& node,
 bool retrieveStudy(const QString& localAe, const DicomNode& node, const QString& studyUid, StudyDatabase* db,
                    RetrieveProgress* progress = nullptr, QString* error = nullptr);
 
+// Envia arquivos para a estação (C-STORE). progress->completed/remaining acompanham o envio; failed conta recusas.
+// Retorna true se todos foram aceitos.
+bool sendFiles(const QString& localAe, const DicomNode& node, const QStringList& files,
+               RetrieveProgress* progress = nullptr, QString* error = nullptr);
+
+// Estudos anteriores do mesmo paciente no PACS (mesmo ID), mais recentes primeiro, sem o próprio estudo.
+std::vector<StudyRow> findPriorStudies(const QString& localAe, const DicomNode& node, const QString& patientId,
+                                       const QString& excludeStudyUid, const QString& beforeDate,
+                                       QString* error = nullptr);
+
 // Sintaxes de transferência aceitas no recebimento (só as que o programa consegue abrir).
 QStringList acceptedTransferSyntaxes();
 

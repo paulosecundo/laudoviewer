@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.4.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,7 @@ set(CORE_SOURCES
     src/core/StudyDatabase.h     src/core/StudyDatabase.cpp
     src/core/DicomNetwork.h      src/core/DicomNetwork.cpp
     src/core/Anonymizer.h        src/core/Anonymizer.cpp
+    src/core/MediaExporter.h     src/core/MediaExporter.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp

@@ -8,7 +8,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 
 ![Tela do LaudoViewer](docs/img/tela-principal.png)
 
-## Recursos (v0.4)
+## Recursos (v0.5)
 
 - **Abertura:** pasta, CD/DVD, arquivos avulsos e arrastar e soltar do Explorer. Remove imagens duplicadas.
 - **Formatos:** sem compressão, JPEG, JPEG-LS e RLE. Imagens 8/16 bits, MONOCHROME1, cor (US/Doppler), multiframe (cine).
@@ -24,8 +24,9 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Hanging protocols:** mamografia em 4 incidências costas com costas (automático), mamografia atual × anterior,
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.
 - **Banco de exames:** histórico dos exames deste computador com busca por nome, ID, data e modalidade; importação
-  de CD para o disco; exportação anonimizada.
-- **Rede DICOM:** recebe do PACS e das modalidades (C-STORE), consulta e baixa do PACS (C-FIND, C-MOVE ou C-GET).
+  de CD para o disco; gravação de CD/pendrive com DICOMDIR e visualizador; exportação anonimizada.
+- **Rede DICOM:** recebe do PACS e das modalidades (C-STORE), consulta e baixa do PACS (C-FIND, C-MOVE ou C-GET),
+  envia ao PACS e baixa sozinho o exame anterior do paciente para comparação.
   Veja [docs/rede-pacs.md](docs/rede-pacs.md).
 
 ![Mamografia atual × anterior](docs/img/mamografia-comparacao.png)

@@ -2,6 +2,7 @@
 #include "core/Anonymizer.h"
 #include "core/DicomIndexer.h"
 #include "core/DicomUtils.h"
+#include "core/MediaExporter.h"
 #include "core/Settings.h"
 
 #include <QApplication>
@@ -130,8 +131,10 @@ StudyBrowser::StudyBrowser(StudyDatabase* db, StoreServer* server, QWidget* pare
     auto* bCd = new QPushButton(QStringLiteral("Importar CD/DVD"));
     auto* bAnon = new QPushButton(QStringLiteral("Exportar anonimizado..."));
     auto* bFiles = new QPushButton(QStringLiteral("Mostrar arquivos"));
+    auto* bSend = new QPushButton(QStringLiteral("Enviar ao PACS..."));
+    auto* bMedia = new QPushButton(QStringLiteral("Gravar CD/pendrive..."));
     auto* bDel = new QPushButton(QStringLiteral("Apagar..."));
-    for (QPushButton* b : {bOpen, bImport, bCd, bAnon, bFiles})
+    for (QPushButton* b : {bOpen, bImport, bCd, bMedia, bSend, bAnon, bFiles})
         lb->addWidget(b);
     lb->addStretch();
     lb->addWidget(bDel);
@@ -216,6 +219,8 @@ StudyBrowser::StudyBrowser(StudyDatabase* db, StoreServer* server, QWidget* pare
     connect(bImport, &QPushButton::clicked, this, &StudyBrowser::importFolder);
     connect(bCd, &QPushButton::clicked, this, &StudyBrowser::importCd);
     connect(bAnon, &QPushButton::clicked, this, &StudyBrowser::exportAnonymized);
+    connect(bSend, &QPushButton::clicked, this, &StudyBrowser::askSend);
+    connect(bMedia, &QPushButton::clicked, this, &StudyBrowser::askExportMedia);
     connect(bFiles, &QPushButton::clicked, this, &StudyBrowser::showFiles);
     connect(bDel, &QPushButton::clicked, this, &StudyBrowser::deleteSelected);
     connect(bTest, &QPushButton::clicked, this, &StudyBrowser::testNode);
@@ -439,6 +444,149 @@ void StudyBrowser::importPaths(const QStringList& paths, bool copy)
                                          copy ? QStringLiteral("importado (cópia)") : QStringLiteral("importado (local)"));
         db->releaseThreadConnection();
         return r;
+    }));
+}
+
+QStringList StudyBrowser::selectedLocalStudies() const
+{
+    QStringList uids;
+    for (const QModelIndex& i : m_local->selectionModel()->selectedRows())
+        if (m_local->item(i.row(), 0))
+            uids << m_local->item(i.row(), 0)->data(Qt::UserRole).toString();
+    return uids;
+}
+
+void StudyBrowser::askSend()
+{
+    const auto& nodes = appSettings().nodes;
+    if (selectedLocalStudies().isEmpty())
+        return;
+    if (nodes.empty()) {
+        QMessageBox::information(this, windowTitle(), QStringLiteral("Cadastre o PACS em Configurações › Banco e rede."));
+        return;
+    }
+    int index = 0;
+    if (nodes.size() > 1) {
+        QStringList names;
+        for (const DicomNode& d : nodes)
+            names << d.name;
+        bool ok = false;
+        const QString n = QInputDialog::getItem(this, QStringLiteral("Enviar"), QStringLiteral("Destino:"), names, 0, false, &ok);
+        if (!ok)
+            return;
+        index = int(names.indexOf(n));
+    }
+    sendSelected(index);
+}
+
+void StudyBrowser::sendSelected(int nodeIndex)
+{
+    const auto& nodes = appSettings().nodes;
+    const QStringList uids = selectedLocalStudies();
+    if (m_busy || uids.isEmpty() || nodeIndex < 0 || nodeIndex >= int(nodes.size()))
+        return;
+    const DicomNode node = nodes[size_t(nodeIndex)];
+    QStringList files;
+    for (const QString& uid : uids)
+        files << m_db->studyFiles(uid);
+    setBusy(true, QStringLiteral("Enviando %1 imagem(ns) para %2...").arg(files.size()).arg(node.name));
+    auto progress = std::make_shared<dicomnet::RetrieveProgress>();
+    auto* timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, [this, progress]() {
+        const int done = progress->completed.load(), rem = progress->remaining.load();
+        if (rem >= 0) {
+            m_progress->setRange(0, done + rem);
+            m_progress->setValue(done);
+        }
+    });
+    timer->start(200);
+    using Out = std::pair<int, QString>;
+    auto* watcher = new QFutureWatcher<Out>(this);
+    connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, timer, node]() {
+        timer->deleteLater();
+        const Out r = watcher->result();
+        watcher->deleteLater();
+        setBusy(false, r.second.isEmpty() ? QStringLiteral("%1 imagem(ns) enviada(s) para %2").arg(r.first).arg(node.name)
+                                          : r.second);
+        if (!r.second.isEmpty())
+            QMessageBox::warning(this, windowTitle(), r.second);
+        emit sendFinished(r.first, r.second);
+    });
+    const QString ae = appSettings().localAeTitle;
+    watcher->setFuture(QtConcurrent::run([ae, node, files, progress]() {
+        QString err;
+        dicomnet::sendFiles(ae, node, files, progress.get(), &err);
+        return Out(progress->completed.load(), err);
+    }));
+}
+
+void StudyBrowser::askExportMedia()
+{
+    const QStringList uids = selectedLocalStudies();
+    if (uids.isEmpty() || m_busy)
+        return;
+    QStringList files;
+    for (const QString& uid : uids)
+        files << m_db->studyFiles(uid);
+    const double mb = media::totalSize(files) / (1024.0 * 1024.0);
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, QStringLiteral("Destino: raiz do pendrive ou pasta vazia para gravar no CD (%1 MB)").arg(qRound(mb)));
+    if (dir.isEmpty())
+        return;
+    const auto answer = QMessageBox::question(
+        this, QStringLiteral("Gravar CD/pendrive"),
+        QStringLiteral("Incluir o visualizador LaudoViewer (cerca de 60 MB), para abrir os exames em qualquer computador "
+                       "com Windows?%1")
+            .arg(mb > 650 ? QStringLiteral("\n\nAtenção: %1 MB não cabem num CD de 700 MB; use DVD ou pendrive.")
+                                .arg(qRound(mb))
+                          : QString()),
+        QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+    if (answer == QMessageBox::Cancel)
+        return;
+    exportMediaSelected(dir, answer == QMessageBox::Yes);
+}
+
+void StudyBrowser::exportMediaSelected(const QString& outDir, bool includeViewer)
+{
+    const QStringList uids = selectedLocalStudies();
+    if (uids.isEmpty() || m_busy)
+        return;
+    QStringList files;
+    for (const QString& uid : uids)
+        files << m_db->studyFiles(uid);
+    media::Options opt;
+    if (includeViewer)
+        opt.viewerDir = QCoreApplication::applicationDirPath();
+    setBusy(true, QStringLiteral("Gravando %1 imagem(ns)...").arg(files.size()));
+    auto progress = std::make_shared<std::atomic<int>>(0);
+    const int total = int(files.size());
+    auto* timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, [this, progress, total]() {
+        m_progress->setRange(0, total);
+        m_progress->setValue(progress->load());
+    });
+    timer->start(150);
+    auto* watcher = new QFutureWatcher<media::Result>(this);
+    connect(watcher, &QFutureWatcher<media::Result>::finished, this, [this, watcher, timer, outDir]() {
+        timer->deleteLater();
+        const media::Result r = watcher->result();
+        watcher->deleteLater();
+        const QString err = r.errors.mid(0, 10).join(QLatin1Char('\n'));
+        setBusy(false, r.dicomDir.isEmpty() ? QStringLiteral("Falha ao gravar")
+                                            : QStringLiteral("%1 imagem(ns) gravada(s) em %2").arg(r.files).arg(outDir));
+        if (r.dicomDir.isEmpty())
+            QMessageBox::warning(this, windowTitle(), err);
+        else
+            QMessageBox::information(
+                this, windowTitle(),
+                QStringLiteral("%1 imagem(ns) gravada(s), com DICOMDIR.\n\nPendrive: já está pronto.\nCD/DVD: abra a pasta "
+                               "no Explorer, selecione tudo e use \"Enviar para › Unidade de DVD\".%2")
+                    .arg(r.files)
+                    .arg(err.isEmpty() ? QString() : QStringLiteral("\n\nAvisos:\n") + err));
+        emit mediaExportFinished(r.files, r.dicomDir, err);
+    });
+    watcher->setFuture(QtConcurrent::run([files, outDir, opt, progress]() {
+        return media::exportFiles(files, outDir, opt, progress.get());
     }));
 }
 

@@ -31,6 +31,10 @@ struct AppSettings {
     int localPort = 11112;
     bool serverAutoStart = false;    // ligar o recebimento ao abrir o programa
     std::vector<DicomNode> nodes;
+    bool autoFetchPrior = true;      // ao abrir um exame, baixar do 1º PACS o anterior mais recente do paciente
+
+    // Só nesta execução (não gravado)
+    bool databaseEnabled = true;     // false com --sem-banco (visualizador gravado no CD)
 
     QString effectiveLibraryDir() const;
 

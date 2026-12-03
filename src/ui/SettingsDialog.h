@@ -35,5 +35,6 @@ private:
     QLineEdit* m_ae;
     QSpinBox* m_port;
     QCheckBox* m_autoServer;
+    QCheckBox* m_autoPrior;
     QTableWidget* m_nodes;
 };

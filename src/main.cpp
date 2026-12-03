@@ -48,7 +48,7 @@ int main(int argc, char* argv[])
     configureDicomDictionary();
     QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
-    QApplication::setApplicationVersion(QStringLiteral("0.4.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.5.0"));
     applyDarkTheme(app);
     dicomutil::registerCodecs();
 
@@ -65,8 +65,11 @@ int main(int argc, char* argv[])
     QCommandLineOption libOpt(QStringLiteral("biblioteca"), QStringLiteral("Pasta do banco de exames nesta execução"), QStringLiteral("pasta"));
     QCommandLineOption dbOpt(QStringLiteral("banco"), QStringLiteral("Abre a janela Banco de exames"));
     QCommandLineOption importOpt(QStringLiteral("importar"), QStringLiteral("Importa os caminhos para o banco em vez de só abrir"));
-    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt});
+    QCommandLineOption noDbOpt(QStringLiteral("sem-banco"), QStringLiteral("Não usa o banco de exames (visualizador de CD)"));
+    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt, noDbOpt});
     parser.process(app);
+    if (parser.isSet(noDbOpt))
+        appSettings().databaseEnabled = false;
     if (parser.isSet(libOpt))
         appSettings().libraryDir = parser.value(libOpt); // não é gravado nas preferências
 

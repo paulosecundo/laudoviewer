@@ -148,6 +148,9 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     nb->addStretch();
     nb->addWidget(nTest);
     rl->addLayout(nb);
+    m_autoPrior = new QCheckBox(QStringLiteral("Ao abrir um exame, baixar do primeiro PACS da lista o exame anterior do paciente"));
+    m_autoPrior->setChecked(cur.autoFetchPrior);
+    rl->addWidget(m_autoPrior);
     nl->addWidget(nodesBox);
     for (const DicomNode& d : cur.nodes)
         addNodeRow(d);
@@ -266,5 +269,6 @@ AppSettings SettingsDialog::result() const
     a.localPort = m_port->value();
     a.serverAutoStart = m_autoServer->isChecked();
     a.nodes = nodes();
+    a.autoFetchPrior = m_autoPrior->isChecked();
     return a;
 }

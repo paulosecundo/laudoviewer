@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0] — 2026-12-03
+
+- **Enviar ao PACS** (C-STORE): botão no Banco de exames, com escolha do destino e progresso. Se o destino não
+  aceitar a compressão sem perda, a imagem é descomprimida no envio.
+- **Gravar CD/pendrive**: pasta `DICOM` com nomes no padrão (até 8 caracteres), `DICOMDIR`, e opcionalmente uma
+  cópia do visualizador com o atalho `ABRIR EXAMES.bat`. Avisa quando não cabe num CD de 700 MB.
+- **Exame anterior automático**: ao abrir um exame, o LaudoViewer procura no primeiro PACS da lista o exame
+  anterior do mesmo paciente (preferindo a mesma modalidade), baixa se ainda não estiver no banco e o abre em
+  segundo plano. Basta pressionar `K` para comparar. Opção em Configurações › Banco e rede.
+- Linha de comando: `--sem-banco` (usado pelo visualizador gravado no CD, para não criar biblioteca no computador
+  de quem recebe o disco).
+
 ## [0.4.0] — 2026-12-03
 
 Banco de exames e rede DICOM.
