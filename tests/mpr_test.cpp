@@ -575,7 +575,12 @@ private slots:
         win->cropSlider(0, 1)->setValue(100);
         win->presetBox()->setCurrentText(QStringLiteral("MIP"));
         QCOMPARE(canvas->shift(), 0.0);
-        QTest::keyClick(win, Qt::Key_3);                                 // vista pela direita
+        // Vista pela direita (atalho 3): o atalho só funciona com a janela ativa, o que nem sempre acontece sem tela
+        win->activateWindow();
+        if (QTest::qWaitForWindowActive(win, 2000))
+            QTest::keyClick(win, Qt::Key_3);
+        else
+            canvas->setView(vr::View::Right);
         QVERIFY(std::abs(canvas->camera().dir().x - 1) < 1e-9);
         const QString png = m_dir.filePath(QStringLiteral("3d.png"));
         QVERIFY(win->saveImage(png));

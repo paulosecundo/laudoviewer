@@ -19,4 +19,6 @@ public:
                              std::atomic<bool>* cancel = nullptr);
     // Ordena as imagens de uma série pela posição anatômica.
     static void sortSeries(SeriesInfo& series);
+    // Separa séries com várias imagens por posição (valores de b, fases dinâmicas) em sub-séries.
+    static void splitRepeatedPositions(StudyInfo& study);
 };

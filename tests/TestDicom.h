@@ -18,6 +18,7 @@ struct TestImage {
     QByteArray pixelSpacing = "0.5\\0.5";
     int rows = 32, cols = 32;
     std::function<Uint16(int x, int y)> pixel = [](int, int) { return Uint16(100); };
+    std::function<void(DcmDataset*)> extra;   // tags adicionais (valor de b, horário...)
 };
 
 inline bool writeTestImage(const QString& path, const TestImage& t)
@@ -65,5 +66,7 @@ inline bool writeTestImage(const QString& path, const TestImage& t)
         for (int x = 0; x < t.cols; ++x)
             px[size_t(y) * t.cols + x] = t.pixel(x, y);
     ds->putAndInsertUint16Array(DCM_PixelData, px.data(), unsigned(px.size()));
+    if (t.extra)
+        t.extra(ds);
     return ff.saveFile(dicomutil::toOFFilename(path), EXS_LittleEndianExplicit).good();
 }

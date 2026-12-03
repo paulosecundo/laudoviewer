@@ -1,6 +1,9 @@
 #include "MainWindow.h"
 #include "Volume3DWindow.h"
 #include "core/VolumeRender.h"
+#include "core/Diffusion.h"
+#include "core/Perfusion.h"
+#include "EnhancementCurveDialog.h"
 #include "MeasurementPanel.h"
 #include "SeriesBrowser.h"
 #include "SettingsDialog.h"
@@ -378,6 +381,119 @@ void MainWindow::open3D()
         });
         watcher->setFuture(QtConcurrent::run([vol, progress]() { return vr::buildGrid(*vol, 384, progress.get()); }));
     });
+}
+
+void MainWindow::openAdc()
+{
+    Viewport* v = m_active;
+    if (!v || !v->series() || !v->study())
+        return;
+    const StudyPtr study = v->study();
+    SeriesPtr src = v->series();
+    if (src->seriesUid.startsWith(QLatin1String("adc:"))) // já é o mapa: recalcula a partir da série de origem
+        for (const SeriesPtr& s : study->series)
+            if (QStringLiteral("adc:") + s->seriesUid == src->seriesUid)
+                src = s;
+    const std::vector<diffusion::BSeries> set = diffusion::findBSeries(*study, src);
+    if (set.empty()) {
+        const QString msg = QStringLiteral("Mapa ADC: abra uma série de difusão. É preciso ter pelo menos dois valores de b "
+                                           "(ex.: b 0 e b 1000) com os mesmos cortes.");
+        statusBar()->showMessage(msg, 10000);
+        emit adcReady(false, msg);
+        return;
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    using Out = std::pair<SeriesPtr, QString>;
+    auto* watcher = new QFutureWatcher<Out>(this);
+    connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, v, study]() {
+        QApplication::restoreOverrideCursor();
+        const Out r = watcher->result();
+        watcher->deleteLater();
+        if (!r.first) {
+            statusBar()->showMessage(r.second, 10000);
+            emit adcReady(false, r.second);
+            return;
+        }
+        // Substitui um mapa anterior da mesma série
+        auto& list = study->series;
+        list.erase(std::remove_if(list.begin(), list.end(),
+                                  [&](const SeriesPtr& s) { return s->seriesUid == r.first->seriesUid; }),
+                   list.end());
+        list.push_back(r.first);
+        m_browser->setStudies(m_studies);
+        Vec3 origin, normal;
+        const bool hadPlane = v->planeInfo(origin, normal);
+        v->setSeries(study, r.first, int(r.first->images.size()) / 2);
+        if (hadPlane)
+            v->scrollToPosition(origin);
+        statusBar()->showMessage(QStringLiteral("%1. Meça com a elipse: a média sai em %2.")
+                                     .arg(r.first->description, diffusion::adcUnits()), 10000);
+        emit adcReady(true, {});
+    });
+    watcher->setFuture(QtConcurrent::run([set]() {
+        QString err;
+        SeriesPtr s = diffusion::computeAdc(set, &err);
+        return Out(s, err);
+    }));
+}
+
+void MainWindow::showEnhancementCurve()
+{
+    auto fail = [this](const QString& msg) {
+        statusBar()->showMessage(msg, 10000);
+        emit curveReady(nullptr, msg);
+    };
+    Viewport* v = m_active;
+    if (!v || !v->series() || !v->study() || !v->currentRef() || !v->currentImage())
+        return fail(QStringLiteral("Curva de realce: abra uma fase do dinâmico"));
+    const ImageRef ref = *v->currentRef();
+    const ImagePtr img = v->currentImage();
+    const Measurement* roi = nullptr;
+    const auto& list = MeasurementStore::forImage(ref.key());
+    for (const Measurement& m : list)
+        if (m.type == Tool::Ellipse || m.type == Tool::Rectangle)
+            roi = &m;
+    if (!roi)
+        return fail(QStringLiteral("Curva de realce: desenhe uma elipse ou um retângulo sobre a lesão nesta imagem"));
+    const std::vector<perfusion::Phase> phases = perfusion::findPhases(*v->study(), v->series());
+    if (phases.size() < 3)
+        return fail(QStringLiteral("Curva de realce: são necessárias pelo menos 3 fases com os mesmos cortes (encontradas: %1)")
+                        .arg(phases.size()));
+    if (!img->hasOrientation || !img->hasPosition || !img->hasSpacing)
+        return fail(QStringLiteral("Curva de realce: imagem sem geometria"));
+
+    // A ROI vai para as outras fases pelas coordenadas do paciente (funciona mesmo se a matriz mudar)
+    std::vector<Vec3> world;
+    for (const QPointF& pt : roi->pts)
+        world.push_back(img->position + img->rowDir * (pt.x() * img->spacingX) + img->colDir * (pt.y() * img->spacingY));
+    std::vector<perfusion::CurvePoint> curve;
+    QStringList names;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    for (const perfusion::Phase& ph : phases) {
+        const ImageRef* match = nullptr;
+        for (const ImageRef& r : ph.series->images)
+            if (r.hasPosition && (r.position - ref.position).length() < 0.5)
+                match = &r;
+        QString err;
+        const ImagePtr pi = match ? ImageCache::instance().get(*match, &err) : nullptr;
+        if (!pi || !pi->hasSpacing) {
+            QApplication::restoreOverrideCursor();
+            return fail(QStringLiteral("Curva de realce: corte não encontrado em %1").arg(ph.series->description));
+        }
+        Measurement m = *roi;
+        for (int i = 0; i < m.pts.size(); ++i) {
+            const Vec3 d = world[size_t(i)] - pi->position;
+            m.pts[i] = QPointF(d.dot(pi->rowDir) / pi->spacingX, d.dot(pi->colDir) / pi->spacingY);
+        }
+        const measure::RoiStats st = measure::roiStats(m, *pi);
+        curve.push_back({ph.time >= 0 ? ph.time - phases.front().time : -1.0, st.mean});
+        names << ph.series->description;
+    }
+    QApplication::restoreOverrideCursor();
+    auto* dlg = new EnhancementCurveDialog(v->series()->description, names, curve, img->units, this);
+    dlg->show();
+    statusBar()->showMessage(dlg->reportText(), 10000);
+    emit curveReady(dlg, {});
 }
 
 QList<Viewport*> MainWindow::mprViewports(int volumeId) const
@@ -837,6 +953,11 @@ void MainWindow::buildActions()
     QAction* a3d = recon->addAction(QStringLiteral("Volume 3D"), QKeySequence(QStringLiteral("Ctrl+R")), this,
                                     &MainWindow::open3D);
     a3d->setIconText(QStringLiteral("3D"));
+    recon->addSeparator();
+    recon->addAction(QStringLiteral("Mapa ADC (difusão)"), QKeySequence(QStringLiteral("Ctrl+Shift+A")), this,
+                     &MainWindow::openAdc);
+    recon->addAction(QStringLiteral("Curva de realce da ROI (dinâmico)"), QKeySequence(QStringLiteral("Ctrl+Shift+C")), this,
+                     &MainWindow::showEnhancementCurve);
     recon->addSeparator();
     recon->addAction(QStringLiteral("Aumentar espessura"), QKeySequence(QStringLiteral("]")), this,
                      [this]() { stepSlabThickness(+1); });
@@ -1313,7 +1434,7 @@ void MainWindow::showShortcuts()
         "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
-        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
+        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }

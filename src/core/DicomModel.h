@@ -19,6 +19,10 @@ struct ImageRef {
     QString laterality;       // R, L
     QString viewPosition;     // CC, MLO, ML...
     QString patientOrientation; // ex.: "A\\R": direção para a direita da imagem \ para baixo
+    // RM: difusão e dinâmico
+    double bValue = -1;          // s/mm² (-1 = desconhecido)
+    double acquisitionTime = -1; // segundos desde a meia-noite (-1 = desconhecido)
+    int temporalIndex = 0;       // fase dinâmica (0 = desconhecida)
 
     QString key() const { return filePath + QLatin1Char('#') + QString::number(frame); }
 };

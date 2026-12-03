@@ -90,6 +90,26 @@ Cada plano do MPR tem uma cor, e a linha dessa cor nos outros planos mostra onde
 segure `Ctrl` e arraste em volta da cruz: a linha acompanha o mouse e os outros planos giram junto. Repetindo em
 outro plano, obtém-se um oblíquo duplo. Ao girar, o zoom do plano girado volta ao ajuste à tela.
 
+## RM: difusão e dinâmico
+
+| Tecla | Ação |
+|---|---|
+| `Ctrl+Shift+A` | **mapa ADC** da difusão aberta |
+| `Ctrl+Shift+C` | **curva de realce** da última elipse ou retângulo da imagem, em todas as fases do dinâmico |
+
+**Mapa ADC:** abra qualquer série da difusão (b 0, b 1000...). O programa procura no exame as séries com os outros
+valores de b e os mesmos cortes, faz o ajuste por pixel com todos os valores de b e acrescenta "Mapa ADC" à lista de
+séries. A elipse no mapa mostra a média em ×10⁻⁶ mm²/s (ex.: 800 = 0,8 × 10⁻³ mm²/s). O fundo (sinal muito baixo no
+menor b) fica em zero. Difusões gravadas numa série só, com os valores de b misturados, são separadas
+automaticamente em "DWI (b = 0)", "DWI (b = 1000)"... O valor de b vem da tag padrão ou das tags próprias de Siemens,
+GE e Philips.
+
+**Curva de realce:** numa fase do dinâmico, desenhe uma elipse (ou retângulo) na lesão e pressione
+`Ctrl+Shift+C`. A mesma região é medida em todas as fases (séries com os mesmos cortes, em ordem de horário;
+subtrações e MIP ficam de fora). A janela mostra o gráfico, a tabela por fase e a classificação de Kuhl:
+realce inicial (até 2 min) lento, médio ou rápido, e curva tipo I (persistente), II (platô) ou III (washout).
+"Copiar para o laudo" copia a frase. Confira se a lesão não se moveu entre as fases.
+
 ## Volume 3D
 
 `Ctrl+R` (ou o botão **3D**) abre a renderização de volume da série ativa numa janela separada.

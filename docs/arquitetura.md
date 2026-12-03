@@ -11,6 +11,7 @@
 │   ├─ StudyBrowser ─ banco de exames, importação, PACS            │
 │   ├─ SettingsDialog ─ configurações                             │
 │   ├─ Volume3DWindow ─ janela do volume 3D                       │
+│   ├─ EnhancementCurveDialog ─ curva de realce                   │
 │   └─ TagDialog ─ tags DICOM                                     │
 │ Measurement ─ tipos de medida, cálculos (mm, °, estatística ROI)│
 └───────────────────────────────┬─────────────────────────────────┘
@@ -29,6 +30,10 @@
 │ Anonymizer   ─ cópias anonimizadas                              │
 │ MediaExporter ─ CD/pendrive: pasta DICOM, DICOMDIR, visualizador │
 │ Mpr          ─ volume, MPR (também oblíquo), MIP/MinIP/média    │
+│ MrMetadata   ─ valor de b, horário, fase; mesma pilha de cortes  │
+│ Diffusion    ─ mapa ADC                                         │
+│ Perfusion    ─ fases do dinâmico, curva de realce, tipo I/II/III │
+│ DerivedImages ─ imagens calculadas em memória (caminho calc:)   │
 │ VolumeRender ─ 3D: grade reamostrada, ray casting, presets      │
 └─────────────────────────────────────────────────────────────────┘
 ```

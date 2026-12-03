@@ -1,5 +1,7 @@
 #include "DicomIndexer.h"
 #include "EnhancedFrames.h"
+#include "MrMetadata.h"
+#include <map>
 #include "DicomUtils.h"
 
 #include <QDirIterator>
@@ -145,6 +147,9 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
         ref.sopInstanceUid = sopUid;
         ref.instanceNumber = getInt(ds, DCM_InstanceNumber);
         ref.numberOfFrames = std::max(1, getInt(ds, DCM_NumberOfFrames, 1));
+        ref.bValue = mrmeta::bValue(ds);
+        ref.acquisitionTime = mrmeta::acquisitionSeconds(ds);
+        ref.temporalIndex = mrmeta::temporalPosition(ds);
         ref.laterality = getString(ds, DCM_ImageLaterality);
         if (ref.laterality.isEmpty())
             ref.laterality = getString(ds, DCM_Laterality);
@@ -187,6 +192,10 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
                 }
                 ImageRef fr = ref;
                 fr.frame = f;
+                if (fi.bValue >= 0)
+                    fr.bValue = fi.bValue;
+                if (fi.temporalIndex > 0)
+                    fr.temporalIndex = fi.temporalIndex;
                 if (fi.hasPosition) {
                     fr.hasPosition = true;
                     fr.position = fi.position;
@@ -206,6 +215,7 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
     }
 
     for (const StudyPtr& st : studyOrder) {
+        splitRepeatedPositions(*st);
         for (const SeriesPtr& s : st->series)
             sortSeries(*s);
         std::sort(st->series.begin(), st->series.end(), [](const SeriesPtr& a, const SeriesPtr& b) {
@@ -217,6 +227,75 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
     });
     result.studies = studyOrder;
     return result;
+}
+
+// Série com várias imagens em cada posição (difusão com vários valores de b, dinâmico numa série só): se todas
+// as posições têm o mesmo número de imagens, separa em sub-séries, uma por valor de b ou por fase.
+void DicomIndexer::splitRepeatedPositions(StudyInfo& study)
+{
+    std::vector<SeriesPtr> result;
+    for (const SeriesPtr& s : study.series) {
+        auto keep = [&]() { result.push_back(s); };
+        if (!s->hasOrientation || s->images.size() < 4) {
+            keep();
+            continue;
+        }
+        std::map<long long, std::vector<size_t>> byPos;
+        bool ok = true;
+        for (size_t i = 0; i < s->images.size(); ++i) {
+            const ImageRef& r = s->images[i];
+            if (!r.hasPosition) {
+                ok = false;
+                break;
+            }
+            byPos[std::llround(r.position.dot(s->normal) * 100)].push_back(i);
+        }
+        const size_t perPos = ok && !byPos.empty() ? byPos.begin()->second.size() : 0;
+        for (const auto& kv : byPos)
+            ok &= kv.second.size() == perPos;
+        if (!ok || perPos < 2 || byPos.size() < 2) {
+            keep();
+            continue;
+        }
+        // Em cada posição, ordena por (b, fase, horário, número) e agrupa pela ordem
+        std::vector<std::vector<ImageRef>> groups(perPos);
+        for (auto& kv : byPos) {
+            auto& idx = kv.second;
+            std::stable_sort(idx.begin(), idx.end(), [&](size_t a, size_t b) {
+                const ImageRef &ra = s->images[a], &rb = s->images[b];
+                if (ra.bValue != rb.bValue)
+                    return ra.bValue < rb.bValue;
+                if (ra.temporalIndex != rb.temporalIndex)
+                    return ra.temporalIndex < rb.temporalIndex;
+                if (ra.acquisitionTime != rb.acquisitionTime)
+                    return ra.acquisitionTime < rb.acquisitionTime;
+                if (ra.instanceNumber != rb.instanceNumber)
+                    return ra.instanceNumber < rb.instanceNumber;
+                return ra.frame < rb.frame;
+            });
+            for (size_t k = 0; k < perPos; ++k)
+                groups[k].push_back(s->images[idx[k]]);
+        }
+        // Rótulos: valor de b se os grupos diferirem nele; senão, fase
+        std::vector<double> bs;
+        for (const auto& g : groups)
+            bs.push_back(g.front().bValue);
+        const bool byB = std::any_of(bs.begin(), bs.end(), [&](double b) { return b != bs.front(); });
+        QHash<QString, int> repeats;
+        for (size_t k = 0; k < perPos; ++k) {
+            auto sub = std::make_shared<SeriesInfo>(*s);
+            sub->images = groups[k];
+            sub->seriesUid = QStringLiteral("%1.g%2").arg(s->seriesUid).arg(k + 1);
+            QString label = byB ? QStringLiteral("b = %1").arg(groups[k].front().bValue, 0, 'g', 6)
+                                : QStringLiteral("fase %1").arg(k + 1);
+            const int n = ++repeats[label];
+            if (n > 1)
+                label += QStringLiteral(" (%1)").arg(n);
+            sub->description = s->description.isEmpty() ? label : QStringLiteral("%1 (%2)").arg(s->description, label);
+            result.push_back(sub);
+        }
+    }
+    study.series = result;
 }
 
 void DicomIndexer::sortSeries(SeriesInfo& s)

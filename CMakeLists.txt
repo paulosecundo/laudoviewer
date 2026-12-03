@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.11.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.12.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,9 +31,14 @@ set(CORE_SOURCES
     src/core/EnhancedFrames.h    src/core/EnhancedFrames.cpp
     src/core/VolumeRender.h      src/core/VolumeRender.cpp
     src/core/Jpeg2000.h          src/core/Jpeg2000.cpp
+    src/core/MrMetadata.h        src/core/MrMetadata.cpp
+    src/core/DerivedImages.h     src/core/DerivedImages.cpp
+    src/core/Diffusion.h         src/core/Diffusion.cpp
+    src/core/Perfusion.h         src/core/Perfusion.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/Volume3DWindow.h      src/ui/Volume3DWindow.cpp
+    src/ui/EnhancementCurveDialog.h src/ui/EnhancementCurveDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
     src/ui/Viewport.h            src/ui/Viewport.cpp
@@ -81,6 +86,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(jpeg2000_test tests/jpeg2000_test.cpp)
     target_link_libraries(jpeg2000_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME jpeg2000_test COMMAND jpeg2000_test)
+    add_executable(mr_test tests/mr_test.cpp tests/TestDicom.h)
+    target_link_libraries(mr_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME mr_test COMMAND mr_test)
 endif()
 
 # Instalação / implantação no Windows (copia DLLs do Qt com windeployqt)

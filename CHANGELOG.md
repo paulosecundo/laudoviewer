@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0] — 2026-12-03
+
+- **Mapa ADC** (`Ctrl+Shift+A`): a partir das séries de difusão com 2 ou mais valores de b e os mesmos cortes, ajuste
+  log-linear por pixel, fundo mascarado, janela usual do ADC. A ROI no mapa mostra a média em ×10⁻⁶ mm²/s.
+- **Curva de realce** (`Ctrl+Shift+C`): a última elipse/retângulo da imagem é medida em todas as fases do dinâmico
+  (ordenadas pelo horário de aquisição), com gráfico, tabela, realce inicial (lento/médio/rápido) e tipo de curva
+  I (persistente), II (platô) ou III (washout). "Copiar para o laudo".
+- Valor de b lido da tag padrão e das privadas de Siemens, GE e Philips; horário de aquisição e fase dinâmica.
+- Séries com várias imagens por posição (difusão com vários b, dinâmico numa série só) são separadas em sub-séries
+  ("DWI (b = 1000)", "DYN (fase 3)").
+- Teste `mr_test`. O CI do Windows agora mostra o log quando um teste falha.
+
 ## [0.11.0] — 2026-12-03
 
 - **3D: recorte**. "Remover mesa" (TC) apaga a mesa e o que estiver fora do corpo; "Corte frontal" remove a parte

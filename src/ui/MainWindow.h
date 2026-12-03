@@ -22,6 +22,7 @@ class StudyBrowser;
 class StudyDatabase;
 class Viewport;
 class Volume3DWindow;
+class EnhancementCurveDialog;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -58,6 +59,11 @@ public:
     void resetMprPlanes();   // volta para axial, coronal e sagital
     // Renderização de volume 3D da série ativa (ou da série de origem do MPR). Assíncrono: emite volume3DReady.
     void open3D();
+    // Difusão: mapa ADC a partir das séries com valores de b diferentes do estudo ativo. Emite adcReady.
+    void openAdc();
+    // Dinâmico: curva de realce da última ROI (elipse ou retângulo) da imagem atual, em todas as fases.
+    // Emite curveReady com a janela (ou nullptr e a mensagem de erro).
+    void showEnhancementCurve();
 
     // Banco de exames e rede
     StudyDatabase* studyDatabase() const { return m_db.get(); }
@@ -71,6 +77,8 @@ signals:
     void priorFetchFinished(const QString& studyUid, const QString& message);
     void mprReady(bool ok, const QString& error);
     void volume3DReady(Volume3DWindow* window, const QString& error);
+    void adcReady(bool ok, const QString& error);
+    void curveReady(EnhancementCurveDialog* dialog, const QString& error);
 
 protected:
     void dragEnterEvent(QDragEnterEvent*) override;
