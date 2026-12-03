@@ -13,15 +13,15 @@ namespace {
 // PS3.15 anexo E).
 const DcmTagKey kRemove[] = {
     DCM_PatientBirthDate, DCM_PatientBirthTime, DCM_PatientAddress, DCM_PatientTelephoneNumbers,
-    DCM_RETIRED_OtherPatientIDs, DCM_OtherPatientNames, DCM_OtherPatientIDsSequence, DCM_PatientBirthName,
-    DCM_PatientMotherBirthName, DCM_RETIRED_MedicalRecordLocator, DCM_EthnicGroup, DCM_Occupation,
+    DcmTagKey(0x0010, 0x1000) /* OtherPatientIDs */, DCM_OtherPatientNames, DCM_OtherPatientIDsSequence, DCM_PatientBirthName,
+    DCM_PatientMotherBirthName, DcmTagKey(0x0010, 0x1090) /* MedicalRecordLocator */, DcmTagKey(0x0010, 0x2160) /* EthnicGroup */, DCM_Occupation,
     DCM_AdditionalPatientHistory, DCM_PatientComments, DCM_IssuerOfPatientID, DCM_MilitaryRank,
     DCM_InstitutionName, DCM_InstitutionAddress, DCM_InstitutionalDepartmentName, DCM_StationName,
     DCM_DeviceSerialNumber, DCM_ReferringPhysicianName, DCM_ReferringPhysicianAddress,
     DCM_ReferringPhysicianTelephoneNumbers, DCM_PerformingPhysicianName, DCM_NameOfPhysiciansReadingStudy,
     DCM_OperatorsName, DCM_PhysiciansOfRecord, DCM_RequestingPhysician, DCM_ScheduledPerformingPhysicianName,
     DCM_ReferencedPatientSequence, DCM_RequestAttributesSequence, DCM_PerformedProcedureStepID,
-    DCM_RequestedProcedureID, DCM_ImageComments, DCM_RETIRED_StudyComments, DCM_InstanceCreatorUID,
+    DCM_RequestedProcedureID, DCM_ImageComments, DcmTagKey(0x0032, 0x4000) /* StudyComments */, DCM_InstanceCreatorUID,
     DCM_PersonName, DCM_ContentCreatorName, DCM_PatientInsurancePlanCodeSequence, DCM_RegionOfResidence,
     DCM_CountryOfResidence, DCM_PatientReligiousPreference, DCM_ResponsiblePerson,
     DCM_ResponsibleOrganization, DCM_ReferringPhysicianIdentificationSequence,
