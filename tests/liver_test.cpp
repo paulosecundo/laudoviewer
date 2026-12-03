@@ -1,0 +1,322 @@
+// Volumetria hepática: segmentação de um "fígado" sintético de volume conhecido ligado a um "baço" por uma ponte fina.
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <cmath>
+#include "TestDicom.h"
+#include "core/LiverVolumetry.h"
+#include "ui/LiverVolumetryDialog.h"
+#include "ui/MainWindow.h"
+#include "ui/Measurement.h"
+#include "ui/Viewport.h"
+
+namespace {
+
+constexpr int kN = 100;        // pixels por lado (1 mm)
+constexpr int kSlices = 60;    // cortes de 2 mm
+constexpr double kGap = 2.0;
+const Vec3 kLiver(38, 50, 60), kSpleen(80, 50, 60);
+constexpr double kLiverR = 24, kSpleenR = 12;
+
+// Densidade sintética no ponto (mm): gordura -100, fígado/baço 110, vaso 230 dentro do fígado, ponte de 3 mm
+float phantom(const Vec3& p)
+{
+    auto in = [&](const Vec3& c, double r) { return (p - c).length() <= r; };
+    if (in(kLiver, kLiverR)) {
+        const double dy = p.y - kLiver.y, dz = p.z - kLiver.z;
+        if (std::abs(p.x - kLiver.x) < 15 && dy * dy + dz * dz <= 9)   // vaso horizontal de 3 mm de raio
+            return 230;
+        return 110;
+    }
+    if (in(kSpleen, kSpleenR))
+        return 110;
+    const double dy = p.y - 50, dz = p.z - 60;
+    if (p.x > kLiver.x && p.x < kSpleen.x && dy * dy + dz * dz <= 2.25)   // ponte de 1,5 mm de raio
+        return 110;
+    return -100;
+}
+
+VolumePtr makeVolume()
+{
+    auto vol = std::make_shared<Volume>();
+    vol->nx = vol->ny = kN;
+    vol->sx = vol->sy = 1;
+    vol->row = Vec3(1, 0, 0);
+    vol->col = Vec3(0, 1, 0);
+    vol->normal = Vec3(0, 0, 1);
+    vol->sliceGap = kGap;
+    vol->background = -1000;
+    for (int k = 0; k < kSlices; ++k) {
+        auto img = std::make_shared<LoadedImage>();
+        img->width = img->height = kN;
+        img->hasSpacing = img->hasOrientation = img->hasPosition = true;
+        img->rowDir = vol->row;
+        img->colDir = vol->col;
+        img->position = Vec3(0, 0, k * kGap);
+        img->pixels.resize(size_t(kN) * kN);
+        for (int y = 0; y < kN; ++y)
+            for (int x = 0; x < kN; ++x)
+                img->pixels[size_t(y) * kN + x] = phantom(Vec3(x, y, k * kGap));
+        vol->slices.push_back(img);
+        vol->origins.push_back(img->position);
+        vol->z.push_back(k * kGap);
+    }
+    return vol;
+}
+
+double sphereMl(double r) { return 4.0 / 3.0 * M_PI * r * r * r / 1000; }
+
+} // namespace
+
+class LiverTest : public QObject {
+    Q_OBJECT
+    VolumePtr m_vol = makeVolume();
+
+private slots:
+    void suggestRange()
+    {
+        double lo = 0, hi = 0, mean = 0;
+        QVERIFY(liver::suggestRange(*m_vol, Vec3(30, 40, 60), &lo, &hi, &mean));
+        QCOMPARE(mean, 110.0);
+        QVERIFY(lo <= 65 && lo > 0);
+        QVERIFY(hi >= 155 && hi < 220);   // não inclui o vaso (230)
+        QVERIFY(!liver::suggestRange(*m_vol, Vec3(30, 40, 500), &lo, &hi));
+    }
+
+    void separatesNeighbourAndFillsVessels()
+    {
+        liver::Params p;
+        p.seed = Vec3(30, 40, 60);
+        p.lo = 60;
+        p.hi = 180;
+        p.separationMm = 4;
+        QString err;
+        std::atomic<int> progress{0};
+        auto seg = liver::segment(m_vol, p, &err, &progress);
+        QVERIFY2(seg, qPrintable(err));
+        QCOMPARE(progress.load(), 100);
+        const double expected = sphereMl(kLiverR);   // ~57,9 mL (vaso incluído pelo preenchimento)
+        QVERIFY2(std::abs(seg->volumeMl() - expected) / expected < 0.05,
+                 qPrintable(QString("volume %1, esperado %2").arg(seg->volumeMl()).arg(expected)));
+        // baço não incluído
+        const int ks = 30;
+        QCOMPARE(int(seg->mask[ks][50 * kN + 80]), 0);
+        // vaso incluído
+        QCOMPARE(int(seg->mask[ks][50 * kN + 38]), 1);
+        QVERIFY(std::abs(seg->meanValue() - 110) < 15);
+        QVERIFY(std::abs(seg->heightMm() - 2 * kLiverR) <= 2 * kGap);
+        QCOMPARE(seg->sliceFor(*m_vol->slices[ks]), ks);
+
+        // sem separação, a ponte junta o baço
+        p.separationMm = 0;
+        auto joined = liver::segment(m_vol, p, &err);
+        QVERIFY(joined);
+        QVERIFY(joined->volumeMl() > expected + sphereMl(kSpleenR) * 0.8);
+        QCOMPARE(int(joined->mask[ks][50 * kN + 80]), 1);
+
+        // sem preenchimento, o vaso fica de fora
+        p.separationMm = 4;
+        p.fillVessels = false;
+        auto noFill = liver::segment(m_vol, p, &err);
+        QVERIFY(noFill);
+        QCOMPARE(int(noFill->mask[ks][50 * kN + 38]), 0);
+        QVERIFY(noFill->volumeMl() < seg->volumeMl());
+    }
+
+    void sliceLimitsAndErrors()
+    {
+        liver::Params p;
+        p.seed = Vec3(30, 40, 60);
+        p.lo = 60;
+        p.hi = 180;
+        p.firstSlice = 30;
+        p.lastSlice = 59;
+        QString err;
+        auto half = liver::segment(m_vol, p, &err);
+        QVERIFY2(half, qPrintable(err));
+        QCOMPARE(half->firstSlice(), 30);
+        QVERIFY(std::abs(half->volumeMl() - sphereMl(kLiverR) / 2) < sphereMl(kLiverR) * 0.06);
+
+        p.firstSlice = p.lastSlice = -1;
+        p.seed = Vec3(5, 5, 60);   // gordura
+        QVERIFY(!liver::segment(m_vol, p, &err));
+        QVERIFY(err.contains("fora da faixa"));
+        p.seed = Vec3(30, 40, 900);
+        QVERIFY(!liver::segment(m_vol, p, &err));
+        QVERIFY(!liver::segment(nullptr, p, &err));
+    }
+
+    void brushAndPlane()
+    {
+        liver::Params p;
+        p.seed = Vec3(30, 40, 60);
+        p.lo = 60;
+        p.hi = 180;
+        auto seg = liver::segment(m_vol, p);
+        QVERIFY(seg);
+        const double before = seg->volumeMl();
+        const int v0 = seg->version;
+        // apaga um disco de 5 mm no centro do corte 30
+        const int erased = liver::paint(*seg, 30, QPointF(30, 40), 5, false);
+        QVERIFY(erased > 60);
+        QVERIFY(seg->version > v0);
+        QVERIFY(std::abs((before - seg->volumeMl()) - erased * kGap / 1000) < 1e-9);
+        // inclui de volta
+        QCOMPARE(liver::paint(*seg, 30, QPointF(30, 40), 5, true), erased);
+        QVERIFY(std::abs(seg->volumeMl() - before) < 1e-9);
+
+        // plano sagital pelo centro: metades iguais
+        const auto s = liver::splitByPlane(*seg, kLiver, Vec3(1, 0, 0));
+        QVERIFY(std::abs(s.volumeA + s.volumeB - before) < 1e-6);
+        QVERIFY(std::abs(s.volumeA - s.volumeB) / before < 0.06);
+        // plano deslocado 12 mm: calota esférica de altura h = 12 → π h² (3R - h) / 3
+        const double h = 12;
+        const double cap = M_PI * h * h * (3 * kLiverR - h) / 3 / 1000;
+        const auto c = liver::splitByPlane(*seg, kLiver + Vec3(kLiverR - h, 0, 0), Vec3(1, 0, 0));
+        QVERIFY2(std::abs(c.volumeA - cap) / cap < 0.1, qPrintable(QString::number(c.volumeA)));
+    }
+
+    void labelsOnImages()
+    {
+        liver::Params p;
+        p.seed = Vec3(30, 40, 60);
+        p.lo = 60;
+        p.hi = 180;
+        auto seg = liver::segment(m_vol, p);
+        QVERIFY(seg);
+        // corte original
+        auto lab = liver::labelsForImage(*seg, *m_vol->slices[30]);
+        QCOMPARE(int(lab.size()), kN * kN);
+        QCOMPARE(int(lab[50 * kN + 38]), 1);
+        QCOMPARE(int(lab[50 * kN + 80]), 0);
+        // com plano sagital no centro: pixels à esquerda do paciente (+x) = 1, à direita = 2
+        liver::Plane plane{true, kLiver, Vec3(1, 0, 0)};
+        lab = liver::labelsForImage(*seg, *m_vol->slices[30], plane);
+        QCOMPARE(int(lab[50 * kN + 50]), 1);
+        QCOMPARE(int(lab[50 * kN + 25]), 2);
+        QCOMPARE(liver::sideName(Vec3(1, 0, 0.2)), QString("esquerdo"));
+        QCOMPARE(liver::sideName(Vec3(0, -1, 0)), QString("anterior"));
+        // reconstrução coronal (plano y = 50) com 1 mm por pixel: o fígado aparece como um círculo
+        LoadedImage cor;
+        cor.width = kN;
+        cor.height = 120;
+        cor.hasPosition = cor.hasOrientation = true;
+        cor.rowDir = Vec3(1, 0, 0);
+        cor.colDir = Vec3(0, 0, -1);
+        cor.position = Vec3(0, 50, 119);
+        lab = liver::labelsForImage(*seg, cor);
+        QCOMPARE(int(lab.size()), kN * 120);
+        auto at = [&](double x, double z) { return int(lab[size_t(std::lround(119 - z)) * kN + size_t(x)]); };
+        QCOMPARE(at(38, 60), 1);
+        QCOMPARE(at(38, 60 + kLiverR + 4), 0);
+        QCOMPARE(at(80, 60), 0);   // baço
+        QVERIFY(liver::labelsForImage(*seg, LoadedImage()).empty());
+    }
+
+    void dialogWorkflow()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        dicomutil::registerCodecs();
+        QTemporaryDir dir;
+        // a mesma geometria em DICOM (valores + 1000: sem rescale, o valor bruto é a densidade)
+        for (int k = 0; k < kSlices; ++k) {
+            TestImage t;
+            t.instanceNumber = kSlices - k;
+            t.rows = t.cols = kN;
+            t.pixelSpacing = "1\\1";
+            t.orientation = "1\\0\\0\\0\\1\\0";
+            t.position = QByteArray("0\\0\\") + QByteArray::number(k * kGap);
+            t.description = "ABDOME PORTAL";
+            t.pixel = [k](int x, int y) { return Uint16(phantom(Vec3(x, y, k * kGap)) + 1000); };
+            t.extra = [](DcmDataset* ds) {
+                ds->putAndInsertString(DCM_PatientWeight, "70");
+                ds->putAndInsertString(DCM_PatientSize, "1.70");
+            };
+            QVERIFY(writeTestImage(dir.filePath(QStringLiteral("%1.dcm").arg(k)), t));
+        }
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(loaded.wait(20000));
+        Viewport* v = w.activeViewport();
+        QTRY_VERIFY(v->currentImage());
+        v->scrollToPosition(Vec3(0, 0, 60));
+        QTRY_VERIFY(v->currentImage() && std::abs(v->currentImage()->position.z - 60) < 0.1);
+
+        w.openLiverVolumetry();
+        LiverVolumetryDialog* dlg = w.liverDialog();
+        QVERIFY(dlg && dlg->isVisible());
+        QVERIFY(dlg->reportText().isEmpty());
+        dlg->setMode(LiverVolumetryDialog::Mode::PickSeed);
+        const QPoint seedPos = v->imageToScreen().map(QPointF(30.5, 40.5)).toPoint();
+        QTest::mouseClick(v, Qt::LeftButton, {}, seedPos);
+        QTRY_VERIFY_WITH_TIMEOUT(dlg->segmentation() != nullptr, 20000);
+        QCOMPARE(dlg->mode(), LiverVolumetryDialog::Mode::Navigate);
+        QVERIFY(dlg->rangeLow() > 1040 && dlg->rangeHigh() < 1200);   // faixa sugerida pela vizinhança
+        const double expected = sphereMl(kLiverR);
+        const double vol0 = dlg->segmentation()->volumeMl();
+        QVERIFY2(std::abs(vol0 - expected) / expected < 0.05, qPrintable(QString::number(vol0)));
+        const QString report = dlg->reportText();
+        QVERIFY2(report.contains(QStringLiteral("1,82 m²")), qPrintable(report));   // peso e altura do DICOM
+        QVERIFY(report.contains(QStringLiteral("volume total")));
+
+        // máscara desenhada sobre a imagem (verde)
+        QTRY_VERIFY([&]() {
+            const QImage shot = v->grab().toImage();
+            const QColor c = shot.pixelColor(v->imageToScreen().map(QPointF(45.5, 58.5)).toPoint());
+            return c.green() > c.red() + 30;
+        }());
+
+        // pincel: apaga e desfaz
+        dlg->setMode(LiverVolumetryDialog::Mode::BrushErase);
+        QVERIFY(dlg->brushAt(*v, seedPos, false, true));
+        const double erased = dlg->segmentation()->volumeMl();
+        QVERIFY(erased < vol0 - 0.05);
+        dlg->undo();
+        QVERIFY(std::abs(dlg->segmentation()->volumeMl() - vol0) < 1e-9);
+        // arrastar com o mouse no modo pincel apaga sem criar medida
+        const int before = MeasurementStore::all().size();
+        QTest::mousePress(v, Qt::LeftButton, {}, seedPos);
+        QTest::mouseMove(v, seedPos + QPoint(6, 0));
+        QTest::mouseRelease(v, Qt::LeftButton, {}, seedPos + QPoint(6, 0));
+        QVERIFY(dlg->segmentation()->volumeMl() < vol0 - 0.05);
+        QCOMPARE(MeasurementStore::all().size(), before);
+        dlg->undo();
+        dlg->setMode(LiverVolumetryDialog::Mode::Navigate);
+
+        // plano de ressecção pela linha de distância (vertical, passando pelo centro do fígado)
+        QVERIFY(!dlg->setPlaneFromLastLine());
+        v->addMeasurement(Measurement(Tool::Length, {QPointF(38.5, 10.5), QPointF(38.5, 90.5)}));
+        QVERIFY(dlg->setPlaneFromLastLine());
+        const QString withPlane = dlg->reportText();
+        QVERIFY2(withPlane.contains(QStringLiteral("Lado esquerdo do plano")), qPrintable(withPlane));
+        QVERIFY(withPlane.contains(QStringLiteral("Fígado remanescente futuro (lado esquerdo)")));
+        QVERIFY(withPlane.contains(QStringLiteral("do volume hepático padrão")));
+        // metades com cores diferentes (laranja à esquerda do paciente = direita da imagem)
+        QTRY_VERIFY([&]() {
+            const QImage shot = v->grab().toImage();
+            const QColor a = shot.pixelColor(v->imageToScreen().map(QPointF(50.5, 58.5)).toPoint());
+            const QColor b = shot.pixelColor(v->imageToScreen().map(QPointF(26.5, 58.5)).toPoint());
+            return a.red() > a.blue() + 30 && b.blue() > b.red() + 30;
+        }());
+        dlg->setRemnantSideA(false);
+        QVERIFY(dlg->reportText().contains(QStringLiteral("(lado direito)")));
+
+        dlg->close();
+        QTRY_VERIFY(!w.liverDialog());
+        MeasurementStore::clearAll();
+    }
+
+    void bodySize()
+    {
+        QVERIFY(std::abs(liver::bodySurfaceArea(70, 170) - 1.8181) < 1e-3);
+        QVERIFY(std::abs(liver::standardLiverVolume(1.8181) - 1509.7) < 1);
+        QCOMPARE(liver::bodySurfaceArea(0, 170), 0.0);
+    }
+};
+
+QTEST_MAIN(LiverTest)
+#include "liver_test.moc"

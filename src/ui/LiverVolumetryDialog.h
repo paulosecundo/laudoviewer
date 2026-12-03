@@ -1,0 +1,117 @@
+#pragma once
+#include <QDialog>
+#include <QHash>
+#include <QImage>
+#include <QPointer>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include "core/LiverVolumetry.h"
+
+class QButtonGroup;
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QProgressBar;
+class QPushButton;
+class QSpinBox;
+class QTimer;
+class Viewport;
+
+// Volumetria hepática: ponto inicial com um clique, segmentação automática 3D, correção com pincel, plano de
+// ressecção (última linha de Distância) e fígado remanescente futuro em relação ao volume total e ao padrão (Vauthey).
+class LiverVolumetryDialog : public QDialog {
+    Q_OBJECT
+public:
+    // Monta (ou reaproveita) o volume da série e chama 'done' (nullptr em caso de erro). Pode ser assíncrono.
+    using VolumeProvider = std::function<void(const SeriesPtr&, std::function<void(VolumePtr)> done)>;
+    using ActiveViewport = std::function<Viewport*()>;
+    LiverVolumetryDialog(VolumeProvider provider, ActiveViewport active, QWidget* parent = nullptr);
+    ~LiverVolumetryDialog() override;
+
+    enum class Mode { Navigate, PickSeed, BrushAdd, BrushErase };
+    void setMode(Mode m);
+    Mode mode() const { return m_mode; }
+
+    // Uso programático (testes)
+    void setSeed(const VolumePtr& vol, const Vec3& seed);
+    void compute();
+    bool isBusy() const { return m_busy; }
+    liver::SegPtr segmentation() const { return m_seg; }
+    bool setPlaneFromLastLine();
+    void setPlane(const liver::Plane& plane);
+    void clearPlane();
+    void setBody(double weightKg, double heightCm);
+    void setRemnantSideA(bool sideA);
+    bool brushAt(Viewport& v, const QPointF& screenPos, bool add, bool newStroke);
+    void undo();
+    QString reportText() const;
+    double rangeLow() const;
+    double rangeHigh() const;
+
+signals:
+    void computed(bool ok, const QString& error);
+
+protected:
+    void closeEvent(QCloseEvent* e) override;
+    void showEvent(QShowEvent* e) override;
+
+private:
+    bool onMouse(Viewport& v, QMouseEvent* e);
+    void paintOverlay(QPainter& p, const Viewport& v);
+    void installHooks();
+    void removeHooks();
+    void updateResults();
+    void setLimit(bool top);
+    void invalidateOverlay();
+
+    VolumeProvider m_provider;
+    ActiveViewport m_active;
+    VolumePtr m_vol;
+    liver::SegPtr m_seg;
+    liver::Plane m_plane;
+    Vec3 m_seed;
+    bool m_hasSeed = false;
+    int m_limitTop = -1, m_limitBottom = -1;   // índices de corte do volume
+    Mode m_mode = Mode::Navigate;
+    bool m_busy = false;
+    bool m_painting = false;
+    std::shared_ptr<std::atomic<int>> m_progressValue;
+
+    struct Undo {
+        int slice;
+        std::vector<uint8_t> mask;
+    };
+    std::vector<Undo> m_undo;
+
+    struct Cached {
+        ImagePtr image;
+        int version = -1;
+        QImage overlay;
+    };
+    QHash<const LoadedImage*, Cached> m_cache;
+    int m_overlayVersion = 0;
+    QPointer<Viewport> m_hover;
+    QPointF m_hoverPos;
+
+    QLabel* m_series = nullptr;
+    QLabel* m_status = nullptr;
+    QLabel* m_results = nullptr;
+    QLabel* m_limits = nullptr;
+    QSpinBox* m_lo = nullptr;
+    QSpinBox* m_hi = nullptr;
+    QDoubleSpinBox* m_separation = nullptr;
+    QCheckBox* m_vessels = nullptr;
+    QDoubleSpinBox* m_brush = nullptr;
+    QDoubleSpinBox* m_weight = nullptr;
+    QDoubleSpinBox* m_height = nullptr;
+    QComboBox* m_remnant = nullptr;
+    QCheckBox* m_showMask = nullptr;
+    QProgressBar* m_progress = nullptr;
+    QPushButton* m_pick = nullptr;
+    QPushButton* m_compute = nullptr;
+    QPushButton* m_undoButton = nullptr;
+    QButtonGroup* m_modes = nullptr;
+    QTimer* m_timer = nullptr;
+};

@@ -4,6 +4,7 @@
 #include "core/Diffusion.h"
 #include "core/Perfusion.h"
 #include "EnhancementCurveDialog.h"
+#include "LiverVolumetryDialog.h"
 #include "MeasurementPanel.h"
 #include "SeriesBrowser.h"
 #include "SettingsDialog.h"
@@ -221,6 +222,33 @@ void MainWindow::withVolume(const SeriesPtr& series, const std::function<void(in
         VolumePtr v = mpr::buildVolume(series, &err, progress.get());
         return Out(v, err);
     }));
+}
+
+LiverVolumetryDialog* MainWindow::liverDialog() const
+{
+    return m_liverDialog.data();
+}
+
+void MainWindow::openLiverVolumetry()
+{
+    if (!m_liverDialog) {
+        auto provider = [this](const SeriesPtr& series, std::function<void(VolumePtr)> done) {
+            SeriesPtr src = series;
+            mpr::Spec spec;
+            if (mpr::parseSeries(series, &spec)) {   // reconstrução: usa o volume de origem
+                done(mpr::volume(spec.volumeId));
+                return;
+            }
+            withVolume(src, [done](int id) { done(mpr::volume(id)); });
+        };
+        m_liverDialog = new LiverVolumetryDialog(provider, [this]() { return m_active; }, this);
+        m_liverDialog->setAttribute(Qt::WA_DeleteOnClose);
+        m_liverDialog->resize(460, 640);
+    }
+    m_liverDialog->show();
+    m_liverDialog->raise();
+    m_liverDialog->activateWindow();
+    statusBar()->showMessage(QStringLiteral("Volumetria: clique em \"Marcar ponto no fígado\" e depois no parênquima."), 8000);
 }
 
 void MainWindow::replaceSeries(Viewport* v, const SeriesPtr& series)
@@ -1212,6 +1240,11 @@ void MainWindow::buildActions()
     recon->addAction(QStringLiteral("Mapas coloridos do dinâmico (pico, wash-in, washout, tipo)"),
                      QKeySequence(QStringLiteral("Ctrl+Shift+D")), this, &MainWindow::openDceMaps);
     recon->addSeparator();
+    QAction* aLiver = recon->addAction(QStringLiteral("Volumetria hepática (TC)"), QKeySequence(QStringLiteral("Ctrl+Shift+V")),
+                                       this, &MainWindow::openLiverVolumetry);
+    aLiver->setObjectName(QStringLiteral("volumetria_hepatica"));
+    aLiver->setIcon(icons::get(QStringLiteral("liver")));
+    recon->addSeparator();
     recon->addAction(QStringLiteral("Aumentar espessura"), QKeySequence(QStringLiteral("]")), this,
                      [this]() { stepSlabThickness(+1); });
     recon->addAction(QStringLiteral("Diminuir espessura"), QKeySequence(QStringLiteral("[")), this,
@@ -1291,6 +1324,7 @@ void MainWindow::buildActions()
     }
     tb->addWidget(reconBtn);
     tb->addAction(a3d);
+    tb->addAction(aLiver);
     tb->addSeparator();
     tb->addAction(aSettings);
 

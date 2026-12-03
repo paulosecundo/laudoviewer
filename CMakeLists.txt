@@ -37,6 +37,7 @@ set(CORE_SOURCES
     src/core/Diffusion.h         src/core/Diffusion.cpp
     src/core/Perfusion.h         src/core/Perfusion.cpp
     src/core/ZipArchive.h        src/core/ZipArchive.cpp
+    src/core/LiverVolumetry.h    src/core/LiverVolumetry.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -44,6 +45,7 @@ set(CORE_SOURCES
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/Volume3DWindow.h      src/ui/Volume3DWindow.cpp
     src/ui/EnhancementCurveDialog.h src/ui/EnhancementCurveDialog.cpp
+    src/ui/LiverVolumetryDialog.h src/ui/LiverVolumetryDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
     src/ui/Viewport.h            src/ui/Viewport.cpp
@@ -97,6 +99,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(zip_test tests/zip_test.cpp tests/TestDicom.h)
     target_link_libraries(zip_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME zip_test COMMAND zip_test)
+    add_executable(liver_test tests/liver_test.cpp tests/TestDicom.h)
+    target_link_libraries(liver_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME liver_test COMMAND liver_test)
     add_executable(interface_test tests/interface_test.cpp tests/TestDicom.h)
     target_link_libraries(interface_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME interface_test COMMAND interface_test)

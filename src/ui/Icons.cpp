@@ -253,6 +253,23 @@ const std::map<QString, Draw>& table()
              p.drawPath(left);
              p.drawPath(right);
          }},
+        {QStringLiteral("liver"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Silhueta do fígado (lobo direito grande à esquerda da imagem) com a linha de ressecção
+             QPainterPath liver;
+             liver.moveTo(3, 9);
+             liver.cubicTo(4, 4, 12, 3.5, 21, 6);
+             liver.cubicTo(22.5, 6.5, 22, 8.5, 20, 9.5);
+             liver.cubicTo(16, 12, 12, 14, 9, 19);
+             liver.cubicTo(7.5, 21, 4, 20, 3.2, 16);
+             liver.cubicTo(2.6, 13.5, 2.6, 11, 3, 9);
+             liver.closeSubpath();
+             QColor fill = a;
+             fill.setAlpha(110);
+             p.fillPath(liver, fill);
+             p.drawPath(liver);
+             p.setPen(QPen(a, 1.8, Qt::DashLine, Qt::RoundCap));
+             p.drawLine(QPointF(13, 3), QPointF(9.5, 20));
+         }},
         {QStringLiteral("settings"), [](QPainter& p, const QColor&, const QColor&) {
              for (int i = 0; i < 8; ++i) {
                  const double ang = i * M_PI / 4;

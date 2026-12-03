@@ -13,6 +13,12 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+Viewport::PaintHook s_paintHook;
+Viewport::MouseHook s_mouseHook;
+QList<Viewport*> s_viewports;
+} // namespace
+
 static const char* kSeriesMime = "application/x-laudoviewer-series";
 
 static QString num(double v, int prec = 1)
@@ -22,6 +28,7 @@ static QString num(double v, int prec = 1)
 
 Viewport::Viewport(QWidget* parent) : QWidget(parent)
 {
+    s_viewports.append(this);
     setAttribute(Qt::WA_OpaquePaintEvent);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
@@ -71,6 +78,33 @@ const ImageRef* Viewport::currentRef() const
     if (!m_series || m_index < 0 || m_index >= imageCount())
         return nullptr;
     return &m_series->images[m_index];
+}
+
+Viewport::~Viewport()
+{
+    s_viewports.removeAll(this);
+}
+
+void Viewport::setPaintHook(PaintHook hook)
+{
+    s_paintHook = std::move(hook);
+    updateAll();
+}
+
+void Viewport::setMouseHook(MouseHook hook)
+{
+    s_mouseHook = std::move(hook);
+}
+
+void Viewport::updateAll()
+{
+    for (Viewport* v : s_viewports)
+        v->update();
+}
+
+QList<Viewport*> Viewport::all()
+{
+    return s_viewports;
 }
 
 QString Viewport::imageKey() const
@@ -496,6 +530,11 @@ void Viewport::paintEvent(QPaintEvent*)
         if (m_showRefLines)
             drawReferenceLines(p);
         drawCrosshair(p);
+        if (s_paintHook) {
+            p.save();
+            s_paintHook(p, *this);
+            p.restore();
+        }
         for (const Measurement& m : MeasurementStore::forImage(imageKey()))
             drawMeasurement(p, m, false);
         if (m_hasDraft)
@@ -1016,6 +1055,10 @@ void Viewport::mousePressEvent(QMouseEvent* e)
 {
     emit activated(this);
     setFocus();
+    if (s_mouseHook && m_image && s_mouseHook(*this, e)) {
+        m_dragButton = Qt::NoButton;
+        return;
+    }
     m_lastPos = m_pressPos = e->pos();
     m_dragButton = e->button();
     m_scrollAccum = 0;
@@ -1081,6 +1124,8 @@ void Viewport::mousePressEvent(QMouseEvent* e)
 void Viewport::mouseMoveEvent(QMouseEvent* e)
 {
     updateCursorInfo(e->pos());
+    if (s_mouseHook && m_image && m_dragButton == Qt::NoButton && s_mouseHook(*this, e))
+        return;
     const QPoint d = e->pos() - m_lastPos;
     m_lastPos = e->pos();
 
@@ -1169,6 +1214,8 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
 
 void Viewport::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (s_mouseHook && m_image && m_dragButton == Qt::NoButton && s_mouseHook(*this, e))
+        return;
     if (e->button() == m_dragButton)
         m_rotating = false;
     if (m_magnifying && e->button() == m_dragButton) {

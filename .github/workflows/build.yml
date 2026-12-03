@@ -66,7 +66,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          foreach ($t in "ui_smoke","hanging_test","features_test","mpr_test","library_test","enhanced_test","jpeg2000_test","mr_test","zip_test","interface_test") {
+          foreach ($t in "ui_smoke","hanging_test","features_test","mpr_test","library_test","enhanced_test","jpeg2000_test","mr_test","zip_test","liver_test","interface_test") {
             $exe = "build/Release/$t.exe"
             if (-not (Test-Path $exe)) { continue }
             Write-Host "===== $t"

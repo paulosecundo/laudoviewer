@@ -3,6 +3,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QWidget>
+#include <functional>
 #include "Measurement.h"
 #include "core/DicomModel.h"
 #include "core/ImageLoader.h"
@@ -12,6 +13,7 @@ class Viewport : public QWidget {
     Q_OBJECT
 public:
     explicit Viewport(QWidget* parent = nullptr);
+    ~Viewport() override;
 
     void setSeries(const StudyPtr& study, const SeriesPtr& series, int index = -1);
     void clear();
@@ -79,6 +81,16 @@ public:
     // Conversões de coordenadas
     QTransform imageToScreen() const;
     QPointF screenToImage(const QPointF& p) const;
+
+    // Camada extra desenhada sobre todas as imagens (ex.: máscara da volumetria), em coordenadas de tela, e captura
+    // do mouse por uma ferramenta modal (marcar ponto, pincel). O gancho do mouse recebe pressionar, mover (também
+    // sem botão) e soltar; true = evento consumido. Valem para todos os viewports de todas as janelas.
+    using PaintHook = std::function<void(QPainter& p, const Viewport& v)>;
+    using MouseHook = std::function<bool(Viewport& v, QMouseEvent* e)>;
+    static void setPaintHook(PaintHook hook);
+    static void setMouseHook(MouseHook hook);
+    static void updateAll();
+    static QList<Viewport*> all();
 
     // Interação programática (usada nos testes)
     void addMeasurement(const Measurement& m);

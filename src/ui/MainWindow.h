@@ -1,4 +1,5 @@
 #pragma once
+#include <QPointer>
 #include <QMainWindow>
 #include <QHash>
 #include <QSet>
@@ -79,6 +80,9 @@ public:
     // Reconstrução (MPR / MIP)
     // Monta o volume da série do viewport ativo e mostra axial, coronal e sagital. Assíncrono: emite mprReady.
     void openMpr();
+    // Volumetria hepática (TC): janela não modal com segmentação, pincel e plano de ressecção
+    void openLiverVolumetry();
+    class LiverVolumetryDialog* liverDialog() const;
     // Espessura e modo da reconstrução no viewport ativo (converte a série original no "plano original").
     void setSlab(int mode, double thicknessMm);
     void stepSlabThickness(int direction);
@@ -212,6 +216,7 @@ private:
     QSet<QString> m_priorChecked;   // estudos cujo anterior já foi procurado nesta sessão
     bool m_fetchingPrior = false;
     bool m_loadingPrior = false;
+    QPointer<class LiverVolumetryDialog> m_liverDialog;
     QHash<QString, int> m_volumes;  // série de origem → volume registrado no MPR
     bool m_buildingVolume = false;
 
