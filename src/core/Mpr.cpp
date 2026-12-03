@@ -145,6 +145,11 @@ namespace {
 QMutex s_regMutex;
 QHash<int, VolumePtr> s_volumes;
 int s_nextId = 1;
+struct PlaneAxes {
+    Vec3 u, v;
+    bool reverse = false;
+};
+std::vector<PlaneAxes> s_planes; // planos oblíquos (índice = Plane - kCustomPlaneBase)
 
 struct Geometry {
     Vec3 u, v, step;   // eixos da imagem (direita, baixo) e direção de avanço dos cortes
@@ -156,7 +161,9 @@ struct Geometry {
 Geometry geometry(const Volume& vol, mpr::Plane plane)
 {
     Geometry g;
-    switch (plane) {
+    if (mpr::isOblique(plane)) {
+        mpr::planeAxes(plane, &g.u, &g.v, &g.step);
+    } else switch (plane) {
     case mpr::Plane::Axial: // cabeça → pés
         g.u = Vec3(1, 0, 0);
         g.v = Vec3(0, 1, 0);
@@ -187,6 +194,9 @@ Geometry geometry(const Volume& vol, mpr::Plane plane)
         g.du = vol.sx;
         g.dv = vol.sy;
         g.ds = vol.sliceGap;
+    } else if (mpr::isOblique(plane)) {
+        g.du = g.dv = iso;
+        g.ds = std::max(iso, std::min(vol.sliceGap, 1.0));
     } else {
         g.du = g.dv = iso;
         // Avanço: resolução do eixo da aquisição mais alinhado à direção de avanço
@@ -219,6 +229,58 @@ QString seriesPrefix(int id, mpr::Plane plane, mpr::Mode mode, double thickness)
 
 } // namespace
 
+Vec3 mpr::rotate(const Vec3& p, const Vec3& axis, double angle)
+{
+    // Rodrigues
+    const double c = std::cos(angle), s = std::sin(angle);
+    return p * c + axis.cross(p) * s + axis * (axis.dot(p) * (1 - c));
+}
+
+bool mpr::isOblique(Plane plane)
+{
+    return int(plane) >= kCustomPlaneBase;
+}
+
+mpr::Plane mpr::registerPlane(const Vec3& u0, const Vec3& v0, bool reverse)
+{
+    const Vec3 u = u0.normalized();
+    const Vec3 v = (v0 - u * u.dot(v0)).normalized(); // ortogonaliza
+    QMutexLocker lock(&s_regMutex);
+    const double tol = std::cos(0.1 * 3.14159265358979 / 180);
+    for (size_t i = 0; i < s_planes.size(); ++i)
+        if (s_planes[i].u.dot(u) > tol && s_planes[i].v.dot(v) > tol && s_planes[i].reverse == reverse)
+            return Plane(kCustomPlaneBase + int(i));
+    s_planes.push_back({u, v, reverse});
+    return Plane(kCustomPlaneBase + int(s_planes.size()) - 1);
+}
+
+bool mpr::planeAxes(Plane plane, Vec3* u, Vec3* v, Vec3* step)
+{
+    Vec3 w;
+    switch (plane) {
+    case Plane::Axial: *u = Vec3(1, 0, 0); *v = Vec3(0, 1, 0); w = Vec3(0, 0, -1); break;
+    case Plane::Coronal: *u = Vec3(1, 0, 0); *v = Vec3(0, 0, -1); w = Vec3(0, 1, 0); break;
+    case Plane::Sagittal: *u = Vec3(0, 1, 0); *v = Vec3(0, 0, -1); w = Vec3(1, 0, 0); break;
+    default: break;
+    }
+    if (plane == Plane::Axial || plane == Plane::Coronal || plane == Plane::Sagittal) {
+        if (step)
+            *step = w;
+        return true;
+    }
+    if (!isOblique(plane))
+        return false;
+    QMutexLocker lock(&s_regMutex);
+    const size_t i = size_t(int(plane) - kCustomPlaneBase);
+    if (i >= s_planes.size())
+        return false;
+    *u = s_planes[i].u;
+    *v = s_planes[i].v;
+    if (step)
+        *step = u->cross(*v).normalized() * (s_planes[i].reverse ? -1.0 : 1.0);
+    return true;
+}
+
 int mpr::registerVolume(const VolumePtr& volume)
 {
     QMutexLocker lock(&s_regMutex);
@@ -247,7 +309,7 @@ QString mpr::planeName(Plane p)
     case Plane::Sagittal: return QStringLiteral("sagital");
     case Plane::Original: return QStringLiteral("plano original");
     }
-    return {};
+    return isOblique(p) ? QStringLiteral("oblíquo") : QString();
 }
 
 QString mpr::modeName(Mode m)

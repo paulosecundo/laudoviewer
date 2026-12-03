@@ -73,6 +73,8 @@ sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue.
 |---|---|
 | `Ctrl+M` | MPR da série ativa: axial, coronal e sagital lado a lado, com a cruz ligada |
 | `J` | cruz: clique num plano e os outros mostram o mesmo ponto |
+| `Ctrl` + arrastar (cruz) | MPR oblíquo: gira os outros dois planos em torno da cruz (ex.: alinhar ao eixo de um vaso, do hipocampo, do canal auditivo) |
+| `Alt+0` | restaura axial, coronal e sagital |
 | `Alt+1` | corte fino |
 | `Alt+2` | MIP (máxima intensidade): vasos, nódulos pulmonares, calcificações |
 | `Alt+3` | MinIP (mínima intensidade): vias aéreas, enfisema |
@@ -83,6 +85,10 @@ Funciona em qualquer viewport: numa série original (ex.: TC de tórax axial), `
 aquisição, ótimo para procurar nódulos. Medidas, janela, ROIs com HU e linhas de referência funcionam nos planos
 reconstruídos. Exige cortes paralelos de mesmo tamanho (TC/RM); séries com fases misturadas são recusadas com aviso,
 e a inclinação do gantry é corrigida.
+
+Cada plano do MPR tem uma cor, e a linha dessa cor nos outros planos mostra onde ele corta. Para um oblíquo,
+segure `Ctrl` e arraste em volta da cruz: a linha acompanha o mouse e os outros planos giram junto. Repetindo em
+outro plano, obtém-se um oblíquo duplo. Ao girar, o zoom do plano girado volta ao ajuste à tela.
 
 ## Painel de medidas e volume
 

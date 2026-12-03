@@ -52,6 +52,9 @@ public:
     // Espessura e modo da reconstrução no viewport ativo (converte a série original no "plano original").
     void setSlab(int mode, double thicknessMm);
     void stepSlabThickness(int direction);
+    // MPR oblíquo: gira os outros planos do MPR em torno da cruz, no eixo normal ao plano do viewport v
+    void rotateMprPlanes(Viewport* v, double angleRad);
+    void resetMprPlanes();   // volta para axial, coronal e sagital
 
     // Banco de exames e rede
     StudyDatabase* studyDatabase() const { return m_db.get(); }
@@ -100,6 +103,8 @@ private:
     void withVolume(const SeriesPtr& series, const std::function<void(int volumeId)>& then);
     void replaceSeries(Viewport* v, const SeriesPtr& series);
     void onCrosshair(Viewport* v, const Vec3& point);
+    QList<Viewport*> mprViewports(int volumeId) const;
+    void updateReferenceLines(int volumeId);
 
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;

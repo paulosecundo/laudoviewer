@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0] — 2026-12-03
+
+- **MPR oblíquo**: com a cruz (`J`), `Ctrl` + arrastar em volta do ponto gira os outros dois planos em torno dele.
+  Repetindo em outro plano, faz oblíquo duplo. MIP/MinIP e espessura funcionam nos planos oblíquos.
+- Linhas coloridas de interseção entre os planos do MPR, atravessando a imagem, no lugar da cruz pequena.
+- `Alt+0`: restaura axial, coronal e sagital.
+
 ## [0.6.0] — 2026-12-03
 
 Reconstrução multiplanar.

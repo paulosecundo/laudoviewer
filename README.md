@@ -23,7 +23,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
 - **Hanging protocols:** mamografia em 4 incidências costas com costas (automático), mamografia atual × anterior,
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.
-- **Reconstrução:** MPR axial, coronal e sagital com cruz de navegação, e MIP/MinIP/média com espessura ajustável
+- **Reconstrução:** MPR axial, coronal e sagital com cruz de navegação, MPR oblíquo (`Ctrl` + arrastar), e MIP/MinIP/média com espessura ajustável
   (também no plano de aquisição, para procurar nódulos).
 - **Banco de exames:** histórico dos exames deste computador com busca por nome, ID, data e modalidade; importação
   de CD para o disco; gravação de CD/pendrive com DICOMDIR e visualizador; exportação anonimizada.

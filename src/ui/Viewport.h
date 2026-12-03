@@ -60,7 +60,14 @@ public:
     void scrollToPosition(const Vec3& p);
     // Cruz do MPR: ponto em coordenadas do paciente (marcado se estiver perto do plano exibido)
     void setCrosshair(const Vec3& p) { m_crosshair = p; m_hasCrosshair = true; update(); }
-    void clearCrosshair() { m_hasCrosshair = false; update(); }
+    void clearCrosshair() { m_hasCrosshair = false; m_refLines.clear(); update(); }
+    bool crosshair(Vec3* p) const { if (m_hasCrosshair) *p = m_crosshair; return m_hasCrosshair; }
+    // Linhas dos outros planos do MPR: direção (coordenadas do paciente) e cor, passando pela cruz
+    struct RefLine {
+        Vec3 dir;
+        QColor color;
+    };
+    void setReferenceLines(const QVector<RefLine>& lines) { m_refLines = lines; update(); }
     bool worldAt(const QPoint& screenPos, Vec3& out) const;
     // Posição ao longo de uma normal (sincronismo entre exames diferentes)
     bool currentKey(const Vec3& normal, double& key) const;
@@ -82,6 +89,8 @@ signals:
     void windowChanged(Viewport* self);
     void viewChanged(Viewport* self);
     void crosshairMoved(Viewport* self, const Vec3& point);
+    // Ctrl + arrastar com a cruz: girar os outros planos (radianos, de u para v da imagem)
+    void planeRotated(Viewport* self, double angle);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -119,6 +128,10 @@ private:
     StudyPtr m_study;
     Vec3 m_crosshair;
     bool m_hasCrosshair = false;
+    QVector<RefLine> m_refLines;
+    bool m_rotating = false;
+    double m_rotAngle = 0;
+    bool crosshairAngle(const QPoint& screenPos, double* angle) const;
     SeriesPtr m_series;
     ImagePtr m_image;
     int m_index = 0;

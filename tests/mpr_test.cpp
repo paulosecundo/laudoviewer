@@ -68,6 +68,27 @@ class MprTest : public QObject {
         return img;
     }
 
+    // Pixel (coluna, linha) de um ponto do paciente na imagem
+    static QPointF pixelOf(const ImagePtr& img, const Vec3& p)
+    {
+        const Vec3 d = p - img->position;
+        return QPointF(d.dot(img->rowDir) / img->spacingX, d.dot(img->colDir) / img->spacingY);
+    }
+    // Corte da série cujo plano passa mais perto do ponto
+    static int sliceThrough(const SeriesPtr& s, const Vec3& p)
+    {
+        int best = 0;
+        double bestD = 1e18;
+        for (size_t k = 0; k < s->images.size(); ++k) {
+            const double d = std::abs((p - s->images[k].position).dot(s->normal));
+            if (d < bestD) {
+                bestD = d;
+                best = int(k);
+            }
+        }
+        return best;
+    }
+
 private slots:
     void initTestCase()
     {
@@ -158,6 +179,51 @@ private slots:
         mpr::releaseVolume(id);
     }
 
+    void obliquePlanes()
+    {
+        const double deg = 3.14159265358979 / 180;
+        // Rodrigues: x girado 90° em torno de z vira y
+        const Vec3 r = mpr::rotate(Vec3(1, 0, 0), Vec3(0, 0, 1), 90 * deg);
+        QVERIFY(std::abs(r.x) < 1e-12 && std::abs(r.y - 1) < 1e-12);
+
+        const int id = mpr::registerVolume(mpr::buildVolume(m_series));
+        // Coronal girado 30° em torno do eixo z (como girar a linha do coronal no axial)
+        const Vec3 axis(0, 0, 1);
+        const Vec3 u = mpr::rotate(Vec3(1, 0, 0), axis, 30 * deg), v = mpr::rotate(Vec3(0, 0, -1), axis, 30 * deg);
+        const mpr::Plane plane = mpr::registerPlane(u, v);
+        QVERIFY(mpr::isOblique(plane));
+        QCOMPARE(mpr::registerPlane(u, v), plane);                  // mesmo plano, mesmo identificador
+        QVERIFY(mpr::registerPlane(u, v, true) != plane);           // sentido de avanço invertido
+        QCOMPARE(mpr::planeName(plane), QStringLiteral("oblíquo"));
+        Vec3 pu, pv, step;
+        QVERIFY(mpr::planeAxes(plane, &pu, &pv, &step));
+        QVERIFY(std::abs(step.dot(u.cross(v)) - 1) < 1e-9);
+        QVERIFY(mpr::planeAxes(mpr::Plane::Axial, &pu, &pv, &step));
+        QCOMPARE(step.z, -1.0);
+
+        const SeriesPtr obl = mpr::makeSeries(id, plane, mpr::Mode::Average, 0);
+        QVERIFY(obl && obl->description.contains(QStringLiteral("oblíquo")));
+        QVERIFY(std::abs(obl->rowDir.dot(u) - 1) < 1e-9);
+        const Vec3 center(15, 15, -10);
+        const ImagePtr img = image(obl, sliceThrough(obl, center));
+        QVERIFY(img);
+        QVERIFY(std::abs((center - img->position).dot(obl->normal)) <= 0.51);
+        const QPointF c = pixelOf(img, center);
+        const int ci = int(std::lround(c.x())), cj = int(std::lround(c.y()));
+        QVERIFY(img->valueAt(ci, cj) > 480.0f);
+        // A esfera continua com ~13 mm de diâmetro no plano oblíquo (pixels de 1 mm)
+        int run = 0;
+        for (int x = 0; x < img->width; ++x)
+            run += img->valueAt(x, cj) >= 300.0f;
+        QVERIFY2(run >= 12 && run <= 14, qPrintable(QString::number(run)));
+        // Ponto claro (5, 5, -3) aparece na fatia oblíqua que passa por ele, na posição certa
+        const Vec3 bright(5, 5, -3);
+        const ImagePtr img2 = image(obl, sliceThrough(obl, bright));
+        const QPointF b = pixelOf(img2, bright);
+        QVERIFY(img2->valueAt(int(std::lround(b.x())), int(std::lround(b.y()))) > 400.0f);
+        mpr::releaseVolume(id);
+    }
+
     void thickSlabs()
     {
         const int id = mpr::registerVolume(mpr::buildVolume(m_series));
@@ -226,6 +292,7 @@ private slots:
 
     void interface()
     {
+        const double deg = 3.14159265358979 / 180;
         MainWindow w;
         w.resize(1500, 600);
         w.show();
@@ -298,6 +365,48 @@ private slots:
         w.stepSlabThickness(-1);
         QVERIFY(mpr::parseSeries(vps[1]->series(), &spec));
         QCOMPARE(spec.thickness, 8.0);
+
+        // MPR oblíquo: Ctrl+arrastar com a cruz no axial gira coronal e sagital em torno da cruz
+        w.setSlab(int(mpr::Mode::Average), 0);
+        w.setTool(Tool::Crosshair);
+        const Vec3 sphere(15, 15, -10);
+        QTest::mouseClick(ax, Qt::LeftButton, Qt::NoModifier, ax->imageToScreen().map(target).toPoint());
+        Vec3 cross;
+        QVERIFY(ax->crosshair(&cross));
+        const QPoint c0 = ax->imageToScreen().map(pixelOf(ax->currentImage(), cross)).toPoint();
+        // Arrasta de 3 horas para 4h30 (45° no sentido horário da tela = de u para v)
+        QTest::mousePress(ax, Qt::LeftButton, Qt::ControlModifier, c0 + QPoint(80, 0));
+        QTest::mouseMove(ax, c0 + QPoint(80, 40));
+        QTest::mouseMove(ax, c0 + QPoint(80, 80));
+        QTest::mouseRelease(ax, Qt::LeftButton, Qt::ControlModifier, c0 + QPoint(80, 80));
+        for (int i = 1; i < 3; ++i) {
+            QVERIFY(mpr::parseSeries(vps[i]->series(), &spec));
+            QVERIFY(mpr::isOblique(spec.plane));
+            // girou ~45° em torno do eixo z (normal do axial); o eixo z continua no plano
+            const SeriesPtr s = vps[i]->series();
+            QVERIFY(std::abs(s->normal.z) < 1e-6);
+            const Vec3 before = i == 1 ? Vec3(0, 1, 0) : Vec3(1, 0, 0);
+            const double angle = std::acos(std::min(1.0, std::abs(s->normal.dot(before)))) / deg;
+            QVERIFY2(std::abs(angle - 45) < 3, qPrintable(QString::number(angle)));
+            // ainda passa pela cruz, que está no centro da esfera
+            const ImagePtr img = vps[i]->currentImage();
+            QVERIFY(std::abs((cross - img->position).dot(s->normal)) <= 0.51);
+            const QPointF p = pixelOf(img, sphere);
+            QVERIFY(img->valueAt(int(std::lround(p.x())), int(std::lround(p.y()))) > 480.0f);
+        }
+        QCOMPARE(mpr::parseSeries(ax->series(), &spec) && spec.plane == mpr::Plane::Axial, true);
+        if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_OBLIQUO")) {
+            for (Viewport* v : vps)
+                v->setWindow(300, 800);
+            w.grab().save(qEnvironmentVariable("LAUDO_SHOT_OBLIQUO"));
+        }
+        // Restaurar planos
+        w.resetMprPlanes();
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(mpr::parseSeries(vps[i]->series(), &spec));
+            QCOMPARE(spec.plane, expected[i]);
+        }
+
         // Série que não é volume (RX): mensagem, sem travar
         QCOMPARE(int(w.studies().size()), 1);
     }

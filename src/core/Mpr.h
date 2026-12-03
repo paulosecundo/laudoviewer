@@ -29,7 +29,9 @@ using VolumePtr = std::shared_ptr<const Volume>;
 
 namespace mpr {
 
+// Valores a partir de kCustomPlaneBase identificam planos oblíquos registrados com registerPlane().
 enum class Plane { Axial = 0, Coronal = 1, Sagittal = 2, Original = 3 };
+constexpr int kCustomPlaneBase = 1000;
 enum class Mode { Average = 0, Mip = 1, MinIp = 2 };
 
 QString planeName(Plane p);
@@ -37,6 +39,16 @@ QString modeName(Mode m);
 
 // Monta o volume a partir de uma série de cortes paralelos (TC/RM). Carrega os cortes pelo ImageCache.
 VolumePtr buildVolume(const SeriesPtr& series, QString* error = nullptr, std::atomic<int>* progress = nullptr);
+
+// Plano oblíquo: u = direita da imagem, v = baixo (ortonormais em coordenadas do paciente).
+// reverse = true faz os cortes avançarem no sentido de -(u × v) (como no axial, da cabeça para os pés).
+// Planos iguais (até 0,1°) reaproveitam o mesmo identificador.
+Plane registerPlane(const Vec3& u, const Vec3& v, bool reverse = false);
+// Eixos de qualquer plano (padrão ou oblíquo). step = direção de avanço dos cortes (opcional).
+bool planeAxes(Plane plane, Vec3* u, Vec3* v, Vec3* step = nullptr);
+bool isOblique(Plane plane);
+// Gira o vetor p em torno do eixo (unitário) pelo ângulo em radianos (regra da mão direita)
+Vec3 rotate(const Vec3& p, const Vec3& axis, double angle);
 
 int registerVolume(const VolumePtr& volume);    // devolve um identificador
 VolumePtr volume(int id);

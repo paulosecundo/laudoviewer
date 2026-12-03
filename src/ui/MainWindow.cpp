@@ -261,11 +261,12 @@ void MainWindow::openMpr()
                 v->setWindow(c, w);
             v->setCrosshair(center);
         }
+        updateReferenceLines(id);
         setActive(vps[0]);
         if (!m_sync)
             setSync(true);
         setTool(Tool::Crosshair);
-        statusBar()->showMessage(QStringLiteral("MPR de \"%1\": J = cruz (clique para navegar), Alt+2 = MIP, [ ] = espessura")
+        statusBar()->showMessage(QStringLiteral("MPR de \"%1\": J = cruz (clique para navegar, Ctrl+arrastar gira os planos), Alt+2 = MIP, [ ] = espessura")
                                      .arg(src->description), 10000);
         emit mprReady(true, {});
     });
@@ -333,6 +334,99 @@ void MainWindow::onCrosshair(Viewport* v, const Vec3& point)
     m_syncing = false;
     for (Viewport* o : m_viewports)
         o->update();
+}
+
+QList<Viewport*> MainWindow::mprViewports(int volumeId) const
+{
+    QList<Viewport*> out;
+    for (Viewport* v : visibleViewports()) {
+        mpr::Spec spec;
+        if (mpr::parseSeries(v->series(), &spec) && spec.volumeId == volumeId)
+            out << v;
+    }
+    return out;
+}
+
+static Vec3 planeNormal(const SeriesPtr& s)
+{
+    return s->rowDir.cross(s->colDir).normalized();
+}
+
+void MainWindow::updateReferenceLines(int volumeId)
+{
+    // Cada viewport tem uma cor; nos outros, a linha do seu plano aparece nessa cor
+    static const QColor colors[] = {QColor(255, 95, 95), QColor(80, 190, 255), QColor(255, 210, 60), QColor(120, 255, 120)};
+    const QList<Viewport*> vps = mprViewports(volumeId);
+    for (int i = 0; i < vps.size(); ++i) {
+        QVector<Viewport::RefLine> lines;
+        const Vec3 ni = planeNormal(vps[i]->series());
+        for (int j = 0; j < vps.size(); ++j) {
+            if (j == i)
+                continue;
+            const Vec3 d = ni.cross(planeNormal(vps[j]->series()));
+            if (d.length() < 1e-6) // planos paralelos
+                continue;
+            lines.push_back({d.normalized(), colors[j % 4]});
+        }
+        vps[i]->setReferenceLines(lines);
+    }
+}
+
+void MainWindow::rotateMprPlanes(Viewport* v, double angle)
+{
+    mpr::Spec spec;
+    Vec3 center;
+    if (!v || !mpr::parseSeries(v->series(), &spec) || !v->crosshair(&center))
+        return;
+    const Vec3 axis = planeNormal(v->series());
+    m_syncing = true;
+    for (Viewport* o : mprViewports(spec.volumeId)) {
+        mpr::Spec os;
+        Vec3 u, w, step;
+        if (o == v || !mpr::parseSeries(o->series(), &os) || !mpr::planeAxes(os.plane, &u, &w, &step))
+            continue;
+        if (os.plane == mpr::Plane::Original) { // eixos da série
+            u = o->series()->rowDir;
+            w = o->series()->colDir;
+            step = o->series()->normal;
+        }
+        const bool reverse = step.dot(u.cross(w)) < 0;
+        const mpr::Plane plane = mpr::registerPlane(mpr::rotate(u, axis, angle), mpr::rotate(w, axis, angle), reverse);
+        const double c = o->windowCenter(), ww = o->windowWidth();
+        o->setSeries(o->study(), mpr::makeSeries(os.volumeId, plane, os.mode, os.thickness), 0);
+        o->scrollToPosition(center);
+        o->setWindow(c, ww);
+        o->setCrosshair(center);
+    }
+    m_syncing = false;
+    updateReferenceLines(spec.volumeId);
+}
+
+void MainWindow::resetMprPlanes()
+{
+    mpr::Spec spec;
+    if (!m_active || !mpr::parseSeries(m_active->series(), &spec))
+        return;
+    Vec3 center;
+    const bool hasCenter = m_active->crosshair(&center);
+    const mpr::Plane planes[] = {mpr::Plane::Axial, mpr::Plane::Coronal, mpr::Plane::Sagittal};
+    const QList<Viewport*> vps = mprViewports(spec.volumeId);
+    m_syncing = true;
+    for (int i = 0; i < vps.size() && i < 3; ++i) {
+        mpr::Spec os;
+        mpr::parseSeries(vps[i]->series(), &os);
+        if (os.plane == planes[i])
+            continue;
+        const double c = vps[i]->windowCenter(), w = vps[i]->windowWidth();
+        vps[i]->setSeries(vps[i]->study(), mpr::makeSeries(os.volumeId, planes[i], os.mode, os.thickness), 0);
+        if (hasCenter) {
+            vps[i]->scrollToPosition(center);
+            vps[i]->setCrosshair(center);
+        }
+        vps[i]->setWindow(c, w);
+    }
+    m_syncing = false;
+    updateReferenceLines(spec.volumeId);
 }
 
 bool MainWindow::ensureServerFor(const DicomNode& node, QString* error)
@@ -460,6 +554,7 @@ void MainWindow::buildUi()
         connect(v, &Viewport::windowChanged, this, &MainWindow::onWindowChanged);
         connect(v, &Viewport::viewChanged, this, &MainWindow::onViewChanged);
         connect(v, &Viewport::crosshairMoved, this, &MainWindow::onCrosshair);
+        connect(v, &Viewport::planeRotated, this, &MainWindow::rotateMprPlanes);
         connect(v, &Viewport::cursorInfo, this, [this](const QString& t) { m_cursorLabel->setText(t); });
         connect(v, &Viewport::seriesDropped, this, [this](Viewport* vp, const QString& uid) {
             StudyPtr st;
@@ -701,7 +796,10 @@ void MainWindow::buildActions()
     recon->addAction(QStringLiteral("Diminuir espessura"), QKeySequence(QStringLiteral("[")), this,
                      [this]() { stepSlabThickness(-1); });
     recon->addSeparator();
-    recon->addAction(QStringLiteral("Cruz: navegar entre os planos (J)"), this, [this]() { setTool(Tool::Crosshair); });
+    recon->addAction(QStringLiteral("Cruz: navegar entre os planos (J; Ctrl+arrastar gira)"), this,
+                     [this]() { setTool(Tool::Crosshair); });
+    recon->addAction(QStringLiteral("Restaurar planos (axial, coronal, sagital)"), QKeySequence(QStringLiteral("Alt+0")),
+                     this, &MainWindow::resetMprPlanes);
     tb->addAction(aMpr);
     aCompare->setText(QStringLiteral("Anterior"));
     aCompare->setToolTip(QStringLiteral("Comparar com exame anterior (K)"));
@@ -1167,7 +1265,7 @@ void MainWindow::showShortcuts()
         "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
-        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
+        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }

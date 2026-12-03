@@ -400,6 +400,20 @@ bool Viewport::worldAt(const QPoint& screenPos, Vec3& out) const
     return true;
 }
 
+bool Viewport::crosshairAngle(const QPoint& screenPos, double* angle) const
+{
+    if (!m_hasCrosshair || !m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
+        return false;
+    const Vec3 d = m_crosshair - m_image->position;
+    const QPointF c(d.dot(m_image->rowDir) / m_image->spacingX, d.dot(m_image->colDir) / m_image->spacingY);
+    const QPointF ip = screenToImage(screenPos);
+    const double dx = (ip.x() - c.x()) * m_image->spacingX, dy = (ip.y() - c.y()) * m_image->spacingY;
+    if (std::hypot(dx, dy) < 1e-6)
+        return false;
+    *angle = std::atan2(dy, dx); // em mm, para não distorcer com pixel não quadrado
+    return true;
+}
+
 void Viewport::drawCrosshair(QPainter& p)
 {
     if (!m_hasCrosshair || !m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
@@ -410,14 +424,32 @@ void Viewport::drawCrosshair(QPainter& p)
     if (std::abs(d.dot(n)) > tol)
         return;
     const QPointF ip(d.dot(m_image->rowDir) / m_image->spacingX, d.dot(m_image->colDir) / m_image->spacingY);
-    const QPointF c = imageToScreen().map(ip);
+    const QTransform t = imageToScreen();
+    const QPointF c = t.map(ip);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(QColor(80, 255, 120), 1.5));
     const double g = 6, l = 22;
-    p.drawLine(QPointF(c.x() - l, c.y()), QPointF(c.x() - g, c.y()));
-    p.drawLine(QPointF(c.x() + g, c.y()), QPointF(c.x() + l, c.y()));
-    p.drawLine(QPointF(c.x(), c.y() - l), QPointF(c.x(), c.y() - g));
-    p.drawLine(QPointF(c.x(), c.y() + g), QPointF(c.x(), c.y() + l));
+    if (m_refLines.isEmpty()) {
+        p.setPen(QPen(QColor(80, 255, 120), 1.5));
+        p.drawLine(QPointF(c.x() - l, c.y()), QPointF(c.x() - g, c.y()));
+        p.drawLine(QPointF(c.x() + g, c.y()), QPointF(c.x() + l, c.y()));
+        p.drawLine(QPointF(c.x(), c.y() - l), QPointF(c.x(), c.y() - g));
+        p.drawLine(QPointF(c.x(), c.y() + g), QPointF(c.x(), c.y() + l));
+        return;
+    }
+    // Linhas de interseção com os outros planos, atravessando a tela, com um vão em volta do ponto
+    const double reach = std::hypot(width(), height());
+    for (const RefLine& r : m_refLines) {
+        const QPointF ip2(ip.x() + r.dir.dot(m_image->rowDir) / m_image->spacingX,
+                          ip.y() + r.dir.dot(m_image->colDir) / m_image->spacingY);
+        QPointF dir = t.map(ip2) - c;
+        const double len = std::hypot(dir.x(), dir.y());
+        if (len < 1e-9)
+            continue;
+        dir /= len;
+        p.setPen(QPen(r.color, 1.2));
+        p.drawLine(c + dir * g * 2, c + dir * reach);
+        p.drawLine(c - dir * g * 2, c - dir * reach);
+    }
 }
 
 // ---------------------------------------------------------------- desenho
@@ -925,6 +957,11 @@ void Viewport::mousePressEvent(QMouseEvent* e)
         update();
         return;
     }
+    if (m_image && e->button() == Qt::LeftButton && m_dragTool == Tool::Crosshair
+        && (e->modifiers() & Qt::ControlModifier)) {
+        m_rotating = crosshairAngle(e->pos(), &m_rotAngle);
+        return;
+    }
     if (m_image && e->button() == Qt::LeftButton && m_dragTool == Tool::Crosshair) {
         Vec3 w;
         if (worldAt(e->pos(), w))
@@ -990,6 +1027,18 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     }
     if (m_dragButton == Qt::NoButton || !m_image)
         return;
+    if (m_dragTool == Tool::Crosshair && m_rotating) {
+        double a = 0;
+        if (m_dragButton == Qt::LeftButton && crosshairAngle(e->pos(), &a)) {
+            double delta = a - m_rotAngle;
+            while (delta > 3.14159265358979) delta -= 2 * 3.14159265358979;
+            while (delta < -3.14159265358979) delta += 2 * 3.14159265358979;
+            m_rotAngle = a;
+            if (std::abs(delta) > 1e-9)
+                emit planeRotated(this, delta);
+        }
+        return;
+    }
     if (m_dragTool == Tool::Crosshair) {
         Vec3 w;
         if (m_dragButton == Qt::LeftButton && worldAt(e->pos(), w))
@@ -1027,6 +1076,8 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
 
 void Viewport::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (e->button() == Qt::LeftButton)
+        m_rotating = false;
     if (m_magnifying && e->button() == Qt::LeftButton) {
         m_magnifying = false;
         setCursor(isMeasurementTool(m_tool) || m_tool == Tool::Crosshair ? Qt::CrossCursor : Qt::ArrowCursor);
