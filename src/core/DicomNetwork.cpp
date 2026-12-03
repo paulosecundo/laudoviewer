@@ -1,4 +1,5 @@
 #include "DicomNetwork.h"
+#include "Jpeg2000.h"
 #include "DicomUtils.h"
 
 #include <QSet>
@@ -27,16 +28,22 @@ QStringList dicomnet::acceptedTransferSyntaxes()
 {
     // Ordem de preferência: sem perda e comprimido primeiro (economiza disco), depois sem compressão,
     // por último os com perda (só escolhidos se o remetente não oferecer outra coisa).
-    return {QStringLiteral(UID_JPEGLSLosslessTransferSyntax),
-            QStringLiteral(UID_JPEGProcess14SV1TransferSyntax),
-            QStringLiteral(UID_JPEGProcess14TransferSyntax),
-            QStringLiteral(UID_RLELosslessTransferSyntax),
-            QStringLiteral(UID_LittleEndianExplicitTransferSyntax),
-            QStringLiteral(UID_BigEndianExplicitTransferSyntax),
-            QStringLiteral(UID_LittleEndianImplicitTransferSyntax),
-            QStringLiteral(UID_JPEGLSLossyTransferSyntax),
-            QStringLiteral(UID_JPEGProcess1TransferSyntax),
-            QStringLiteral(UID_JPEGProcess2_4TransferSyntax)};
+    QStringList l = {QStringLiteral(UID_JPEGLSLosslessTransferSyntax),
+                     QStringLiteral(UID_JPEGProcess14SV1TransferSyntax),
+                     QStringLiteral(UID_JPEGProcess14TransferSyntax),
+                     QStringLiteral(UID_RLELosslessTransferSyntax)};
+    const QStringList jp2 = j2k::supportedSyntaxes();
+    // JPEG 2000 sem perda (Part 1, e HTJ2K sem perda se o DCMTK conhecer)
+    for (const char* uid : {"1.2.840.10008.1.2.4.90", "1.2.840.10008.1.2.4.201", "1.2.840.10008.1.2.4.202"})
+        if (jp2.contains(QLatin1String(uid)))
+            l << QString::fromLatin1(uid);
+    l << QStringLiteral(UID_LittleEndianExplicitTransferSyntax) << QStringLiteral(UID_BigEndianExplicitTransferSyntax)
+      << QStringLiteral(UID_LittleEndianImplicitTransferSyntax) << QStringLiteral(UID_JPEGLSLossyTransferSyntax)
+      << QStringLiteral(UID_JPEGProcess1TransferSyntax) << QStringLiteral(UID_JPEGProcess2_4TransferSyntax);
+    for (const char* uid : {"1.2.840.10008.1.2.4.91", "1.2.840.10008.1.2.4.203"})
+        if (jp2.contains(QLatin1String(uid)))
+            l << QString::fromLatin1(uid);
+    return l;
 }
 
 static OFList<OFString> acceptedList()

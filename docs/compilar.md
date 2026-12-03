@@ -16,7 +16,7 @@ A primeira execução demora mais (de 20 a 40 min), porque o DCMTK é compilado 
 
 1. **Visual Studio 2022 Community** com a carga de trabalho *Desenvolvimento para desktop com C++*.
 2. **Qt 6.8 ou mais novo**, pelo instalador online (qt.io): marque *MSVC 2022 64-bit*.
-3. **vcpkg** (gerenciador de bibliotecas, usado para o DCMTK):
+3. **vcpkg** (gerenciador de bibliotecas, usado para o DCMTK e o OpenJPEG; o `vcpkg.json` já lista os dois):
    ```bat
    git clone https://github.com/microsoft/vcpkg C:\vcpkg
    C:\vcpkg\bootstrap-vcpkg.bat
@@ -47,7 +47,7 @@ Também dá para abrir a pasta direto no Visual Studio (*Arquivo → Abrir → P
 ## Linux
 
 ```bash
-sudo apt install qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev dcmtk cmake g++
+sudo apt install qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev dcmtk cmake g++
 cmake --preset linux
 cmake --build build/linux -j
 ```

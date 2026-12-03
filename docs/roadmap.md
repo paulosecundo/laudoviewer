@@ -37,7 +37,7 @@
 - [x] Enviar para o PACS (C-STORE SCU)
 - [x] Busca automática do exame anterior do paciente no PACS ao abrir um exame
 - [ ] Limpeza automática da biblioteca (apagar exames com mais de N dias)
-- [ ] JPEG 2000 / HTJ2K (OpenJPEG): hoje esses exames são recusados no recebimento
+- [x] JPEG 2000 (OpenJPEG): abre, recebe e guarda sem recomprimir (v0.10). HTJ2K quando o DCMTK conhecer a sintaxe
 
 ## Fase 4: avançado (em andamento)
 

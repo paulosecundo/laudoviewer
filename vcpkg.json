@@ -1,7 +1,8 @@
 {
   "name": "laudoviewer",
-  "version-string": "0.3.0",
+  "version-string": "0.10.0",
   "dependencies": [
-    "dcmtk"
+    "dcmtk",
+    "openjpeg"
   ]
 }

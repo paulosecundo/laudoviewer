@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.9.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.10.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,6 +10,7 @@ option(LAUDO_BUILD_TESTS "Compila o teste de interface (Qt Test)" ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Sql)
 find_package(DCMTK CONFIG REQUIRED)
+find_package(OpenJPEG CONFIG REQUIRED)
 
 set(CORE_SOURCES
     src/core/Vec3.h
@@ -29,6 +30,7 @@ set(CORE_SOURCES
     src/core/Mpr.h               src/core/Mpr.cpp
     src/core/EnhancedFrames.h    src/core/EnhancedFrames.cpp
     src/core/VolumeRender.h      src/core/VolumeRender.cpp
+    src/core/Jpeg2000.h          src/core/Jpeg2000.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/Volume3DWindow.h      src/ui/Volume3DWindow.cpp
@@ -43,7 +45,8 @@ set(CORE_SOURCES
 # Biblioteca interna: usada pelo executável e pelos testes
 add_library(laudo_core STATIC ${CORE_SOURCES})
 target_include_directories(laudo_core PUBLIC src)
-target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Sql DCMTK::DCMTK)
+target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Sql DCMTK::DCMTK openjp2)
+target_include_directories(laudo_core PRIVATE ${OPENJPEG_INCLUDE_DIRS})
 if(MSVC)
     target_compile_options(laudo_core PUBLIC /utf-8 /W3)
     target_compile_definitions(laudo_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
@@ -75,6 +78,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(enhanced_test tests/enhanced_test.cpp)
     target_link_libraries(enhanced_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME enhanced_test COMMAND enhanced_test)
+    add_executable(jpeg2000_test tests/jpeg2000_test.cpp)
+    target_link_libraries(jpeg2000_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME jpeg2000_test COMMAND jpeg2000_test)
 endif()
 
 # Instalação / implantação no Windows (copia DLLs do Qt com windeployqt)

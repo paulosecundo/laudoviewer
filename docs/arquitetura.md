@@ -17,6 +17,7 @@
 ┌──────────────────────────── src/core ───────────────────────────┐
 │ DicomIndexer ─ varre arquivos, lê só cabeçalho, agrupa e ordena │
 │ ImageLoader  ─ decodifica pixels (DCMTK) → valores de modalidade│
+│ Jpeg2000     ─ JPEG 2000 com OpenJPEG (quadros encapsulados)    │
 │ EnhancedFrames ─ functional groups do Enhanced CT/MR (por quadro)│
 │ ImageCache   ─ cache LRU thread-safe + pré-carga em 2º plano    │
 │ Render       ─ janela/nível → imagem de 8 bits                  │
@@ -52,7 +53,8 @@
 | Banco | SQLite (Qt Sql), uma conexão por thread, escrita serializada | Sem servidor para instalar; a biblioteca pode ser copiada inteira |
 | Biblioteca | `Paciente/AAAAMMDD_hash/Snnnn/SOP.dcm`, caminhos relativos no banco | Pasta legível no Explorer e portátil (HD externo) |
 | Rede | `DcmSCU` e `DcmSCP` do DCMTK; o servidor roda numa `QThread` | Testado contra o `dcmqrscp` do próprio DCMTK |
-| Recebimento | aceita só sintaxes que o programa abre (sem JPEG 2000) | O remetente converte ou avisa, em vez de chegar imagem que não abre |
+| Recebimento | aceita só sintaxes que o programa abre (inclui JPEG 2000; HTJ2K se o DCMTK conhecer) | O remetente converte ou avisa, em vez de chegar imagem que não abre |
+| JPEG 2000 | quadros extraídos do Pixel Data encapsulado e decodificados com o OpenJPEG | O DCMTK livre não traz esse codec; os arquivos ficam guardados como chegaram |
 
 ## Fluxo ao abrir uma pasta
 

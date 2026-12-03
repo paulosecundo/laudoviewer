@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dependências
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev dcmtk
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev libopenjp2-7-dev dcmtk
       - name: Compilar
         run: cmake --preset linux && cmake --build build/linux -j4
       - name: Testar

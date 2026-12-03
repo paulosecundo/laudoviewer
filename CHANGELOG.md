@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.0] — 2026-12-03
+
+- **JPEG 2000** (sem perda e com perda), a compressão mais usada por PACS para arquivar: imagens monocromáticas
+  com ou sem sinal, coloridas, multiframe (fragmentadas, com ou sem tabela de offsets) e com rescale. Decodificação
+  com o OpenJPEG.
+- O recebimento (C-STORE, C-GET e C-MOVE) passa a aceitar JPEG 2000, guardando o arquivo como chegou. Exames
+  que antes chegavam incompletos agora chegam inteiros. HTJ2K é aceito quando o DCMTK instalado conhece a sintaxe.
+- Nova dependência: OpenJPEG (`libopenjp2-7-dev` no Ubuntu, `openjpeg` no vcpkg).
+- Teste `jpeg2000_test`.
+
 ## [0.9.0] — 2026-12-03
 
 - **Volume 3D** (`Ctrl+R`): renderização de volume por ray casting próprio (sem VTK nem placa de vídeo), com

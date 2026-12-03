@@ -1,5 +1,6 @@
 #include "ImageLoader.h"
 #include "EnhancedFrames.h"
+#include "Jpeg2000.h"
 #include "DicomUtils.h"
 
 #include <algorithm>
@@ -153,26 +154,6 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
     const bool topRescale = getDouble(ds, DCM_RescaleSlope, topSlope) | getDouble(ds, DCM_RescaleIntercept, topIntercept);
     if (topSlope == 0)
         topSlope = 1;
-    unsigned long flags = CIF_AcrNemaCompatibility;
-    if (isEnhanced)
-        flags |= CIF_IgnoreModalityTransformation;
-    DicomImage img(ds, ds->getOriginalXfer(), flags, 0, 0);
-    if (img.getStatus() != EIS_Normal) {
-        setError(QStringLiteral("Imagem não suportada (%1): %2")
-                     .arg(QString::fromLatin1(DicomImage::getString(img.getStatus())), path));
-        return nullptr;
-    }
-
-    const int w = static_cast<int>(img.getWidth());
-    const int h = static_cast<int>(img.getHeight());
-    const size_t frameSize = static_cast<size_t>(w) * h;
-    const unsigned long frames = std::max<unsigned long>(1, img.getFrameCount());
-    meta.width = w;
-    meta.height = h;
-
-    auto list = std::make_shared<FrameList>();
-    list->reserve(frames);
-
     auto applyFrame = [&](LoadedImage& li, unsigned long f) {
         if (!isEnhanced || f >= frameInfo.size())
             return;
@@ -208,6 +189,81 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
                 p = p * fs + fo;
         }
     };
+
+    // JPEG 2000: o DCMTK livre não decodifica; os quadros vão para o OpenJPEG
+    OFString tsUid;
+    ff.getMetaInfo()->findAndGetOFString(DCM_TransferSyntaxUID, tsUid);
+    if (j2k::isJpeg2000Syntax(QString::fromLatin1(tsUid.c_str()))) {
+        std::vector<QByteArray> streams;
+        QString err;
+        if (!j2k::extractFrames(ds, std::max(1, getInt(ds, DCM_NumberOfFrames, 1)), streams, &err)) {
+            setError(QStringLiteral("%1: %2").arg(err, path));
+            return nullptr;
+        }
+        auto list = std::make_shared<FrameList>();
+        for (size_t f = 0; f < streams.size(); ++f) {
+            j2k::Frame fr;
+            if (!j2k::decode(streams[f], fr, &err)) {
+                if (list->empty()) {
+                    setError(QStringLiteral("%1: %2").arg(err, path));
+                    return nullptr;
+                }
+                break; // mostra os quadros que decodificaram
+            }
+            auto li = std::make_shared<LoadedImage>(meta);
+            li->width = fr.width;
+            li->height = fr.height;
+            const size_t n = size_t(fr.width) * fr.height;
+            if (fr.components >= 3) {
+                li->isColor = true;
+                li->color = QImage(fr.width, fr.height, QImage::Format_RGB888);
+                const int shift = std::max(0, fr.precision - 8);
+                for (int y = 0; y < fr.height; ++y) {
+                    uchar* line = li->color.scanLine(y);
+                    for (int x = 0; x < fr.width * 3; ++x)
+                        line[x] = uchar(std::clamp(fr.data[size_t(y) * fr.width * 3 + size_t(x)] >> shift, 0, 255));
+                }
+                li->minValue = 0;
+                li->maxValue = 255;
+                li->autoCenter = 127.5;
+                li->autoWidth = 256;
+                applyFrame(*li, f);
+            } else {
+                li->pixels.resize(n);
+                for (size_t i = 0; i < n; ++i)
+                    li->pixels[i] = float(fr.data[i * size_t(fr.components)]);
+                if (isEnhanced) {
+                    applyFrame(*li, f);
+                } else if (topRescale && (topSlope != 1 || topIntercept != 0)) {
+                    for (float& v : li->pixels)
+                        v = float(v * topSlope + topIntercept);
+                }
+                computeAutoWindow(*li);
+            }
+            list->push_back(li);
+        }
+        return list;
+    }
+
+    unsigned long flags = CIF_AcrNemaCompatibility;
+    if (isEnhanced)
+        flags |= CIF_IgnoreModalityTransformation;
+    DicomImage img(ds, ds->getOriginalXfer(), flags, 0, 0);
+    if (img.getStatus() != EIS_Normal) {
+        setError(QStringLiteral("Imagem não suportada (%1): %2")
+                     .arg(QString::fromLatin1(DicomImage::getString(img.getStatus())), path));
+        return nullptr;
+    }
+
+    const int w = static_cast<int>(img.getWidth());
+    const int h = static_cast<int>(img.getHeight());
+    const size_t frameSize = static_cast<size_t>(w) * h;
+    const unsigned long frames = std::max<unsigned long>(1, img.getFrameCount());
+    meta.width = w;
+    meta.height = h;
+
+    auto list = std::make_shared<FrameList>();
+    list->reserve(frames);
 
     if (img.isMonochrome()) {
         const DiPixel* inter = img.getInterData();

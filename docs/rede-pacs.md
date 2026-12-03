@@ -64,7 +64,8 @@ um CD externo importado que precisa ir para o PACS do hospital). O PACS precisa 
 | "O PACS não conhece o destino LAUDOVIEWER" | C-MOVE sem esta estação cadastrada no PACS. Peça o cadastro ou use C-GET |
 | Baixou 0 imagens com C-MOVE | o PACS tenta entregar e não consegue: firewall do Windows, IP cadastrado errado (mudou o IP do computador?) |
 | "Não foi possível abrir a porta 11112" | outro programa (outro visualizador) já usa a porta: escolha outra e avise a TI |
-| Exame chega incompleto | algumas imagens em JPEG 2000, que ainda não é suportado (está no roadmap). Peça ao PACS para enviar sem compressão ou em JPEG sem perda |
+| Exame chega incompleto | o PACS usa uma compressão que o programa não abre (ex.: HTJ2K com DCMTK antigo). JPEG 2000 comum é aceito desde a v0.10. Peça ao PACS para enviar sem compressão ou em JPEG 2000/JPEG sem perda |
+| Envio ao PACS de exame em JPEG 2000 recusado | o destino não aceita JPEG 2000 e o programa não recomprime: peça à TI para aceitar a sintaxe ou envie a partir do original |
 
 ## Privacidade e LGPD
 
