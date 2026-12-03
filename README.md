@@ -8,7 +8,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 
 ![Tela do LaudoViewer](docs/img/tela-principal.png)
 
-## Recursos (v0.3)
+## Recursos (v0.4)
 
 - **Abertura:** pasta, CD/DVD, arquivos avulsos e arrastar e soltar do Explorer. Remove imagens duplicadas.
 - **Formatos:** sem compressão, JPEG, JPEG-LS e RLE. Imagens 8/16 bits, MONOCHROME1, cor (US/Doppler), multiframe (cine).
@@ -23,8 +23,14 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
 - **Hanging protocols:** mamografia em 4 incidências costas com costas (automático), mamografia atual × anterior,
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.
+- **Banco de exames:** histórico dos exames deste computador com busca por nome, ID, data e modalidade; importação
+  de CD para o disco; exportação anonimizada.
+- **Rede DICOM:** recebe do PACS e das modalidades (C-STORE), consulta e baixa do PACS (C-FIND, C-MOVE ou C-GET).
+  Veja [docs/rede-pacs.md](docs/rede-pacs.md).
 
 ![Mamografia atual × anterior](docs/img/mamografia-comparacao.png)
+
+![Banco de exames](docs/img/banco-de-exames.png)
 
 ## Documentação
 
@@ -32,6 +38,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 |---|---|
 | [docs/compilar.md](docs/compilar.md) | Como compilar no Windows (e no Linux) e gerar o instalável |
 | [docs/atalhos.md](docs/atalhos.md) | Mouse, teclado e ferramentas |
+| [docs/rede-pacs.md](docs/rede-pacs.md) | Como ligar o LaudoViewer ao PACS do trabalho |
 | [docs/arquitetura.md](docs/arquitetura.md) | Organização do código e decisões técnicas |
 | [docs/roadmap.md](docs/roadmap.md) | Próximas etapas, com checklist |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de versões |
@@ -44,8 +51,8 @@ recente → Artifacts → `LaudoViewer-windows`**, descompacte e execute `LaudoV
 ## Estrutura do repositório
 
 ```
-src/core/     leitura DICOM: indexação, decodificação, cache, janelamento (sem interface)
-src/ui/       janela principal, viewports, navegador de séries, medidas, tags
+src/core/     DICOM sem interface: indexação, decodificação, cache, banco de exames, rede, anonimização
+src/ui/       janela principal, viewports, navegador de séries, medidas, banco de exames, configurações
 src/main.cpp  ponto de entrada e tema
 tests/        teste automatizado (Qt Test)
 tools/        gerador de exames sintéticos para teste

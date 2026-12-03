@@ -26,13 +26,18 @@
 - [ ] Configurações: atalhos editáveis e layout padrão por modalidade
 - [ ] Salvar medidas (DICOM Presentation State) e exibir as que vêm do PACS
 
-## Fase 3: dados e rede
+## Fase 3: dados e rede (v0.4)
 
-- [ ] Banco local (SQLite): histórico, busca por nome/ID/data
-- [ ] Importar CD para o disco
-- [ ] Anonimizar e exportar em DICOM, gravar CD com visualizador
-- [ ] Receber do PACS (C-STORE SCP) e consultar/baixar (C-FIND / C-MOVE)
-- [ ] JPEG 2000 / HTJ2K (OpenJPEG)
+- [x] Banco local (SQLite): histórico, busca por nome/ID/data/modalidade, sem diferenciar acentos
+- [x] Importar CD/pasta para a biblioteca (cópia organizada por paciente/estudo/série) ou só referenciar
+- [x] Anonimizar e exportar em DICOM
+- [ ] Gravar CD/pendrive com DICOMDIR e visualizador
+- [x] Receber do PACS e das modalidades (C-STORE SCP) com C-ECHO
+- [x] Consultar e baixar do PACS (C-FIND, C-MOVE ou C-GET)
+- [ ] Enviar para o PACS (C-STORE SCU)
+- [ ] Pré-busca automática de exames anteriores do paciente ao abrir um exame
+- [ ] Limpeza automática da biblioteca (apagar exames com mais de N dias)
+- [ ] JPEG 2000 / HTJ2K (OpenJPEG): hoje esses exames são recusados no recebimento
 
 ## Fase 4: avançado (VTK)
 

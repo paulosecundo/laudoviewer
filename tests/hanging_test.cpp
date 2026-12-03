@@ -1,6 +1,7 @@
 // Testes dos hanging protocols: mamografia (incidências, espelhamento) e comparação com exame anterior.
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 #include <QtTest>
 
 #include "TestDicom.h"
@@ -71,6 +72,7 @@ class HangingTest : public QObject {
 private slots:
     void initTestCase()
     {
+        QStandardPaths::setTestModeEnabled(true); // banco de exames fora da pasta Documentos real
         dicomutil::registerCodecs();
         QDir().mkpath(path(QStringLiteral("mg")));
         QDir().mkpath(path(QStringLiteral("mg_old")));

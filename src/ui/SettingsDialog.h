@@ -3,11 +3,12 @@
 #include "core/Settings.h"
 
 class QCheckBox;
+class QLineEdit;
 class QDoubleSpinBox;
 class QSpinBox;
 class QTableWidget;
 
-// Tela de configurações: presets de janela, desempenho e comportamento.
+// Tela de configurações: presets de janela, visualização, banco de exames, rede DICOM e desempenho.
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -16,7 +17,10 @@ public:
 
 private:
     void fillPresets(const std::vector<WindowPreset>& presets);
+    void addNodeRow(const DicomNode& node);
+    std::vector<DicomNode> nodes() const;
 
+    AppSettings m_base;
     QTableWidget* m_presets;
     QSpinBox* m_cache;
     QCheckBox* m_autoMammo;
@@ -26,4 +30,10 @@ private:
     QCheckBox* m_overlay;
     QSpinBox* m_magSize;
     QDoubleSpinBox* m_magFactor;
+    QLineEdit* m_library;
+    QCheckBox* m_importCopy;
+    QLineEdit* m_ae;
+    QSpinBox* m_port;
+    QCheckBox* m_autoServer;
+    QTableWidget* m_nodes;
 };

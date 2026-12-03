@@ -8,6 +8,7 @@
 │   ├─ SeriesBrowser ─ árvore estudo/série + miniaturas           │
 │   ├─ Viewport (×9) ─ desenho 2D, mouse, medidas, sobreposições  │
 │   ├─ MeasurementPanel ─ lista de medidas, volume, texto do laudo │
+│   ├─ StudyBrowser ─ banco de exames, importação, PACS            │
 │   ├─ SettingsDialog ─ configurações                             │
 │   └─ TagDialog ─ tags DICOM                                     │
 │ Measurement ─ tipos de medida, cálculos (mm, °, estatística ROI)│
@@ -20,6 +21,9 @@
 │ DicomUtils   ─ codecs, conjuntos de caracteres, datas           │
 │ HangingProtocol ─ páginas de exibição, mamografia, anterior     │
 │ Settings     ─ preferências do usuário (QSettings / registro)   │
+│ StudyDatabase ─ banco SQLite + biblioteca de arquivos           │
+│ DicomNetwork ─ C-ECHO, C-FIND, C-MOVE/C-GET e servidor C-STORE  │
+│ Anonymizer   ─ cópias anonimizadas                              │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -40,6 +44,10 @@
 | Texto | ISO_IR 192 → UTF-8. Outros → Latin-1 | Equipamentos no Brasil usam ISO_IR 100 |
 | Calibração | PixelSpacing > ImagerPixelSpacing (aviso) > regiões de US | Mostra ao usuário a origem da medida |
 | Medidas | coordenadas de pixel da imagem, guardadas por arquivo#quadro | Independem de zoom e rotação e aparecem em qualquer viewport |
+| Banco | SQLite (Qt Sql), uma conexão por thread, escrita serializada | Sem servidor para instalar; a biblioteca pode ser copiada inteira |
+| Biblioteca | `Paciente/AAAAMMDD_hash/Snnnn/SOP.dcm`, caminhos relativos no banco | Pasta legível no Explorer e portátil (HD externo) |
+| Rede | `DcmSCU` e `DcmSCP` do DCMTK; o servidor roda numa `QThread` | Testado contra o `dcmqrscp` do próprio DCMTK |
+| Recebimento | aceita só sintaxes que o programa abre (sem JPEG 2000) | O remetente converte ou avisa, em vez de chegar imagem que não abre |
 
 ## Fluxo ao abrir uma pasta
 
@@ -69,3 +77,13 @@ testáveis sem interface e, no futuro, poderão vir de um arquivo de configuraç
   deslocamento atual ao longo da normal entre cada par de séries paralelas, e a rolagem passa a respeitá-lo.
 - **Linhas de referência:** a interseção do plano de cada outro viewport com o plano atual é calculada em
   coordenadas de pixel (`a·u + b·v + c = 0`) e recortada aos limites da imagem.
+
+## Banco de exames e rede
+
+- `StudyDatabase` guarda estudos, séries e instâncias. A importação lê só o cabeçalho, copia o arquivo (ou guarda o
+  caminho original) e registra. A busca por nome usa uma coluna normalizada (maiúsculas, sem acentos).
+- Cada thread abre a própria conexão SQLite. Threads de trabalho chamam `releaseThreadConnection()` ao terminar.
+- `StoreServer` (C-STORE SCP) grava cada imagem recebida com `StudyDatabase::storeDataset` e avisa a interface por
+  sinal ao fim de cada associação. O laço confere o pedido de parada a cada 1 s.
+- `dicomnet::retrieveStudy` usa C-MOVE (o PACS conecta de volta no `StoreServer`) ou C-GET (as imagens vêm na mesma
+  associação e são gravadas direto no banco).

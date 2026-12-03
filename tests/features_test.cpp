@@ -2,6 +2,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 #include <QtTest>
 
 #include "TestDicom.h"
@@ -46,6 +47,7 @@ class FeaturesTest : public QObject {
 private slots:
     void initTestCase()
     {
+        QStandardPaths::setTestModeEnabled(true); // banco de exames fora da pasta Documentos real
         QCoreApplication::setOrganizationName(QStringLiteral("LaudoViewerTeste"));
         QCoreApplication::setApplicationName(QStringLiteral("features_test"));
         QSettings().clear();

@@ -3,6 +3,15 @@
 #include <vector>
 #include "WindowPresets.h"
 
+// Estação DICOM remota (PACS, servidor do hospital, outra estação).
+struct DicomNode {
+    QString name;          // nome amigável
+    QString aeTitle;
+    QString host;
+    int port = 104;
+    bool useGet = false;   // baixar com C-GET (não exige cadastrar esta estação no PACS) em vez de C-MOVE
+};
+
 // Preferências do usuário, gravadas no registro do Windows (QSettings).
 struct AppSettings {
     std::vector<WindowPreset> ctPresets = defaultCtPresets();
@@ -14,6 +23,16 @@ struct AppSettings {
     bool showOverlay = true;
     int magnifierSize = 260;         // px
     double magnifierFactor = 2.5;
+
+    // Banco de exames e rede DICOM
+    QString libraryDir;              // vazio = Documentos/LaudoViewer/Biblioteca
+    bool importCopy = true;          // importar copia os arquivos para a biblioteca
+    QString localAeTitle = QStringLiteral("LAUDOVIEWER");
+    int localPort = 11112;
+    bool serverAutoStart = false;    // ligar o recebimento ao abrir o programa
+    std::vector<DicomNode> nodes;
+
+    QString effectiveLibraryDir() const;
 
     static AppSettings load();
     void save() const;

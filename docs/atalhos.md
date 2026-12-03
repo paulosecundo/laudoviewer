@@ -82,6 +82,9 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
 |---|---|
 | `Ctrl+O` | abrir pasta / CD |
 | `Ctrl+Shift+O` | abrir arquivos |
+| `Ctrl+B` | banco de exames (exames deste computador) |
+| `Ctrl+I` | importar pasta ou CD para o banco |
+| `Ctrl+Shift+F` | consultar PACS |
 | `Ctrl+C` | copiar imagem (com medidas) para colar no laudo |
 | `Ctrl+E` | exportar PNG/JPEG |
 | `Ctrl+L` | ligar/desligar sincronização de rolagem |
@@ -92,3 +95,18 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
 | `T` | tags DICOM |
 | `F` | maximizar viewport |
 | `F11` | tela cheia |
+
+## Banco de exames
+
+| Ação | Resultado |
+|---|---|
+| Digitar nome, ID ou descrição | filtra na hora (sem diferenciar acentos e maiúsculas: "jose" encontra "JOSÉ") |
+| Período / modalidade | filtros rápidos (hoje, ontem, 7 dias, 30 dias, 12 meses ou período) |
+| Duplo clique no exame | abre no visualizador |
+| Importar CD/DVD | procura o disco com DICOMDIR e copia tudo para a biblioteca |
+| Exportar anonimizado | cópia sem nome, ID, nascimento, instituição e médicos, com novos UIDs |
+| Aba PACS → Consultar | busca no PACS com os mesmos filtros (sem filtro, só os exames de hoje) |
+| Duplo clique no resultado do PACS | baixa e abre |
+
+Linha de comando: `LaudoViewer.exe --importar E:\` importa o CD da unidade E:, e `--biblioteca D:\Exames` usa
+outra pasta de biblioteca nesta execução. Veja também [rede-pacs.md](rede-pacs.md).

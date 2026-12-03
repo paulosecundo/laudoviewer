@@ -1,0 +1,68 @@
+#pragma once
+#include <QSemaphore>
+#include <QString>
+#include <QStringList>
+#include <QThread>
+#include <atomic>
+#include <vector>
+
+#include "Settings.h"
+#include "StudyDatabase.h"
+
+// Rede DICOM: teste de conexão (C-ECHO), consulta (C-FIND), baixar (C-MOVE ou C-GET) e recebimento (C-STORE SCP).
+namespace dicomnet {
+
+struct RetrieveProgress {
+    std::atomic<int> completed{0}, remaining{-1}, failed{0}, warning{0};
+    std::atomic<bool> cancel{false};
+};
+
+// Testa a conexão com a estação remota. Retorna true se ela respondeu ao C-ECHO.
+bool echo(const QString& localAe, const DicomNode& node, QString* error = nullptr, int timeoutSec = 10);
+
+// Consulta estudos no PACS (Study Root). Nome com * ou partes separadas por espaço.
+std::vector<StudyRow> findStudies(const QString& localAe, const DicomNode& node, const StudyQuery& query,
+                                  QString* error = nullptr);
+
+// Baixa um estudo. C-MOVE: o PACS envia para localAe (o servidor de recebimento precisa estar ligado e esta
+// estação cadastrada no PACS). C-GET: as imagens chegam pela mesma conexão e são gravadas em db.
+bool retrieveStudy(const QString& localAe, const DicomNode& node, const QString& studyUid, StudyDatabase* db,
+                   RetrieveProgress* progress = nullptr, QString* error = nullptr);
+
+// Sintaxes de transferência aceitas no recebimento (só as que o programa consegue abrir).
+QStringList acceptedTransferSyntaxes();
+
+} // namespace dicomnet
+
+// Servidor de recebimento (C-STORE SCP + C-ECHO). Grava cada imagem recebida no banco local.
+class StoreServer : public QThread {
+    Q_OBJECT
+public:
+    explicit StoreServer(StudyDatabase* db, QObject* parent = nullptr);
+    ~StoreServer() override;
+
+    // Abre a porta e começa a escutar. Retorna false (com a mensagem) se a porta não abriu.
+    bool startServer(const QString& aeTitle, int port, QString* error = nullptr);
+    void stopServer();
+    bool isListening() const { return isRunning() && m_listening; }
+    QString aeTitle() const { return m_ae; }
+    int port() const { return m_port; }
+
+signals:
+    void instanceStored(const QString& studyUid, const QString& patientName);
+    // Fim de uma conexão: estudos que receberam imagens, total de imagens e quem enviou
+    void associationFinished(const QStringList& studyUids, int images, const QString& callingAe);
+
+protected:
+    void run() override;
+
+private:
+    friend class LaudoStoreSCP;
+    StudyDatabase* m_db;
+    QString m_ae;
+    int m_port = 0;
+    std::atomic<bool> m_stop{false};
+    std::atomic<bool> m_listening{false};
+    QSemaphore m_started;
+    QString m_startError;
+};

@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0] — 2026-12-03
+
+Banco de exames e rede DICOM.
+
+- **Banco de exames** (`Ctrl+B`): exames deste computador em SQLite, com busca por nome (sem diferenciar acentos
+  e maiúsculas), ID, período, modalidade, descrição e nº de acesso. Duplo clique abre o exame.
+- **Importar pasta/CD** (`Ctrl+I`, botão "Importar CD/DVD"): copia para a biblioteca organizada em
+  `Paciente/AAAAMMDD_xxxx/Snnnn/`, sem duplicar. Também é possível só referenciar os arquivos no lugar.
+- **Exportar anonimizado**: remove nome, ID, nascimento (guarda a idade), instituição, médicos, nº de acesso e tags
+  privadas, com novos UIDs consistentes. Aviso para US e capturas de tela, que podem ter o nome gravado na imagem.
+- **Recebimento DICOM** (C-STORE SCP + C-ECHO): o PACS ou a modalidade envia direto para o LaudoViewer. Aceita
+  sem compressão, JPEG, JPEG-LS e RLE. Indicador na barra de status.
+- **Consultar PACS** (`Ctrl+Shift+F`): C-FIND com os mesmos filtros, coluna "Neste computador", e baixar por
+  C-MOVE (liga o recebimento sozinho) ou C-GET (não exige cadastrar a estação no PACS). Mensagem clara quando o
+  PACS não conhece o destino.
+- Configurações › **Banco e rede**: pasta da biblioteca, AE Title, porta, ligar ao abrir, estações remotas com
+  teste de conexão.
+- Linha de comando: `--biblioteca`, `--banco` e `--importar`.
+- Teste `library_test`, com o mini-PACS `dcmqrscp` do DCMTK para testar consulta e download de verdade.
+
 ## [0.3.0] — 2026-12-03
 
 - Medida **bidimensional** (`Q`): eixo maior e eixo menor perpendicular (perpendicularidade em mm, mesmo com

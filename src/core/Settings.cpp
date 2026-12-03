@@ -1,10 +1,20 @@
 #include "Settings.h"
+#include <QDir>
 #include <QSettings>
+#include <QStandardPaths>
 
 AppSettings& appSettings()
 {
     static AppSettings s = AppSettings::load();
     return s;
+}
+
+QString AppSettings::effectiveLibraryDir() const
+{
+    if (!libraryDir.trimmed().isEmpty())
+        return libraryDir;
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    return QDir(docs.isEmpty() ? QDir::homePath() : docs).filePath(QStringLiteral("LaudoViewer/Biblioteca"));
 }
 
 AppSettings AppSettings::load()
@@ -20,6 +30,24 @@ AppSettings AppSettings::load()
     a.showOverlay = s.value(QStringLiteral("overlay"), a.showOverlay).toBool();
     a.magnifierSize = s.value(QStringLiteral("magnifierSize"), a.magnifierSize).toInt();
     a.magnifierFactor = s.value(QStringLiteral("magnifierFactor"), a.magnifierFactor).toDouble();
+    a.libraryDir = s.value(QStringLiteral("biblioteca"), a.libraryDir).toString();
+    a.importCopy = s.value(QStringLiteral("importarCopiando"), a.importCopy).toBool();
+    a.localAeTitle = s.value(QStringLiteral("aeTitle"), a.localAeTitle).toString();
+    a.localPort = s.value(QStringLiteral("porta"), a.localPort).toInt();
+    a.serverAutoStart = s.value(QStringLiteral("servidorAutomatico"), a.serverAutoStart).toBool();
+    const int nn = s.beginReadArray(QStringLiteral("estacoes"));
+    for (int i = 0; i < nn; ++i) {
+        s.setArrayIndex(i);
+        DicomNode d;
+        d.name = s.value(QStringLiteral("nome")).toString();
+        d.aeTitle = s.value(QStringLiteral("ae")).toString();
+        d.host = s.value(QStringLiteral("host")).toString();
+        d.port = s.value(QStringLiteral("porta"), 104).toInt();
+        d.useGet = s.value(QStringLiteral("cget"), false).toBool();
+        if (!d.aeTitle.isEmpty() && !d.host.isEmpty())
+            a.nodes.push_back(d);
+    }
+    s.endArray();
     const int n = s.beginReadArray(QStringLiteral("presetsTC"));
     if (n > 0) {
         a.ctPresets.clear();
@@ -53,6 +81,22 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("overlay"), showOverlay);
     s.setValue(QStringLiteral("magnifierSize"), magnifierSize);
     s.setValue(QStringLiteral("magnifierFactor"), magnifierFactor);
+    s.setValue(QStringLiteral("biblioteca"), libraryDir);
+    s.setValue(QStringLiteral("importarCopiando"), importCopy);
+    s.setValue(QStringLiteral("aeTitle"), localAeTitle);
+    s.setValue(QStringLiteral("porta"), localPort);
+    s.setValue(QStringLiteral("servidorAutomatico"), serverAutoStart);
+    s.remove(QStringLiteral("estacoes"));
+    s.beginWriteArray(QStringLiteral("estacoes"), int(nodes.size()));
+    for (int i = 0; i < int(nodes.size()); ++i) {
+        s.setArrayIndex(i);
+        s.setValue(QStringLiteral("nome"), nodes[i].name);
+        s.setValue(QStringLiteral("ae"), nodes[i].aeTitle);
+        s.setValue(QStringLiteral("host"), nodes[i].host);
+        s.setValue(QStringLiteral("porta"), nodes[i].port);
+        s.setValue(QStringLiteral("cget"), nodes[i].useGet);
+    }
+    s.endArray();
     s.remove(QStringLiteral("presetsTC"));
     s.beginWriteArray(QStringLiteral("presetsTC"), int(ctPresets.size()));
     for (int i = 0; i < int(ctPresets.size()); ++i) {

@@ -2,6 +2,7 @@
 #include <QMainWindow>
 #include <QVector>
 #include <atomic>
+#include <memory>
 #include "Measurement.h"
 #include "core/DicomModel.h"
 #include "core/HangingProtocol.h"
@@ -12,6 +13,9 @@ class QActionGroup;
 class MeasurementPanel;
 class QMenu;
 class SeriesBrowser;
+class StoreServer;
+class StudyBrowser;
+class StudyDatabase;
 class Viewport;
 
 class MainWindow : public QMainWindow {
@@ -37,6 +41,12 @@ public:
     MeasurementPanel* measurementPanel() const { return m_measPanel; }
     void setSyncWindow(bool on);
     void setSyncZoom(bool on);
+
+    // Banco de exames e rede
+    StudyDatabase* studyDatabase() const { return m_db.get(); }
+    StoreServer* storeServer() const { return m_server; }
+    StudyBrowser* openStudyBrowser(int tab = 0);
+    void openDatabase();
 
 signals:
     void loadFinished();
@@ -68,6 +78,9 @@ private:
     void rebuildWindowMenu();
     void openSettings();
     void goToImage(const QString& imageKey);
+    void importToDatabase();
+    void updateServerIndicator();
+    void onStudiesReceived(const QStringList& studyUids, int images, const QString& callingAe);
 
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;
@@ -91,6 +104,11 @@ private:
     MeasurementPanel* m_measPanel = nullptr;
     bool m_syncWindow = true;
     bool m_syncZoom = false;
+
+    std::unique_ptr<StudyDatabase> m_db;
+    StoreServer* m_server = nullptr;
+    StudyBrowser* m_studyBrowser = nullptr;
+    QLabel* m_serverIndicator = nullptr;
 
     std::vector<HangingPage> m_pages;
     int m_pageIndex = -1;

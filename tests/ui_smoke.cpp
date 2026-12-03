@@ -1,6 +1,7 @@
 // Teste de fumaça: gera uma TC sintética, indexa, decodifica, mede e exercita a interface.
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 #include <QtTest>
 
 #include "core/DicomIndexer.h"
@@ -79,6 +80,7 @@ class UiSmoke : public QObject {
 private slots:
     void initTestCase()
     {
+        QStandardPaths::setTestModeEnabled(true); // banco de exames fora da pasta Documentos real
         dicomutil::registerCodecs();
         QVERIFY(m_dir.isValid());
         const char* study = "1.2.3.4.5.6.7.8.100";

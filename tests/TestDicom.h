@@ -11,6 +11,7 @@ struct TestImage {
     QByteArray sopClass = UID_CTImageStorage;
     QByteArray studyUid = "1.2.826.0.1.99.1", seriesUid = "1.2.826.0.1.99.1.1", frameOfRef;
     QByteArray modality = "CT", patientName = "TESTE^PACIENTE", patientId = "999", studyDate = "20261203";
+    QByteArray charset, studyDescription, accession, institution, birthDate;
     QByteArray description, laterality, viewPosition, patientOrientation;
     int seriesNumber = 1, instanceNumber = 1;
     QByteArray orientation, position;          // vazio = sem geometria (RX/MG)
@@ -28,6 +29,11 @@ inline bool writeTestImage(const QString& path, const TestImage& t)
         if (!v.isEmpty())
             ds->putAndInsertString(k, v.constData());
     };
+    put(DCM_SpecificCharacterSet, t.charset);
+    put(DCM_StudyDescription, t.studyDescription);
+    put(DCM_AccessionNumber, t.accession);
+    put(DCM_InstitutionName, t.institution);
+    put(DCM_PatientBirthDate, t.birthDate);
     put(DCM_SOPClassUID, t.sopClass);
     ds->putAndInsertString(DCM_SOPInstanceUID, dcmGenerateUniqueIdentifier(uid, SITE_INSTANCE_UID_ROOT));
     put(DCM_StudyInstanceUID, t.studyUid);

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.3.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +8,7 @@ set(CMAKE_AUTOMOC ON)
 
 option(LAUDO_BUILD_TESTS "Compila o teste de interface (Qt Test)" ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Sql)
 find_package(DCMTK CONFIG REQUIRED)
 
 set(CORE_SOURCES
@@ -22,7 +22,11 @@ set(CORE_SOURCES
     src/core/WindowPresets.h
     src/core/HangingProtocol.h   src/core/HangingProtocol.cpp
     src/core/Settings.h          src/core/Settings.cpp
+    src/core/StudyDatabase.h     src/core/StudyDatabase.cpp
+    src/core/DicomNetwork.h      src/core/DicomNetwork.cpp
+    src/core/Anonymizer.h        src/core/Anonymizer.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
+    src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
     src/ui/Viewport.h            src/ui/Viewport.cpp
@@ -34,7 +38,7 @@ set(CORE_SOURCES
 # Biblioteca interna: usada pelo executável e pelos testes
 add_library(laudo_core STATIC ${CORE_SOURCES})
 target_include_directories(laudo_core PUBLIC src)
-target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent DCMTK::DCMTK)
+target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Sql DCMTK::DCMTK)
 if(MSVC)
     target_compile_options(laudo_core PUBLIC /utf-8 /W3)
     target_compile_definitions(laudo_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
@@ -57,6 +61,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(features_test tests/features_test.cpp tests/TestDicom.h)
     target_link_libraries(features_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME features_test COMMAND features_test)
+    add_executable(library_test tests/library_test.cpp tests/TestDicom.h)
+    target_link_libraries(library_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME library_test COMMAND library_test)
 endif()
 
 # Instalação / implantação no Windows (copia DLLs do Qt com windeployqt)

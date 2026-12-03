@@ -1,8 +1,14 @@
 #include "SettingsDialog.h"
+#include "core/DicomNetwork.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QApplication>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QGroupBox>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -12,10 +18,10 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialog(parent)
+SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialog(parent), m_base(cur)
 {
     setWindowTitle(QStringLiteral("Configurações"));
-    resize(560, 460);
+    resize(640, 500);
     auto* lay = new QVBoxLayout(this);
     auto* tabs = new QTabWidget;
     lay->addWidget(tabs);
@@ -85,6 +91,91 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     vf->addRow(QStringLiteral("Ampliação da lupa:"), m_magFactor);
     tabs->addTab(vpage, QStringLiteral("Visualização"));
 
+    // --- Banco de exames e rede DICOM
+    auto* npage = new QWidget;
+    auto* nl = new QVBoxLayout(npage);
+    auto* libBox = new QGroupBox(QStringLiteral("Banco de exames"));
+    auto* lf = new QFormLayout(libBox);
+    m_library = new QLineEdit(cur.libraryDir);
+    m_library->setPlaceholderText(cur.effectiveLibraryDir());
+    auto* browse = new QPushButton(QStringLiteral("Escolher..."));
+    auto* libRow = new QHBoxLayout;
+    libRow->addWidget(m_library);
+    libRow->addWidget(browse);
+    lf->addRow(QStringLiteral("Pasta da biblioteca:"), libRow);
+    m_importCopy = new QCheckBox(QStringLiteral("Importar copia os arquivos para a biblioteca (recomendado para CD)"));
+    m_importCopy->setChecked(cur.importCopy);
+    lf->addRow(m_importCopy);
+    connect(browse, &QPushButton::clicked, this, [this]() {
+        const QString d = QFileDialog::getExistingDirectory(this, QStringLiteral("Pasta da biblioteca"),
+                                                            m_library->text().isEmpty() ? m_library->placeholderText()
+                                                                                        : m_library->text());
+        if (!d.isEmpty())
+            m_library->setText(d);
+    });
+    nl->addWidget(libBox);
+
+    auto* localBox = new QGroupBox(QStringLiteral("Esta estação (recebimento)"));
+    auto* nf = new QFormLayout(localBox);
+    m_ae = new QLineEdit(cur.localAeTitle);
+    m_ae->setMaxLength(16);
+    m_port = new QSpinBox;
+    m_port->setRange(1, 65535);
+    m_port->setValue(cur.localPort);
+    m_autoServer = new QCheckBox(QStringLiteral("Ligar o recebimento ao abrir o programa"));
+    m_autoServer->setChecked(cur.serverAutoStart);
+    nf->addRow(QStringLiteral("AE Title:"), m_ae);
+    nf->addRow(QStringLiteral("Porta:"), m_port);
+    nf->addRow(m_autoServer);
+    nl->addWidget(localBox);
+
+    auto* nodesBox = new QGroupBox(QStringLiteral("PACS e estações remotas"));
+    auto* rl = new QVBoxLayout(nodesBox);
+    m_nodes = new QTableWidget(0, 5);
+    m_nodes->setHorizontalHeaderLabels({QStringLiteral("Nome"), QStringLiteral("AE Title"), QStringLiteral("IP / host"),
+                                        QStringLiteral("Porta"), QStringLiteral("C-GET")});
+    m_nodes->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_nodes->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    m_nodes->setToolTip(QStringLiteral("C-GET: baixa pela mesma conexão, sem precisar cadastrar esta estação no PACS. "
+                                       "Desmarcado: C-MOVE (o PACS precisa conhecer o AE, IP e porta desta estação)."));
+    rl->addWidget(m_nodes);
+    auto* nb = new QHBoxLayout;
+    auto* nAdd = new QPushButton(QStringLiteral("Adicionar"));
+    auto* nDel = new QPushButton(QStringLiteral("Remover"));
+    auto* nTest = new QPushButton(QStringLiteral("Testar conexão (C-ECHO)"));
+    nb->addWidget(nAdd);
+    nb->addWidget(nDel);
+    nb->addStretch();
+    nb->addWidget(nTest);
+    rl->addLayout(nb);
+    nl->addWidget(nodesBox);
+    for (const DicomNode& d : cur.nodes)
+        addNodeRow(d);
+    connect(nAdd, &QPushButton::clicked, this, [this]() {
+        addNodeRow({QStringLiteral("PACS"), QStringLiteral("PACS"), QStringLiteral("192.168.0.10"), 104, false});
+        m_nodes->setCurrentCell(m_nodes->rowCount() - 1, 0);
+    });
+    connect(nDel, &QPushButton::clicked, this, [this]() {
+        if (m_nodes->currentRow() >= 0)
+            m_nodes->removeRow(m_nodes->currentRow());
+    });
+    connect(nTest, &QPushButton::clicked, this, [this]() {
+        const int r = m_nodes->currentRow() >= 0 ? m_nodes->currentRow() : 0;
+        const std::vector<DicomNode> list = nodes();
+        if (r >= int(list.size()))
+            return;
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        QString err;
+        const bool ok = dicomnet::echo(m_ae->text().trimmed(), list[size_t(r)], &err, 5);
+        QApplication::restoreOverrideCursor();
+        if (ok)
+            QMessageBox::information(this, QStringLiteral("Testar conexão"),
+                                     QStringLiteral("%1 respondeu.").arg(list[size_t(r)].name));
+        else
+            QMessageBox::warning(this, QStringLiteral("Testar conexão"), err);
+    });
+    tabs->addTab(npage, QStringLiteral("Banco e rede"));
+
     // --- Desempenho
     auto* ppage = new QWidget;
     auto* pf = new QFormLayout(ppage);
@@ -103,6 +194,37 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     lay->addWidget(box);
 }
 
+void SettingsDialog::addNodeRow(const DicomNode& d)
+{
+    const int r = m_nodes->rowCount();
+    m_nodes->insertRow(r);
+    m_nodes->setItem(r, 0, new QTableWidgetItem(d.name));
+    m_nodes->setItem(r, 1, new QTableWidgetItem(d.aeTitle));
+    m_nodes->setItem(r, 2, new QTableWidgetItem(d.host));
+    m_nodes->setItem(r, 3, new QTableWidgetItem(QString::number(d.port)));
+    auto* get = new QTableWidgetItem;
+    get->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable);
+    get->setCheckState(d.useGet ? Qt::Checked : Qt::Unchecked);
+    m_nodes->setItem(r, 4, get);
+}
+
+std::vector<DicomNode> SettingsDialog::nodes() const
+{
+    std::vector<DicomNode> out;
+    for (int r = 0; r < m_nodes->rowCount(); ++r) {
+        auto text = [&](int c) { return m_nodes->item(r, c) ? m_nodes->item(r, c)->text().trimmed() : QString(); };
+        DicomNode d;
+        d.aeTitle = text(1);
+        d.host = text(2);
+        d.name = text(0).isEmpty() ? d.aeTitle : text(0);
+        d.port = text(3).toInt();
+        d.useGet = m_nodes->item(r, 4) && m_nodes->item(r, 4)->checkState() == Qt::Checked;
+        if (!d.aeTitle.isEmpty() && !d.host.isEmpty() && d.port > 0)
+            out.push_back(d);
+    }
+    return out;
+}
+
 void SettingsDialog::fillPresets(const std::vector<WindowPreset>& presets)
 {
     m_presets->setRowCount(0);
@@ -117,7 +239,7 @@ void SettingsDialog::fillPresets(const std::vector<WindowPreset>& presets)
 
 AppSettings SettingsDialog::result() const
 {
-    AppSettings a;
+    AppSettings a = m_base; // preserva o que esta tela não edita
     a.ctPresets.clear();
     for (int r = 0; r < m_presets->rowCount() && r < 9; ++r) {
         auto text = [&](int c) { return m_presets->item(r, c) ? m_presets->item(r, c)->text().trimmed() : QString(); };
@@ -138,5 +260,11 @@ AppSettings SettingsDialog::result() const
     a.showOverlay = m_overlay->isChecked();
     a.magnifierSize = m_magSize->value();
     a.magnifierFactor = m_magFactor->value();
+    a.libraryDir = m_library->text().trimmed();
+    a.importCopy = m_importCopy->isChecked();
+    a.localAeTitle = m_ae->text().trimmed().isEmpty() ? QStringLiteral("LAUDOVIEWER") : m_ae->text().trimmed();
+    a.localPort = m_port->value();
+    a.serverAutoStart = m_autoServer->isChecked();
+    a.nodes = nodes();
     return a;
 }

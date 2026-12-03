@@ -1,0 +1,66 @@
+# Ligar o LaudoViewer ao PACS do trabalho
+
+O LaudoViewer conversa com o PACS pelo protocolo DICOM (DIMSE). Há dois jeitos de trazer exames:
+
+| Jeito | Como funciona | O que precisa |
+|---|---|---|
+| **C-GET** | o LaudoViewer pede e as imagens vêm pela mesma conexão | só o endereço do PACS. Nem todo PACS aceita |
+| **C-MOVE** | o LaudoViewer pede e o PACS abre outra conexão para entregar | o PACS precisa ter esta estação cadastrada (AE, IP e porta) |
+
+Além disso, com o **recebimento ligado**, o PACS, a modalidade ou outra estação podem **enviar** exames direto para
+o LaudoViewer (por exemplo, a regra de roteamento "mandar toda mamografia para a estação do Dr. Fulano").
+
+## 1. Dados para pedir à TI / ao fornecedor do PACS
+
+- **AE Title, IP e porta do PACS** (ex.: `PACS_HOSP`, `10.0.0.20`, `104`).
+- Se o PACS aceita **C-GET** (se aceitar, os passos 3 e 4 não são necessários para baixar).
+- Pedir o cadastro **desta estação**: AE Title `LAUDOVIEWER` (ou outro de até 16 letras), o **IP do seu
+  computador** (`ipconfig` no Prompt de Comando) e a porta `11112`, com permissão de consulta (C-FIND) e de
+  destino de C-MOVE.
+
+Use os nomes que a TI indicar: AE Title diferencia maiúsculas e minúsculas em alguns PACS.
+
+## 2. Configurar no LaudoViewer
+
+`Arquivo › Configurações › Banco e rede`:
+
+1. **Esta estação:** AE Title e porta combinados com a TI. Marque "Ligar o recebimento ao abrir o programa" se o
+   PACS for enviar exames por conta própria.
+2. **PACS e estações remotas:** botão **Adicionar**, preencha nome, AE Title, IP e porta. Marque **C-GET** se o
+   PACS aceitar.
+3. **Testar conexão (C-ECHO).** Se responder, a rede e o AE estão corretos.
+
+## 3. Liberar a porta no Firewall do Windows (para C-MOVE e recebimento)
+
+Na primeira vez que o recebimento é ligado, o Windows pergunta se o LaudoViewer pode receber conexões: marque
+**Redes privadas / de domínio** e permita. Se a pergunta não aparecer, crie a regra manualmente (Prompt de Comando
+como administrador):
+
+```bat
+netsh advfirewall firewall add rule name="LaudoViewer DICOM" dir=in action=allow protocol=TCP localport=11112
+```
+
+## 4. Usar
+
+`Ctrl+Shift+F` abre o **Banco de exames** na aba **PACS**. Preencha nome, ID ou período e clique em
+**Consultar**. Selecione e clique em **Baixar** ou **Baixar e abrir** (ou dê duplo clique). A coluna "Neste
+computador" mostra o que já foi baixado.
+
+Sem nenhum filtro, a consulta traz só os exames **de hoje**, para não puxar o PACS inteiro.
+
+## Problemas comuns
+
+| Mensagem | Causa provável |
+|---|---|
+| "Falha ao conectar ... Connection refused" | IP ou porta errados, PACS desligado ou firewall da rede |
+| "Association Rejected" | o PACS não reconhece o AE Title desta estação (peça o cadastro) |
+| "O PACS não conhece o destino LAUDOVIEWER" | C-MOVE sem esta estação cadastrada no PACS. Peça o cadastro ou use C-GET |
+| Baixou 0 imagens com C-MOVE | o PACS tenta entregar e não consegue: firewall do Windows, IP cadastrado errado (mudou o IP do computador?) |
+| "Não foi possível abrir a porta 11112" | outro programa (outro visualizador) já usa a porta: escolha outra e avise a TI |
+| Exame chega incompleto | algumas imagens em JPEG 2000, que ainda não é suportado (está no roadmap). Peça ao PACS para enviar sem compressão ou em JPEG sem perda |
+
+## Privacidade e LGPD
+
+Os exames baixados ficam na pasta da biblioteca (padrão: `Documentos\LaudoViewer\Biblioteca`). São dados
+sensíveis de saúde: use computador com senha e disco criptografado (BitLocker), e apague do banco os exames que não
+forem mais necessários. Para aulas e discussão de casos, use **Exportar anonimizado**.

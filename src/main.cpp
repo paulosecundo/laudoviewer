@@ -7,7 +7,9 @@
 #include <QTimer>
 
 #include "core/DicomUtils.h"
+#include "core/Settings.h"
 #include "ui/MainWindow.h"
+#include "ui/StudyBrowser.h"
 
 static void applyDarkTheme(QApplication& app)
 {
@@ -24,6 +26,7 @@ static void applyDarkTheme(QApplication& app)
     p.setColor(QPalette::ButtonText, QColor(220, 220, 220));
     p.setColor(QPalette::Highlight, QColor(255, 140, 0));
     p.setColor(QPalette::HighlightedText, Qt::black);
+    p.setColor(QPalette::PlaceholderText, QColor(130, 130, 130));
     p.setColor(QPalette::Disabled, QPalette::Text, QColor(120, 120, 120));
     p.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(120, 120, 120));
     app.setPalette(p);
@@ -45,7 +48,7 @@ int main(int argc, char* argv[])
     configureDicomDictionary();
     QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
-    QApplication::setApplicationVersion(QStringLiteral("0.3.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.4.0"));
     applyDarkTheme(app);
     dicomutil::registerCodecs();
 
@@ -59,8 +62,13 @@ int main(int argc, char* argv[])
     QCommandLineOption sizeOpt(QStringLiteral("size"), QStringLiteral("Tamanho da janela, ex.: 1600x1000"), QStringLiteral("WxH"));
     QCommandLineOption compareOpt(QStringLiteral("compare"), QStringLiteral("Após abrir, compara com o exame anterior"));
     QCommandLineOption pageOpt(QStringLiteral("page"), QStringLiteral("Página do protocolo a exibir (1, 2...)"), QStringLiteral("n"));
-    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt});
+    QCommandLineOption libOpt(QStringLiteral("biblioteca"), QStringLiteral("Pasta do banco de exames nesta execução"), QStringLiteral("pasta"));
+    QCommandLineOption dbOpt(QStringLiteral("banco"), QStringLiteral("Abre a janela Banco de exames"));
+    QCommandLineOption importOpt(QStringLiteral("importar"), QStringLiteral("Importa os caminhos para o banco em vez de só abrir"));
+    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt});
     parser.process(app);
+    if (parser.isSet(libOpt))
+        appSettings().libraryDir = parser.value(libOpt); // não é gravado nas preferências
 
     MainWindow w;
     if (parser.isSet(sizeOpt)) {
@@ -84,7 +92,30 @@ int main(int argc, char* argv[])
             w.showPage(page - 1);
     });
 
-    if (parser.isSet(shotOpt)) {
+    const QStringList paths = parser.positionalArguments();
+    const bool importing = parser.isSet(importOpt) && !paths.isEmpty();
+    if (parser.isSet(dbOpt) || importing) {
+        const QString shot = parser.value(shotOpt);
+        QTimer::singleShot(0, &w, [&w, paths, importing, shot]() {
+            StudyBrowser* b = w.openStudyBrowser(0);
+            if (!b)
+                return;
+            auto grabAndQuit = [b, shot]() {
+                if (shot.isEmpty())
+                    return;
+                QTimer::singleShot(1000, b, [b, shot]() {
+                    b->grab().save(shot);
+                    QApplication::quit();
+                });
+            };
+            if (importing) {
+                QObject::connect(b, &StudyBrowser::importFinished, b, grabAndQuit);
+                b->importPaths(paths, appSettings().importCopy);
+            } else {
+                grabAndQuit();
+            }
+        });
+    } else if (parser.isSet(shotOpt)) {
         const QString out = parser.value(shotOpt);
         QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, out]() {
             QTimer::singleShot(2000, &w, [&w, out]() {
@@ -93,8 +124,7 @@ int main(int argc, char* argv[])
             });
         });
     }
-    const QStringList paths = parser.positionalArguments();
-    if (!paths.isEmpty())
+    if (!paths.isEmpty() && !importing)
         QTimer::singleShot(0, &w, [&w, paths]() { w.loadPaths(paths); });
 
     const int rc = app.exec();

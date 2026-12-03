@@ -2,6 +2,9 @@
 #include "MeasurementPanel.h"
 #include "SeriesBrowser.h"
 #include "SettingsDialog.h"
+#include "StudyBrowser.h"
+#include "core/DicomNetwork.h"
+#include "core/StudyDatabase.h"
 #include "TagDialog.h"
 #include "Viewport.h"
 #include "core/DicomIndexer.h"
@@ -46,9 +49,105 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     if (!restoreGeometry(s.value(QStringLiteral("geometry")).toByteArray()))
         resize(1400, 900);
     restoreState(s.value(QStringLiteral("windowState")).toByteArray());
+    openDatabase();
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow()
+{
+    delete m_studyBrowser;
+    if (m_server) {
+        m_server->stopServer();
+        delete m_server;
+    }
+    m_db.reset();
+}
+
+void MainWindow::openDatabase()
+{
+    // (Re)abre o banco na pasta configurada; o servidor depende dele
+    delete m_studyBrowser;
+    m_studyBrowser = nullptr;
+    const bool wasListening = m_server && m_server->isListening();
+    if (m_server) {
+        m_server->stopServer();
+        delete m_server;
+        m_server = nullptr;
+    }
+    m_db = std::make_unique<StudyDatabase>(appSettings().effectiveLibraryDir());
+    QString err;
+    if (!m_db->open(&err)) {
+        statusBar()->showMessage(QStringLiteral("Banco de exames indisponível: %1").arg(err), 10000);
+        m_db.reset();
+        updateServerIndicator();
+        return;
+    }
+    m_server = new StoreServer(m_db.get(), this);
+    connect(m_server, &StoreServer::associationFinished, this, &MainWindow::onStudiesReceived);
+    connect(m_server, &QThread::finished, this, &MainWindow::updateServerIndicator);
+    if (wasListening || appSettings().serverAutoStart) {
+        if (!m_server->startServer(appSettings().localAeTitle, appSettings().localPort, &err))
+            statusBar()->showMessage(QStringLiteral("Recebimento DICOM não iniciou: %1").arg(err), 10000);
+    }
+    updateServerIndicator();
+}
+
+StudyBrowser* MainWindow::openStudyBrowser(int tab)
+{
+    if (!m_db) {
+        QMessageBox::warning(this, QStringLiteral("Banco de exames"),
+                             QStringLiteral("O banco de exames não pôde ser aberto. Verifique a pasta em Configurações."));
+        return nullptr;
+    }
+    if (!m_studyBrowser) {
+        m_studyBrowser = new StudyBrowser(m_db.get(), m_server, this);
+        connect(m_studyBrowser, &StudyBrowser::openStudyRequested, this, [this](const QStringList& files) {
+            loadPaths(files);
+        });
+        connect(m_studyBrowser, &StudyBrowser::serverStateChanged, this, &MainWindow::updateServerIndicator);
+    }
+    m_studyBrowser->selectTab(tab);
+    m_studyBrowser->updateServerStatus();
+    m_studyBrowser->refreshLocal();
+    m_studyBrowser->show();
+    m_studyBrowser->raise();
+    m_studyBrowser->activateWindow();
+    return m_studyBrowser;
+}
+
+void MainWindow::importToDatabase()
+{
+    StudyBrowser* b = openStudyBrowser(0);
+    if (!b)
+        return;
+    const QString dir = QFileDialog::getExistingDirectory(this, QStringLiteral("Importar pasta ou CD para o banco"));
+    if (!dir.isEmpty())
+        b->importPaths({dir}, appSettings().importCopy);
+}
+
+void MainWindow::updateServerIndicator()
+{
+    if (!m_serverIndicator)
+        return;
+    const bool on = m_server && m_server->isListening();
+    m_serverIndicator->setText(on ? QStringLiteral("● DICOM %1:%2").arg(m_server->aeTitle()).arg(m_server->port())
+                                  : QStringLiteral("○ DICOM desligado"));
+    m_serverIndicator->setStyleSheet(on ? QStringLiteral("color:#6c6; padding: 0 6px")
+                                        : QStringLiteral("color:#888; padding: 0 6px"));
+    m_serverIndicator->setToolTip(on ? QStringLiteral("Recebendo imagens (C-STORE).")
+                                     : QStringLiteral("Recebimento desligado. Ligue no Banco de exames ou em Configurações."));
+}
+
+void MainWindow::onStudiesReceived(const QStringList& studyUids, int images, const QString& callingAe)
+{
+    QStringList names;
+    for (const QString& uid : studyUids) {
+        const StudyRow r = m_db ? m_db->study(uid) : StudyRow{};
+        names << (r.patientName.isEmpty() ? uid : r.patientName + QStringLiteral(" (") + r.modalities + QLatin1Char(')'));
+    }
+    statusBar()->showMessage(QStringLiteral("Recebido de %1: %2 imagem(ns) — %3")
+                                 .arg(callingAe).arg(images).arg(names.join(QStringLiteral(", "))),
+                             15000);
+}
 
 void MainWindow::buildUi()
 {
@@ -105,6 +204,8 @@ void MainWindow::buildUi()
 
     m_cursorLabel = new QLabel;
     statusBar()->addPermanentWidget(m_cursorLabel);
+    m_serverIndicator = new QLabel;
+    statusBar()->addPermanentWidget(m_serverIndicator);
 }
 
 void MainWindow::buildActions()
@@ -120,6 +221,13 @@ void MainWindow::buildActions()
     aOpen->setShortcut(QKeySequence(QStringLiteral("Ctrl+O")));
     file->addAction(QStringLiteral("Abrir arquivos..."), QKeySequence(QStringLiteral("Ctrl+Shift+O")), this, &MainWindow::openFiles);
     file->addSeparator();
+    QAction* aDb = file->addAction(QStringLiteral("Banco de exames..."), QKeySequence(QStringLiteral("Ctrl+B")), this,
+                                   [this]() { openStudyBrowser(0); });
+    file->addAction(QStringLiteral("Importar pasta / CD para o banco..."), QKeySequence(QStringLiteral("Ctrl+I")), this,
+                    &MainWindow::importToDatabase);
+    QAction* aPacs = file->addAction(QStringLiteral("Consultar PACS..."), QKeySequence(QStringLiteral("Ctrl+Shift+F")),
+                                     this, [this]() { openStudyBrowser(1); });
+    file->addSeparator();
     file->addAction(QStringLiteral("Exportar imagem..."), QKeySequence(QStringLiteral("Ctrl+E")), this, &MainWindow::exportImage);
     file->addAction(QStringLiteral("Copiar imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this, &MainWindow::copyImage);
     file->addSeparator();
@@ -127,6 +235,10 @@ void MainWindow::buildActions()
     file->addSeparator();
     file->addAction(QStringLiteral("Sair"), QKeySequence(QStringLiteral("Ctrl+Q")), this, &QWidget::close);
     tb->addAction(aOpen);
+    aDb->setIconText(QStringLiteral("Banco"));
+    aPacs->setIconText(QStringLiteral("PACS"));
+    tb->addAction(aDb);
+    tb->addAction(aPacs);
     aOpen->setText(QStringLiteral("Abrir"));
     tb->addSeparator();
 
@@ -663,6 +775,8 @@ void MainWindow::closeEvent(QCloseEvent* e)
     QSettings s;
     s.setValue(QStringLiteral("geometry"), saveGeometry());
     s.setValue(QStringLiteral("windowState"), saveState());
+    if (m_studyBrowser)
+        m_studyBrowser->close();
     QMainWindow::closeEvent(e);
 }
 
@@ -721,7 +835,8 @@ void MainWindow::showShortcuts()
         "↑↓ PgUp PgDn Home End navegar · Espaço cine · + − velocidade<br>"
         "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
-        "Ctrl+C copiar imagem · Ctrl+E exportar"));
+        "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
+        "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }
 
 // ---------------------------------------------------------------- sincronismo de janela e zoom
@@ -791,8 +906,25 @@ void MainWindow::openSettings()
     SettingsDialog dlg(appSettings(), this);
     if (dlg.exec() != QDialog::Accepted)
         return;
+    const AppSettings before = appSettings();
     appSettings() = dlg.result();
     appSettings().save();
+    if (before.effectiveLibraryDir() != appSettings().effectiveLibraryDir()) {
+        openDatabase();
+    } else if (m_server && m_server->isListening()
+               && (before.localAeTitle != appSettings().localAeTitle || before.localPort != appSettings().localPort)) {
+        QString err;
+        if (!m_server->startServer(appSettings().localAeTitle, appSettings().localPort, &err))
+            QMessageBox::warning(this, QStringLiteral("Recebimento DICOM"), err);
+        updateServerIndicator();
+    } else if (m_server && !m_server->isListening() && appSettings().serverAutoStart && !before.serverAutoStart) {
+        QString err;
+        if (!m_server->startServer(appSettings().localAeTitle, appSettings().localPort, &err))
+            QMessageBox::warning(this, QStringLiteral("Recebimento DICOM"), err);
+        updateServerIndicator();
+    }
+    if (m_studyBrowser)
+        m_studyBrowser->updateServerStatus();
     ImageCache::instance().setBudgetBytes(size_t(appSettings().cacheMb) * 1024 * 1024);
     setSyncWindow(appSettings().syncWindowDefault);
     setSyncZoom(appSettings().syncZoomDefault);

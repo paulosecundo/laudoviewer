@@ -1,0 +1,406 @@
+#include "DicomNetwork.h"
+#include "DicomUtils.h"
+
+#include <QSet>
+
+#include "dcmtk/dcmnet/scp.h"
+#include "dcmtk/dcmnet/scu.h"
+
+using namespace dicomutil;
+
+static OFString ofs(const QString& s)
+{
+    return OFString(s.toLatin1().constData());
+}
+
+static OFList<OFString> uncompressedSyntaxes()
+{
+    OFList<OFString> l;
+    l.push_back(UID_LittleEndianExplicitTransferSyntax);
+    l.push_back(UID_BigEndianExplicitTransferSyntax);
+    l.push_back(UID_LittleEndianImplicitTransferSyntax);
+    return l;
+}
+
+QStringList dicomnet::acceptedTransferSyntaxes()
+{
+    // Ordem de preferência: sem perda e comprimido primeiro (economiza disco), depois sem compressão,
+    // por último os com perda (só escolhidos se o remetente não oferecer outra coisa).
+    return {QStringLiteral(UID_JPEGLSLosslessTransferSyntax),
+            QStringLiteral(UID_JPEGProcess14SV1TransferSyntax),
+            QStringLiteral(UID_JPEGProcess14TransferSyntax),
+            QStringLiteral(UID_RLELosslessTransferSyntax),
+            QStringLiteral(UID_LittleEndianExplicitTransferSyntax),
+            QStringLiteral(UID_BigEndianExplicitTransferSyntax),
+            QStringLiteral(UID_LittleEndianImplicitTransferSyntax),
+            QStringLiteral(UID_JPEGLSLossyTransferSyntax),
+            QStringLiteral(UID_JPEGProcess1TransferSyntax),
+            QStringLiteral(UID_JPEGProcess2_4TransferSyntax)};
+}
+
+static OFList<OFString> acceptedList()
+{
+    OFList<OFString> l;
+    for (const QString& s : dicomnet::acceptedTransferSyntaxes())
+        l.push_back(ofs(s));
+    return l;
+}
+
+static void configureScu(DcmSCU& scu, const QString& localAe, const DicomNode& node, int timeoutSec)
+{
+    scu.setAETitle(ofs(localAe));
+    scu.setPeerAETitle(ofs(node.aeTitle));
+    scu.setPeerHostName(ofs(node.host));
+    scu.setPeerPort(Uint16(node.port));
+    scu.setACSETimeout(Uint32(timeoutSec));
+    scu.setDIMSEBlockingMode(DIMSE_NONBLOCKING);
+    scu.setDIMSETimeout(Uint32(std::max(timeoutSec, 60)));
+    scu.setMaxReceivePDULength(ASC_DEFAULTMAXPDU);
+}
+
+static bool connectScu(DcmSCU& scu, QString* error)
+{
+    OFCondition c = scu.initNetwork();
+    if (c.good())
+        c = scu.negotiateAssociation();
+    if (c.bad()) {
+        if (error)
+            *error = QStringLiteral("Falha ao conectar: %1").arg(QString::fromLatin1(c.text()));
+        return false;
+    }
+    return true;
+}
+
+bool dicomnet::echo(const QString& localAe, const DicomNode& node, QString* error, int timeoutSec)
+{
+    DcmSCU scu;
+    configureScu(scu, localAe, node, timeoutSec);
+    scu.addPresentationContext(UID_VerificationSOPClass, uncompressedSyntaxes());
+    if (!connectScu(scu, error))
+        return false;
+    const OFCondition c = scu.sendECHORequest(0);
+    scu.releaseAssociation();
+    if (c.bad() && error)
+        *error = QStringLiteral("Sem resposta ao C-ECHO: %1").arg(QString::fromLatin1(c.text()));
+    return c.good();
+}
+
+static QString pnWildcard(const QString& name)
+{
+    // Letras acentuadas viram curinga: cada PACS codifica acentos de um jeito (Latin-1, UTF-8 ou sem acento)
+    QString n;
+    for (QChar c : name.trimmed().toUpper()) {
+        const QChar out = c.unicode() > 127 || c == QLatin1Char(' ') || c == QLatin1Char('^') ? QLatin1Char('*') : c;
+        if (!(out == QLatin1Char('*') && n.endsWith(QLatin1Char('*'))))
+            n += out;
+    }
+    if (n.isEmpty())
+        return {};
+    if (!n.startsWith(QLatin1Char('*')))
+        n.prepend(QLatin1Char('*'));
+    if (!n.endsWith(QLatin1Char('*')))
+        n.append(QLatin1Char('*'));
+    return n;
+}
+
+std::vector<StudyRow> dicomnet::findStudies(const QString& localAe, const DicomNode& node, const StudyQuery& qy,
+                                            QString* error)
+{
+    std::vector<StudyRow> out;
+    DcmSCU scu;
+    configureScu(scu, localAe, node, 15);
+    scu.addPresentationContext(UID_FINDStudyRootQueryRetrieveInformationModel, uncompressedSyntaxes());
+    if (!connectScu(scu, error))
+        return out;
+    const T_ASC_PresentationContextID pc = scu.findPresentationContextID(UID_FINDStudyRootQueryRetrieveInformationModel, "");
+    if (pc == 0) {
+        if (error)
+            *error = QStringLiteral("O PACS não aceitou a consulta (Study Root C-FIND)");
+        scu.releaseAssociation();
+        return out;
+    }
+    DcmDataset keys;
+    keys.putAndInsertString(DCM_QueryRetrieveLevel, "STUDY");
+    keys.putAndInsertString(DCM_PatientName, pnWildcard(qy.patientName).toLatin1().constData());
+    keys.putAndInsertString(DCM_PatientID, ofs(qy.patientId.trimmed()).c_str());
+    QString range;
+    if (qy.from.isValid() || qy.to.isValid())
+        range = (qy.from.isValid() ? qy.from.toString(QStringLiteral("yyyyMMdd")) : QString()) + QLatin1Char('-')
+                + (qy.to.isValid() ? qy.to.toString(QStringLiteral("yyyyMMdd")) : QString());
+    if (qy.from.isValid() && qy.to.isValid() && qy.from == qy.to)
+        range = qy.from.toString(QStringLiteral("yyyyMMdd"));
+    keys.putAndInsertString(DCM_StudyDate, ofs(range).c_str());
+    keys.putAndInsertString(DCM_ModalitiesInStudy, ofs(qy.modality).c_str());
+    keys.putAndInsertString(DCM_AccessionNumber, "");
+    for (const DcmTagKey& t : {DCM_StudyInstanceUID, DCM_StudyTime, DCM_StudyDescription, DCM_PatientBirthDate,
+                               DCM_PatientSex, DCM_InstitutionName, DCM_NumberOfStudyRelatedSeries,
+                               DCM_NumberOfStudyRelatedInstances, DCM_SpecificCharacterSet})
+        keys.insertEmptyElement(t);
+
+    OFList<QRResponse*> responses;
+    const OFCondition c = scu.sendFINDRequest(pc, &keys, &responses);
+    for (QRResponse* r : responses) {
+        if (r->m_dataset && DICOM_PENDING_STATUS(r->m_status)) {
+            DcmDataset* ds = r->m_dataset;
+            const QString cs = getString(ds, DCM_SpecificCharacterSet);
+            StudyRow row;
+            row.studyUid = getString(ds, DCM_StudyInstanceUID);
+            row.patientName = formatPersonName(getString(ds, DCM_PatientName, cs));
+            row.patientId = getString(ds, DCM_PatientID, cs);
+            row.birthDate = getString(ds, DCM_PatientBirthDate);
+            row.sex = getString(ds, DCM_PatientSex);
+            row.studyDate = getString(ds, DCM_StudyDate);
+            row.studyTime = getString(ds, DCM_StudyTime);
+            row.description = getString(ds, DCM_StudyDescription, cs);
+            row.accession = getString(ds, DCM_AccessionNumber, cs);
+            row.institution = getString(ds, DCM_InstitutionName, cs);
+            row.modalities = getString(ds, DCM_ModalitiesInStudy).replace(QLatin1Char('\\'), QLatin1Char('/'));
+            row.numSeries = getInt(ds, DCM_NumberOfStudyRelatedSeries);
+            row.numImages = getInt(ds, DCM_NumberOfStudyRelatedInstances);
+            row.source = node.name.isEmpty() ? node.aeTitle : node.name;
+            if (!row.studyUid.isEmpty())
+                out.push_back(row);
+        }
+        delete r;
+    }
+    scu.releaseAssociation();
+    if (c.bad() && error)
+        *error = QStringLiteral("Erro na consulta: %1").arg(QString::fromLatin1(c.text()));
+    std::sort(out.begin(), out.end(), [](const StudyRow& a, const StudyRow& b) {
+        return a.studyDate + a.studyTime > b.studyDate + b.studyTime;
+    });
+    if (int(out.size()) > qy.limit)
+        out.resize(size_t(qy.limit));
+    return out;
+}
+
+namespace {
+
+// SCU que acompanha o progresso e grava as imagens recebidas por C-GET no banco
+class RetrieveScu : public DcmSCU {
+public:
+    StudyDatabase* db = nullptr;
+    dicomnet::RetrieveProgress* progress = nullptr;
+    QString source;
+    bool cancelSent = false;
+
+    void track(T_ASC_PresentationContextID pc, RetrieveResponse* r)
+    {
+        if (!progress)
+            return;
+        progress->completed = r->m_numberOfCompletedSubops;
+        progress->remaining = r->m_numberOfRemainingSubops;
+        progress->failed = r->m_numberOfFailedSubops;
+        progress->warning = r->m_numberOfWarningSubops;
+        if (progress->cancel && !cancelSent) {
+            sendCANCELRequest(pc);
+            cancelSent = true;
+        }
+    }
+
+    OFCondition handleMOVEResponse(const T_ASC_PresentationContextID pc, RetrieveResponse* r, OFBool& wait) override
+    {
+        track(pc, r);
+        return DcmSCU::handleMOVEResponse(pc, r, wait);
+    }
+
+    OFCondition handleCGETResponse(const T_ASC_PresentationContextID pc, RetrieveResponse* r, OFBool& cont) override
+    {
+        track(pc, r);
+        return DcmSCU::handleCGETResponse(pc, r, cont);
+    }
+
+    OFCondition handleSTORERequest(const T_ASC_PresentationContextID, DcmDataset* ds, OFBool& cont,
+                                   Uint16& status) override
+    {
+        cont = OFTrue;
+        status = STATUS_STORE_Refused_OutOfResources;
+        if (ds && db && !db->storeDataset(ds, source).isEmpty())
+            status = STATUS_Success;
+        delete ds;
+        return EC_Normal;
+    }
+};
+
+} // namespace
+
+bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, const QString& studyUid, StudyDatabase* db,
+                             RetrieveProgress* progress, QString* error)
+{
+    RetrieveScu scu;
+    scu.db = db;
+    scu.progress = progress;
+    scu.source = node.name.isEmpty() ? node.aeTitle : node.name;
+    configureScu(scu, localAe, node, 15);
+    scu.setDIMSETimeout(300);
+    const char* model = node.useGet ? UID_GETStudyRootQueryRetrieveInformationModel
+                                    : UID_MOVEStudyRootQueryRetrieveInformationModel;
+    scu.addPresentationContext(model, uncompressedSyntaxes());
+    if (node.useGet) {
+        // C-GET: esta estação atua como SCP de armazenamento na mesma conexão (limite de 128 contextos)
+        const OFList<OFString> xfers = acceptedList();
+        for (int i = 0; i < numberOfDcmLongSCUStorageSOPClassUIDs && i < 120; ++i)
+            scu.addPresentationContext(dcmLongSCUStorageSOPClassUIDs[i], xfers, ASC_SC_ROLE_SCP);
+    }
+    if (!connectScu(scu, error))
+        return false;
+    const T_ASC_PresentationContextID pc = scu.findPresentationContextID(model, "");
+    if (pc == 0) {
+        if (error)
+            *error = node.useGet ? QStringLiteral("O PACS não aceita C-GET; desmarque a opção para usar C-MOVE")
+                                 : QStringLiteral("O PACS não aceitou o C-MOVE");
+        scu.releaseAssociation();
+        return false;
+    }
+    DcmDataset keys;
+    keys.putAndInsertString(DCM_QueryRetrieveLevel, "STUDY");
+    keys.putAndInsertString(DCM_StudyInstanceUID, ofs(studyUid).c_str());
+    OFList<RetrieveResponse*> responses;
+    const OFCondition c = node.useGet ? scu.sendCGETRequest(pc, &keys, &responses)
+                                      : scu.sendMOVERequest(pc, ofs(localAe), &keys, &responses);
+    Uint16 finalStatus = 0;
+    int failed = 0;
+    for (RetrieveResponse* r : responses) {
+        finalStatus = r->m_status;
+        failed = r->m_numberOfFailedSubops;
+        delete r;
+    }
+    scu.releaseAssociation();
+    if (c.bad()) {
+        if (error)
+            *error = QStringLiteral("Erro ao baixar: %1").arg(QString::fromLatin1(c.text()));
+        return false;
+    }
+    if (finalStatus != STATUS_Success) {
+        if (error) {
+            if (finalStatus == STATUS_MOVE_Cancel_SubOperationsTerminatedDueToCancelIndication)
+                *error = QStringLiteral("Cancelado");
+            else if (finalStatus == STATUS_MOVE_Failed_MoveDestinationUnknown)
+                *error = QStringLiteral("O PACS não conhece o destino %1. Cadastre esta estação (AE, IP e porta) no PACS "
+                                        "ou use C-GET.").arg(localAe);
+            else
+                *error = QStringLiteral("O PACS respondeu com status 0x%1 (%2 falhas)")
+                             .arg(finalStatus, 4, 16, QLatin1Char('0')).arg(failed);
+        }
+        return finalStatus == 0xB000 && failed == 0; // aviso sem falhas também vale
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- servidor
+
+class LaudoStoreSCP : public DcmSCP {
+public:
+    explicit LaudoStoreSCP(StoreServer* owner) : m_owner(owner) {}
+
+    OFCondition handleIncomingCommand(T_DIMSE_Message* msg, const DcmPresentationContextInfo& info) override
+    {
+        if (msg->CommandField != DIMSE_C_STORE_RQ)
+            return DcmSCP::handleIncomingCommand(msg, info);
+        T_DIMSE_C_StoreRQ& req = msg->msg.CStoreRQ;
+        DcmDataset* ds = nullptr;
+        OFCondition c = receiveSTORERequest(req, info.presentationContextID, ds);
+        Uint16 status = STATUS_STORE_Error_CannotUnderstand;
+        if (c.good() && ds) {
+            const QString caller = QString::fromLatin1(getPeerAETitle().c_str());
+            QString err;
+            if (!m_owner->m_db->storeDataset(ds, QStringLiteral("rede: ") + caller, &err).isEmpty()) {
+                status = STATUS_Success;
+                const QString study = getString(ds, DCM_StudyInstanceUID);
+                const QString cs = getString(ds, DCM_SpecificCharacterSet);
+                m_studies.insert(study);
+                ++m_count;
+                m_caller = caller;
+                emit m_owner->instanceStored(study, formatPersonName(getString(ds, DCM_PatientName, cs)));
+            } else {
+                status = STATUS_STORE_Refused_OutOfResources;
+            }
+        }
+        delete ds;
+        if (c.good())
+            c = sendSTOREResponse(info.presentationContextID, req, status);
+        return c;
+    }
+
+    void notifyAssociationTermination() override
+    {
+        if (m_count > 0)
+            emit m_owner->associationFinished(QStringList(m_studies.begin(), m_studies.end()), m_count, m_caller);
+        m_studies.clear();
+        m_count = 0;
+        DcmSCP::notifyAssociationTermination();
+    }
+
+    OFBool stopAfterConnectionTimeout() override { return m_owner->m_stop.load(); }
+    OFBool stopAfterCurrentAssociation() override { return m_owner->m_stop.load(); }
+
+private:
+    StoreServer* m_owner;
+    QSet<QString> m_studies;
+    int m_count = 0;
+    QString m_caller;
+};
+
+StoreServer::StoreServer(StudyDatabase* db, QObject* parent) : QThread(parent), m_db(db) {}
+
+StoreServer::~StoreServer()
+{
+    stopServer();
+}
+
+bool StoreServer::startServer(const QString& aeTitle, int port, QString* error)
+{
+    stopServer();
+    m_ae = aeTitle;
+    m_port = port;
+    m_stop = false;
+    m_startError.clear();
+    start();
+    m_started.acquire();
+    if (!m_listening) {
+        wait();
+        if (error)
+            *error = m_startError;
+        return false;
+    }
+    return true;
+}
+
+void StoreServer::stopServer()
+{
+    if (!isRunning())
+        return;
+    m_stop = true;
+    wait(); // o laço verifica o pedido a cada 1 s
+    m_listening = false;
+}
+
+void StoreServer::run()
+{
+    LaudoStoreSCP scp(this);
+    scp.setAETitle(ofs(m_ae));
+    scp.setPort(Uint16(m_port));
+    scp.setConnectionBlockingMode(DUL_NOBLOCK);
+    scp.setConnectionTimeout(1);
+    scp.setHostLookupEnabled(OFFalse);
+    scp.setACSETimeout(30);
+    scp.setDIMSETimeout(60);
+    scp.setRespondWithCalledAETitle(OFFalse);
+    const OFList<OFString> xfers = acceptedList();
+    scp.addPresentationContext(UID_VerificationSOPClass, uncompressedSyntaxes());
+    for (int i = 0; i < numberOfDcmAllStorageSOPClassUIDs; ++i)
+        scp.addPresentationContext(dcmAllStorageSOPClassUIDs[i], xfers);
+
+    OFCondition c = scp.openListenPort();
+    if (c.bad()) {
+        m_startError = QStringLiteral("Não foi possível abrir a porta %1: %2").arg(m_port).arg(QString::fromLatin1(c.text()));
+        m_listening = false;
+        m_started.release();
+        return;
+    }
+    m_listening = true;
+    m_started.release();
+    scp.acceptAssociations();
+    m_listening = false;
+    m_db->releaseThreadConnection();
+}
