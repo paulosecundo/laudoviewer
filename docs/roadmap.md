@@ -51,11 +51,13 @@
 - [ ] MPR curvo
 - [x] Renderização de volume 3D com presets (ray casting próprio, v0.9)
 - [x] 3D: caixa de recorte, corte frontal e remoção da mesa (v0.11)
-- [ ] 3D: escultura (apagar região desenhada) e render na GPU para volumes grandes
+- [x] 3D na placa de vídeo (OpenGL 3.3), com volta automática para a CPU (v0.17)
+- [ ] 3D: escultura (apagar região desenhada)
 - [x] Enhanced CT/MR (multiframe com functional groups): geometria, rescale e janela por quadro; fases, valores de b e ecos separados em séries (v0.8)
 - [x] RM: mapa ADC (difusão com 2 ou mais valores de b) e curva de realce da ROI no dinâmico, com tipo I/II/III (v0.12)
 - [x] RM: mapas paramétricos do dinâmico (pico, wash-in, washout e tipo de curva em cores) e subtração automática (v0.13)
-- [ ] Segmentação e volumetria
+- [x] Volumetria hepática: segmentação 3D por clique, pincel, plano de ressecção e fígado remanescente (v0.17)
+- [ ] Segmentação de outros órgãos (baço, rins) e de lesões
 
 ## Fase 5: laudo e inteligência
 

@@ -188,6 +188,29 @@ resolução menor e refeita ao soltar.
   plano da frente para o fundo. Como acompanha a rotação, serve para "abrir" o tórax ou o crânio de qualquer lado.
 - **Caixa de recorte**: limites direita–esquerda, anterior–posterior e pés–cabeça. "Restaurar recorte" volta tudo.
 
+**Placa de vídeo:** com OpenGL 3.3 disponível, o 3D é calculado na GPU (imagem cheia mesmo girando); sem ele, usa
+todos os núcleos do processador. O rodapé mostra "GPU: <placa>" ou "CPU: n núcleos". Para forçar a CPU, desmarque
+*Configurações › Usar a placa de vídeo (GPU) no Volume 3D*.
+
+## Volumetria hepática
+
+`Ctrl+Shift+V` (ou o ícone do fígado) abre a janela **Volumetria hepática**. Use TC com contraste, de preferência
+na fase portal.
+
+1. **Marcar ponto no fígado** e clique no parênquima (longe de vasos grandes e lesões). Pode ser num corte original
+   ou numa reconstrução. O volume é montado e segmentado automaticamente; a máscara aparece em verde.
+2. Se vazar para órgãos vizinhos, aumente a **Separação de órgãos** (mm) ou ajuste a **Densidade** e clique em
+   **Calcular**. **Topo/Base = imagem atual** limitam os cortes (por exemplo, para excluir o coração).
+3. **Pincel: incluir / apagar** corrige nos cortes originais (arrastar com o botão esquerdo; o botão direito e a
+   roda continuam funcionando). `Ctrl+Z` desfaz.
+4. **Ressecção:** desenhe com a ferramenta Distância (`D`) a linha de ressecção num corte axial e clique em **Plano
+   pela última linha**. O plano passa pela linha, perpendicular ao corte; os lados aparecem em laranja e azul.
+   Escolha o lado **remanescente**.
+5. Peso e altura vêm do DICOM quando existem; senão, preencha-os para obter a superfície corporal (Mosteller), o
+   volume hepático padrão (Vauthey: −794,41 + 1267,28 × SC) e o remanescente em % do padrão.
+
+**Copiar resultados** copia o texto para o laudo. Confira a máscara em todos os cortes antes de usar os valores.
+
 ## Painel de medidas e volume
 
 O painel **Medidas** (à direita) lista todas as medidas da sessão, com série e número da imagem.
@@ -213,6 +236,7 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
 | `Ctrl+Shift+W` | sincronizar janela/nível entre séries da mesma modalidade |
 | `Ctrl+Shift+Z` | sincronizar zoom e posição |
 | `O` | mostrar/ocultar textos sobre a imagem |
+| `Ctrl+Shift+H` | ocultar/mostrar os dados do paciente (nome, ID, nascimento, instituição) |
 | `Ctrl+,` | configurações (presets de janela, cache, lupa, comportamento) |
 | `T` | tags DICOM |
 | `F` | maximizar viewport |

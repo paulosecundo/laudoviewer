@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.17.0] — 2026-12-03
+
+- **Volumetria hepática** (`Ctrl+Shift+V`, *Reconstrução › Volumetria hepática (TC)*, ícone do fígado): um clique no
+  parênquima segmenta o fígado em 3D. A faixa de densidade é sugerida pela vizinhança do ponto. A separação de órgãos
+  vizinhos (coração, rim, baço, músculos) é ajustável em mm. Vasos e lesões internas podem ser incluídos, e dá para
+  limitar topo e base. A máscara aparece em verde sobre os cortes e as reconstruções.
+  - Correção com pincel (incluir/apagar, raio em mm, desfazer).
+  - Plano de ressecção pela última linha de Distância, com o volume de cada lado.
+  - Fígado remanescente futuro em % do volume total e do volume hepático padrão (Vauthey). A superfície corporal
+    (Mosteller) usa o peso e a altura do DICOM.
+  - "Copiar resultados" gera o texto para o laudo.
+- **Volume 3D na placa de vídeo** (OpenGL 3.3): imagem idêntica à da CPU, na resolução cheia também durante o
+  arrasto. Sem placa compatível (driver antigo, área de trabalho remota, máquina virtual), o programa usa todos os
+  núcleos do processador automaticamente. O rodapé da janela 3D mostra qual foi usado. Opção em *Configurações*.
+- **Ocultar dados do paciente** (`Ctrl+Shift+H`, ícone do olho): esconde nome, ID, nascimento e instituição na tela,
+  na lista de séries e no título das janelas. Para aulas e capturas de tela.
+- **Lista de séries**: a descrição fica acima da miniatura, que ocupa toda a largura do painel.
+- Testes `liver_test` e comparação GPU × CPU em `mpr_test`. Nova dependência no Linux: `libgl-dev`.
+
 ## [0.16.0] — 2026-12-03
 
 - **Lista de séries** mostra só a descrição da série (Series Description) ao lado da miniatura; número, modalidade e

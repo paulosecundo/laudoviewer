@@ -37,6 +37,8 @@
 │ DerivedImages ─ imagens calculadas em memória (caminho calc:)   │
 │ ZipArchive   ─ extrai exames .zip para pasta temporária          │
 │ VolumeRender ─ 3D: grade reamostrada, ray casting, presets      │
+│ GpuVolumeRender ─ o mesmo ray casting em OpenGL 3.3 (GPU)       │
+│ LiverVolumetry ─ segmentação 3D do fígado, plano de ressecção   │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -48,7 +50,7 @@
 |---|---|---|
 | Biblioteca DICOM | DCMTK | Madura, completa (rede, codecs, SR), licença BSD |
 | Interface | Qt 6 Widgets | Nativa no Windows, rápida, multiplataforma |
-| Desenho 2D | QPainter + LUT própria | Simples e rápido. A VTK entra só no MPR/3D |
+| Desenho 2D | QPainter + LUT própria | Simples e rápido; MPR e 3D também são próprios (sem VTK) |
 | Valores de pixel | `float` após a transformação de modalidade | HU exato nas ROIs, inclusive com slope fracionário |
 | Leitura | cabeçalho na indexação, pixels sob demanda | Abre CDs grandes em segundos |
 | Cache | LRU de 2 GB por arquivo, com pré-carga a partir do corte atual | Rolagem fluida sem estourar a memória |
@@ -62,6 +64,9 @@
 | Rede | `DcmSCU` e `DcmSCP` do DCMTK; o servidor roda numa `QThread` | Testado contra o `dcmqrscp` do próprio DCMTK |
 | Recebimento | aceita só sintaxes que o programa abre (inclui JPEG 2000; HTJ2K se o DCMTK conhecer) | O remetente converte ou avisa, em vez de chegar imagem que não abre |
 | JPEG 2000 | quadros extraídos do Pixel Data encapsulado e decodificados com o OpenJPEG | O DCMTK livre não traz esse codec; os arquivos ficam guardados como chegaram |
+| Processamento | cálculos pesados (indexação, MPR, mapas, segmentação, 3D na CPU) em paralelo com QtConcurrent | Usa todos os núcleos sem bloquear a interface |
+| 3D na GPU | ray casting em shader OpenGL 3.3, fora da tela, com textura 3D de 16 bits; mesma tabela da CPU | Rápido em placas de vídeo; sem OpenGL 3.3, volta para a CPU automaticamente com a mesma imagem |
+| Volumetria | crescimento de região + abertura por reconstrução (transformada de distância exata, mm reais) | Separa órgãos vizinhos por pontes finas sem depender de IA; máscara na grade dos cortes originais |
 | Mapas coloridos | `LoadedImage` com tabela de cores e imagem de fundo; pixel sem valor = NaN | Um só caminho de desenho e medida: a ROI ignora o NaN e o fundo mostra a anatomia |
 
 ## Fluxo ao abrir uma pasta
