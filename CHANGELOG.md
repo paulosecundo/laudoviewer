@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.0] — 2026-12-03
+
+- **Layout em grade**: o botão de layout mostra uma grade de quadros; passar o mouse escolhe linhas × colunas
+  (até 6 × 8) e clicar aplica. Os quadros novos recebem as séries do exame que ainda não estão na tela.
+- Layouts rápidos 3 × 4 e 4 × 4 no menu.
+
 ## [0.14.0] — 2026-12-03
 
 - **Barra de ferramentas com ícones** no lugar dos nomes (desenhados pelo programa, nítidos em qualquer escala de

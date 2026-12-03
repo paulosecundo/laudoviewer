@@ -44,6 +44,13 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | `Ctrl+Del` | Apagar todas as medidas da imagem | |
 | `Esc` | Cancelar medida em andamento | |
 
+## Layout
+
+O botão de layout (grade na barra) abre uma grade de quadros: passe o mouse para escolher quantas linhas e colunas
+(até 6 × 8) e clique. Os quadros novos recebem automaticamente as séries do exame que ainda não estão na tela, na
+ordem da lista; os que sobrarem ficam vazios para arrastar séries. Abaixo da grade há os layouts mais usados, que
+também podem receber atalho em *Arquivo › Atalhos de teclado*. `F` ou duplo clique maximiza um quadro.
+
 ## Imagem
 
 | Tecla | Ação |

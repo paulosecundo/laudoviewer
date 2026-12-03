@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.14.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.15.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,7 @@ set(CORE_SOURCES
     src/core/ZipArchive.h        src/core/ZipArchive.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
+    src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
     src/ui/ShortcutDialog.h      src/ui/ShortcutDialog.cpp
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/Volume3DWindow.h      src/ui/Volume3DWindow.cpp

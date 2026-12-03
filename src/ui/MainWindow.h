@@ -38,6 +38,11 @@ public:
 
     void loadPaths(const QStringList& paths);
     void setLayoutGrid(int rows, int cols);
+    // Layout escolhido pelo usuário: também preenche os quadros novos com as séries que não estão na tela
+    void chooseLayout(int rows, int cols);
+    int layoutRows() const { return m_rows; }
+    int layoutCols() const { return m_cols; }
+    class LayoutPicker* layoutPicker() const { return m_layoutPicker; }
     void setTool(Tool t);
     Viewport* activeViewport() const { return m_active; }
     QVector<Viewport*> visibleViewports() const;
@@ -113,6 +118,7 @@ private:
     };
     std::vector<Command> m_commands;
     QToolBar* m_toolbar = nullptr;
+    class LayoutPicker* m_layoutPicker = nullptr;
     void buildUi();
     void buildActions();
     void setActive(Viewport* v);

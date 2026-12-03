@@ -13,7 +13,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Abertura:** pasta, CD/DVD, arquivos avulsos, exames compactados em .zip e arrastar e soltar do Explorer. Remove
   imagens duplicadas.
 - **Formatos:** sem compressão, JPEG, JPEG-LS, RLE e JPEG 2000. Imagens 8/16 bits, MONOCHROME1, cor (US/Doppler), multiframe (cine) e Enhanced CT/MR (multiframe com geometria por quadro, com MPR).
-- **Visualização:** layouts de 1×1 a 3×3, miniaturas, cine, sincronização de rolagem, linhas de referência, inverter,
+- **Visualização:** layouts de 1×1 a 6×8 (escolhidos numa grade), miniaturas, cine, sincronização de rolagem, linhas de referência, inverter,
   girar e espelhar.
 - **Janela/nível:** pelo mouse, janela do DICOM ou automática, 9 presets de TC nas teclas `1`–`9`.
 - **Medidas:** distância, bidimensional, ângulo, Cobb, ROI elíptica e retangular (área, média, DP, mín/máx em HU),

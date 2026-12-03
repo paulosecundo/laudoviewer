@@ -12,6 +12,8 @@
 #include "TestDicom.h"
 #include "core/Settings.h"
 #include "ui/Icons.h"
+#include "ui/LayoutPicker.h"
+#include <QDir>
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
 #include "ui/Viewport.h"
@@ -50,6 +52,79 @@ private slots:
             t.position = QByteArray("0\\0\\") + QByteArray::number(-2.0 * i);
             t.description = "AXIAL";
             QVERIFY(writeTestImage(m_dir.filePath(QStringLiteral("%1.dcm").arg(i)), t));
+        }
+        // Exame com 5 séries de 3 imagens (preenchimento dos quadros novos)
+        QDir().mkpath(m_dir.filePath(QStringLiteral("multi")));
+        for (int s = 0; s < 5; ++s)
+            for (int i = 0; i < 3; ++i) {
+                TestImage t;
+                t.studyUid = "1.2.826.0.1.99.77";
+                t.seriesUid = QByteArray("1.2.826.0.1.99.77.") + QByteArray::number(s + 1);
+                t.seriesNumber = s + 1;
+                t.instanceNumber = i + 1;
+                t.description = QByteArray("SERIE ") + QByteArray::number(s + 1);
+                QVERIFY(writeTestImage(m_dir.filePath(QStringLiteral("multi/%1_%2.dcm").arg(s).arg(i)), t));
+            }
+    }
+
+    void layoutPicker()
+    {
+        MainWindow w;
+        w.resize(1200, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("multi"))});
+        QVERIFY(loaded.wait(20000));
+        QTRY_VERIFY(w.activeViewport()->currentImage());
+
+        LayoutPicker* p = w.layoutPicker();
+        QVERIFY(p);
+        p->resize(p->sizeHint());
+        p->setCurrent(w.layoutRows(), w.layoutCols());
+        // Passar o mouse sobre a célula (linha 3, coluna 4) destaca 3 × 4
+        auto move = [p](const QPoint& pos) {   // o seletor fica num menu fechado: evento direto
+            QMouseEvent ev(QEvent::MouseMove, pos, p->mapToGlobal(pos), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(p, &ev);
+        };
+        move(p->cellRect(2, 3).center());
+        QCOMPARE(p->hoverRows(), 3);
+        QCOMPARE(p->hoverCols(), 4);
+        // Clicar na célula (2, 2) escolhe 2 × 2 e preenche os quadros novos com as outras séries
+        QSignalSpy picked(p, &LayoutPicker::picked);
+        {
+            const QPoint pos = p->cellRect(1, 1).center();
+            QMouseEvent ev(QEvent::MouseButtonRelease, pos, p->mapToGlobal(pos), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(p, &ev);
+        }
+        QCOMPARE(picked.count(), 1);
+        QCOMPARE(w.layoutRows(), 2);
+        QCOMPARE(w.layoutCols(), 2);
+        const auto vps = w.visibleViewports();
+        QCOMPARE(int(vps.size()), 4);
+        QSet<QString> uids;
+        for (Viewport* v : vps) {
+            QVERIFY(v->series());
+            uids.insert(v->series()->seriesUid);
+        }
+        QCOMPARE(int(uids.size()), 4);   // 4 séries diferentes
+        // Layout grande: as 5 séries aparecem e o resto fica vazio
+        w.chooseLayout(6, 8);
+        QCOMPARE(int(w.visibleViewports().size()), 48);
+        int filled = 0;
+        for (Viewport* v : w.visibleViewports())
+            filled += v->series() != nullptr;
+        QCOMPARE(filled, 5);
+        // Limite
+        w.setLayoutGrid(20, 20);
+        QCOMPARE(w.layoutRows(), 6);
+        QCOMPARE(w.layoutCols(), 8);
+        w.chooseLayout(1, 1);
+        QCOMPARE(int(w.visibleViewports().size()), 1);
+        if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_LAYOUT")) {
+            p->setCurrent(2, 3);
+            move(p->cellRect(3, 4).center());
+            p->grab().save(qEnvironmentVariable("LAUDO_SHOT_LAYOUT"));
         }
     }
 

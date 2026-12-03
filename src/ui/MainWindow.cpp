@@ -37,11 +37,14 @@
 #include <QTimer>
 #include <QToolBar>
 #include "Icons.h"
+#include "LayoutPicker.h"
+#include <QWidgetAction>
 #include "ShortcutDialog.h"
 #include <QToolButton>
 #include <QtConcurrent/QtConcurrentRun>
 
-static const int kMaxViewports = 9;
+static const int kMaxRows = 6, kMaxCols = 8;   // seletor de layout
+static const int kMaxViewports = kMaxRows * kMaxCols;
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
@@ -901,13 +904,23 @@ void MainWindow::buildActions()
     layoutBtn->setIcon(icons::get(QStringLiteral("layout")));
     layoutBtn->setPopupMode(QToolButton::InstantPopup);
     layoutBtn->setMenu(layouts);
-    const QPair<int, int> grids[] = {{1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {2, 3}, {3, 3}};
+    // Grade: passar o mouse e clicar (até 6 × 8)
+    auto* picker = new LayoutPicker(kMaxRows, kMaxCols);
+    m_layoutPicker = picker;
+    auto* pickerAction = new QWidgetAction(layouts);
+    pickerAction->setDefaultWidget(picker);
+    layouts->addAction(pickerAction);
+    connect(picker, &LayoutPicker::picked, this, [this](int r, int c) {
+        while (QWidget* popup = QApplication::activePopupWidget())   // fecha o menu (e o submenu)
+            popup->close();
+        chooseLayout(r, c);
+    });
+    connect(layouts, &QMenu::aboutToShow, this, [this, picker]() { picker->setCurrent(m_rows, m_cols); });
+    layouts->addSeparator();
+    const QPair<int, int> grids[] = {{1, 1}, {1, 2}, {2, 1}, {2, 2}, {1, 3}, {2, 3}, {3, 3}, {3, 4}, {4, 4}};
     for (const auto& g : grids) {
         const int r = g.first, c = g.second;
-        layouts->addAction(QStringLiteral("%1 × %2").arg(r).arg(c), this, [this, r, c]() {
-            m_maximized = false;
-            setLayoutGrid(r, c);
-        });
+        layouts->addAction(QStringLiteral("%1 × %2").arg(r).arg(c), this, [this, r, c]() { chooseLayout(r, c); });
     }
     tb->addWidget(layoutBtn);
 
@@ -1188,10 +1201,39 @@ void MainWindow::openShortcutDialog()
 
 // ---------------------------------------------------------------- layout e viewports
 
+void MainWindow::chooseLayout(int rows, int cols)
+{
+    m_maximized = false;
+    setLayoutGrid(rows, cols);
+    // Quadros novos vazios recebem as séries do exame ativo que ainda não estão na tela, na ordem da lista
+    const StudyPtr study = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!study)
+        return;
+    QSet<QString> shown;
+    for (Viewport* v : visibleViewports())
+        if (v->series())
+            shown.insert(v->series()->seriesUid);
+    auto next = study->series.begin();
+    for (Viewport* v : visibleViewports()) {
+        if (v->series())
+            continue;
+        while (next != study->series.end()
+               && (shown.contains((*next)->seriesUid) || (*next)->seriesUid.contains(QLatin1Char(':'))))
+            ++next;   // pula as já exibidas e as calculadas (MPR, mapas)
+        if (next == study->series.end())
+            break;
+        v->setSeries(study, *next, int((*next)->images.size()) / 2);
+        shown.insert((*next)->seriesUid);
+    }
+    rebuildLinks();
+}
+
+// ---------------------------------------------------------------- layout e viewports (grade)
+
 void MainWindow::setLayoutGrid(int rows, int cols)
 {
-    rows = std::clamp(rows, 1, 3);
-    cols = std::clamp(cols, 1, 3);
+    rows = std::clamp(rows, 1, kMaxRows);
+    cols = std::clamp(cols, 1, kMaxCols);
     m_rows = rows;
     m_cols = cols;
     for (Viewport* v : m_viewports) {
@@ -1202,9 +1244,9 @@ void MainWindow::setLayoutGrid(int rows, int cols)
         m_grid->addWidget(m_viewports[i], i / cols, i % cols);
         m_viewports[i]->show();
     }
-    for (int r = 0; r < 3; ++r)
+    for (int r = 0; r < kMaxRows; ++r)
         m_grid->setRowStretch(r, r < rows ? 1 : 0);
-    for (int c = 0; c < 3; ++c)
+    for (int c = 0; c < kMaxCols; ++c)
         m_grid->setColumnStretch(c, c < cols ? 1 : 0);
     if (!m_active || !m_active->isVisible())
         setActive(m_viewports[0]);
