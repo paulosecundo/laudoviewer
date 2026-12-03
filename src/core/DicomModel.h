@@ -15,6 +15,10 @@ struct ImageRef {
     bool hasPosition = false;
     Vec3 position;            // ImagePositionPatient
     double sortKey = 0;       // posição ao longo da normal do plano
+    // Mamografia / RX
+    QString laterality;       // R, L
+    QString viewPosition;     // CC, MLO, ML...
+    QString patientOrientation; // ex.: "A\\R": direção para a direita da imagem \ para baixo
 
     QString key() const { return filePath + QLatin1Char('#') + QString::number(frame); }
 };
@@ -32,6 +36,7 @@ struct StudyInfo {
     QString studyUid, patientName, patientId, patientBirthDate, patientSex;
     QString studyDate, studyTime, studyDescription, accessionNumber, institution;
     QStringList modalities;
+    bool hasModality(const QString& m) const { return modalities.contains(m); }
     std::vector<SeriesPtr> series;
 };
 using StudyPtr = std::shared_ptr<StudyInfo>;

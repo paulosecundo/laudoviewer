@@ -19,7 +19,7 @@ jobs:
       - name: Testar
         env:
           QT_QPA_PLATFORM: offscreen
-        run: build/linux/ui_smoke
+        run: ctest --test-dir build/linux --output-on-failure
 
   windows:
     name: Windows (executável)

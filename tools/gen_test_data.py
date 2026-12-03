@@ -52,12 +52,12 @@ def save(ds, path):
     ds.save_as(path, enforce_file_format=True)
 
 
-def ct_series(out, study, patient):
+def ct_series(out, study, patient, folder="ct", nodule_r=6, z0=0.0, n=60):
     uid, frame = generate_uid(), generate_uid()
-    n, size = 60, 256
+    size = 256
     yy, xx = np.mgrid[0:size, 0:size]
     for i in range(n):
-        z = i * 2.5
+        z = z0 + i * 2.5
         img = np.full((size, size), -1000, np.int32)
         body = ((xx - 128) / 110) ** 2 + ((yy - 128) / 85) ** 2 < 1
         img[body] = 40
@@ -67,7 +67,7 @@ def ct_series(out, study, patient):
         r = 10 + 6 * np.sin(i / n * np.pi)                         # "aorta"
         img[((xx - 140) ** 2 + (yy - 150) ** 2) < r ** 2] = 250
         if 25 < i < 35:                                            # nódulo
-            img[((xx - 80) ** 2 + (yy - 110) ** 2) < 6 ** 2] = 30
+            img[((xx - 80) ** 2 + (yy - 110) ** 2) < nodule_r ** 2] = 30
         img += np.random.default_rng(i).normal(0, 8, img.shape).astype(np.int32)
         ds = base(CT, "CT", study, uid, 2, "Tórax axial 2.5mm", patient)
         ds.FrameOfReferenceUID = frame
@@ -79,7 +79,7 @@ def ct_series(out, study, patient):
         ds.RescaleIntercept, ds.RescaleSlope = -1024, 1
         ds.WindowCenter, ds.WindowWidth = 40, 400
         set_pixels(ds, np.clip(img + 1024, 0, 4095))
-        save(ds, out / "ct" / f"ct_{i:03d}.dcm")
+        save(ds, out / folder / f"ct_{i:03d}.dcm")
 
 
 def mr_series(out, study, patient):
@@ -155,7 +155,7 @@ def us_cine(out, study, patient):
     save(ds, out / "us" / "us_cine.dcm")
 
 
-def mg_images(out, study, patient):
+def mg_images(out, study, patient, folder="mg", nodule=True):
     uid = generate_uid()
     h, w = 1200, 900
     yy, xx = np.mgrid[0:h, 0:w]
@@ -164,7 +164,7 @@ def mg_images(out, study, patient):
         breast = ((xx - cx) / 650) ** 2 + ((yy - 600) / 520) ** 2 < 1
         img = np.full((h, w), 100.0)
         img[breast] = 1800 + np.random.default_rng(i).normal(0, 120, (h, w))[breast]
-        if lat == "L":
+        if lat == "L" and nodule:
             img[((xx - (w - 300)) ** 2 + (yy - 500) ** 2) < 25 ** 2] = 3200   # nódulo
         ds = base(MG, "MG", study, uid, 6, "Mamografia bilateral", patient)
         ds.InstanceNumber = i + 1
@@ -173,7 +173,7 @@ def mg_images(out, study, patient):
         ds.PatientOrientation = ["A", "R"] if lat == "R" else ["P", "L"]
         ds.WindowCenter, ds.WindowWidth = 2000, 3000
         set_pixels(ds, np.clip(img, 0, 4095))
-        save(ds, out / "mg" / f"mg_{lat}{view}.dcm")
+        save(ds, out / folder / f"mg_{lat}{view}.dcm")
 
 
 def compress(out):
@@ -198,7 +198,13 @@ def main():
     mr_series(out, study, patient)
     cr_image(out, study, patient)
     us_cine(out, study, patient)
-    mg_images(out, (generate_uid(), "20261201", "090000", "Mamografia"), ("SOUZA^MARIA", "000456", "19700101", "F"))
+    maria = ("SOUZA^MARIA", "000456", "19700101", "F")
+    mg_images(out, (generate_uid(), "20261201", "090000", "Mamografia"), maria)
+    # Exames anteriores dos mesmos pacientes (para o protocolo de comparação)
+    ct_series(out, (generate_uid(), "20251110", "143000", "TC tórax (anterior)"), patient,
+              folder="ct_anterior", nodule_r=3, z0=-5.0, n=56)
+    mg_images(out, (generate_uid(), "20251128", "080000", "Mamografia (anterior)"), maria,
+              folder="mg_anterior", nodule=False)
     compress(out)
     print(f"Dados gerados em {out.resolve()}")
 

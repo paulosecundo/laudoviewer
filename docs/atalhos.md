@@ -49,6 +49,21 @@ Na janela/nível, arrastar na horizontal muda a largura (WW) e na vertical muda 
 | `Espaço` | cine play/pausa |
 | `+` / `-` | velocidade do cine |
 
+## Protocolos
+
+| Tecla | Ação |
+|---|---|
+| `M` | Mamografia: 4 incidências (RCC, LCC, RMLO, LMLO costas com costas) |
+| `K` | Comparar com exame anterior do mesmo paciente |
+| `N` / `Shift+N` | próxima / página anterior do protocolo (ex.: CC atual × anterior, MLO atual × anterior) |
+
+Ao abrir só mamografia, o protocolo de 4 incidências é aplicado automaticamente. Se o exame anterior da mesma
+paciente também estiver aberto, as páginas 2 e 3 mostram CC e MLO lado a lado com o anterior.
+
+Na comparação de TC/RM, o anterior abre na série mais parecida (mesmo plano, descrição e região) e na posição
+relativa equivalente. Ao rolar um, o outro acompanha. Se o alinhamento não estiver bom, desligue a
+sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue. O deslocamento fica fixado.
+
 ## Janela e arquivos
 
 | Tecla | Ação |

@@ -16,6 +16,7 @@
 │ ImageCache   ─ cache LRU thread-safe + pré-carga em 2º plano    │
 │ Render       ─ janela/nível → imagem de 8 bits                  │
 │ DicomUtils   ─ codecs, conjuntos de caracteres, datas           │
+│ HangingProtocol ─ páginas de exibição, mamografia, anterior     │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -45,9 +46,23 @@
 3. As séries do primeiro estudo são distribuídas pelos viewports visíveis.
 4. Cada `Viewport::setSeries` carrega o corte atual pelo `ImageCache` e dispara a pré-carga da série.
 
+## Hanging protocols
+
+`src/core/HangingProtocol` produz **páginas** (`HangingPage`): número de linhas × colunas e, para cada viewport,
+estudo, série, espelhamento, alinhamento e legenda. A `MainWindow` só aplica a página. Assim os protocolos são
+testáveis sem interface e, no futuro, poderão vir de um arquivo de configuração.
+
+- **Mamografia:** cada incidência vira uma série virtual de uma imagem. A mama direita é espelhada para deixar a
+  parede torácica à direita e encostada na borda direita do viewport; a esquerda, o contrário. O lado da parede
+  vem do `PatientOrientation` ou, na falta dele, da borda com mais tecido.
+- **Exame anterior:** mesmo PatientID (ou nome), data anterior, mais recente. A série correspondente é escolhida
+  por pontuação: modalidade, plano paralelo, semelhança da descrição, região e número de imagens.
+
 ## Sincronização e linhas de referência
 
 - **Rolagem sincronizada:** séries com o mesmo *Frame of Reference UID* e planos paralelos vão para o corte mais
   próximo da posição 3D do viewport que mudou.
+- **Entre exames diferentes** (sem referência comum): ao comparar ou religar a sincronização, guarda-se o
+  deslocamento atual ao longo da normal entre cada par de séries paralelas, e a rolagem passa a respeitá-lo.
 - **Linhas de referência:** a interseção do plano de cada outro viewport com o plano atual é calculada em
   coordenadas de pixel (`a·u + b·v + c = 0`) e recortada aos limites da imagem.

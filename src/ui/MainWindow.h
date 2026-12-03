@@ -4,6 +4,7 @@
 #include <atomic>
 #include "Measurement.h"
 #include "core/DicomModel.h"
+#include "core/HangingProtocol.h"
 
 class QGridLayout;
 class QLabel;
@@ -24,6 +25,13 @@ public:
     QVector<Viewport*> visibleViewports() const;
     const std::vector<StudyPtr>& studies() const { return m_studies; }
     bool findSeries(const QString& uid, StudyPtr& study, SeriesPtr& series) const;
+
+    // Hanging protocols
+    bool applyMammoProtocol(const StudyPtr& study, int startPage = 0);
+    bool compareWithPrior();
+    void showPage(int index);
+    int pageIndex() const { return m_pageIndex; }
+    int pageCount() const { return int(m_pages.size()); }
 
 signals:
     void loadFinished();
@@ -47,6 +55,9 @@ private:
     void showTags();
     void showShortcuts();
     void applyPreset(int i);
+    void applyPage(const HangingPage& page);
+    void rebuildLinks();
+    void setSync(bool on);
 
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;
@@ -63,4 +74,16 @@ private:
     bool m_loading = false;
     QLabel* m_cursorLabel = nullptr;
     QActionGroup* m_toolGroup = nullptr;
+    QAction* m_syncAction = nullptr;
+
+    std::vector<HangingPage> m_pages;
+    int m_pageIndex = -1;
+    // Sincronismo entre séries paralelas sem referência espacial comum (ex.: exame anterior)
+    struct SyncLink {
+        Viewport* from;
+        Viewport* to;
+        Vec3 normal;
+        double offset;
+    };
+    QVector<SyncLink> m_links;
 };

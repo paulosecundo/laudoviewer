@@ -4,6 +4,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QHash>
+#include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
 #include <set>
@@ -34,6 +35,20 @@ static bool readOrientation(DcmItem* ds, Vec3& row, Vec3& col)
     row = Vec3(v[0], v[1], v[2]).normalized();
     col = Vec3(v[3], v[4], v[5]).normalized();
     return row.length() > 0.5 && col.length() > 0.5;
+}
+
+// Alguns equipamentos não preenchem ImageLaterality/ViewPosition: tenta "R CC", "LMLO" etc. na descrição.
+static void guessMammoView(const QString& text, ImageRef& ref)
+{
+    static const QRegularExpression re(QStringLiteral("\\b([RL])\\s*[-_ ]?\\s*(CC|MLO|ML|LM|XCCL|XCCM)\\b"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    const auto m = re.match(text);
+    if (!m.hasMatch())
+        return;
+    if (ref.laterality.isEmpty())
+        ref.laterality = m.captured(1).toUpper();
+    if (ref.viewPosition.isEmpty())
+        ref.viewPosition = m.captured(2).toUpper();
 }
 
 IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* progress, std::atomic<bool>* cancel)
@@ -124,6 +139,16 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
         ref.sopInstanceUid = sopUid;
         ref.instanceNumber = getInt(ds, DCM_InstanceNumber);
         ref.numberOfFrames = std::max(1, getInt(ds, DCM_NumberOfFrames, 1));
+        ref.laterality = getString(ds, DCM_ImageLaterality);
+        if (ref.laterality.isEmpty())
+            ref.laterality = getString(ds, DCM_Laterality);
+        ref.viewPosition = getString(ds, DCM_ViewPosition).toUpper();
+        ref.patientOrientation = getString(ds, DCM_PatientOrientation).toUpper();
+        if (ref.laterality.isEmpty() || ref.viewPosition.isEmpty())
+            guessMammoView(getString(ds, DCM_SeriesDescription, cs) + QLatin1Char(' ')
+                               + getString(ds, DCM_ImageComments, cs) + QLatin1Char(' ')
+                               + getString(ds, DCM_AcquisitionDeviceProcessingDescription, cs),
+                           ref);
         std::vector<double> pos;
         if (getDoubles(ds, DCM_ImagePositionPatient, pos) && pos.size() == 3) {
             ref.hasPosition = true;

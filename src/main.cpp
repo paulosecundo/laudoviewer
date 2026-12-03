@@ -45,7 +45,7 @@ int main(int argc, char* argv[])
     configureDicomDictionary();
     QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
-    QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.2.0"));
     applyDarkTheme(app);
     dicomutil::registerCodecs();
 
@@ -57,7 +57,9 @@ int main(int argc, char* argv[])
     QCommandLineOption layoutOpt(QStringLiteral("layout"), QStringLiteral("Layout inicial, ex.: 2x2"), QStringLiteral("RxC"));
     QCommandLineOption shotOpt(QStringLiteral("screenshot"), QStringLiteral("Salva captura da janela e sai (testes)"), QStringLiteral("arquivo"));
     QCommandLineOption sizeOpt(QStringLiteral("size"), QStringLiteral("Tamanho da janela, ex.: 1600x1000"), QStringLiteral("WxH"));
-    parser.addOptions({layoutOpt, shotOpt, sizeOpt});
+    QCommandLineOption compareOpt(QStringLiteral("compare"), QStringLiteral("Após abrir, compara com o exame anterior"));
+    QCommandLineOption pageOpt(QStringLiteral("page"), QStringLiteral("Página do protocolo a exibir (1, 2...)"), QStringLiteral("n"));
+    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt});
     parser.process(app);
 
     MainWindow w;
@@ -72,6 +74,15 @@ int main(int argc, char* argv[])
             w.setLayoutGrid(s[0].toInt(), s[1].toInt());
     }
     w.show();
+
+    const bool compare = parser.isSet(compareOpt);
+    const int page = parser.value(pageOpt).toInt();
+    QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, compare, page]() {
+        if (compare)
+            w.compareWithPrior();
+        if (page > 0)
+            w.showPage(page - 1);
+    });
 
     if (parser.isSet(shotOpt)) {
         const QString out = parser.value(shotOpt);

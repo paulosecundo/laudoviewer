@@ -29,6 +29,11 @@ public:
     void setPeers(const QList<Viewport*>& peers) { m_peers = peers; }
     void setShowReferenceLines(bool on) { m_showRefLines = on; update(); }
 
+    // Padrões do hanging protocol (restaurados com R)
+    void setDisplayDefaults(bool flipH, bool flipV, int alignH);
+    void setCaption(const QString& caption) { m_caption = caption; update(); }
+    QString caption() const { return m_caption; }
+
     // Ações de visualização
     void setWindow(double center, double width);
     void resetWindow();
@@ -45,6 +50,9 @@ public:
     // Posição 3D do plano atual (para sincronismo e linhas de referência)
     bool planeInfo(Vec3& origin, Vec3& normal) const;
     void scrollToPosition(const Vec3& p);
+    // Posição ao longo de uma normal (sincronismo entre exames diferentes)
+    bool currentKey(const Vec3& normal, double& key) const;
+    void scrollToKey(const Vec3& normal, double key);
 
     // Conversões de coordenadas
     QTransform imageToScreen() const;
@@ -78,6 +86,7 @@ private:
     double fitScale() const;
     double aspectY() const;
     void drawOverlay(QPainter& p);
+    void drawCaption(QPainter& p);
     void drawOrientation(QPainter& p);
     void drawScaleBar(QPainter& p);
     void drawMeasurement(QPainter& p, const Measurement& m, bool draft);
@@ -102,6 +111,9 @@ private:
     QPointF m_pan;
     int m_rotation = 0;
     bool m_flipH = false, m_flipV = false;
+    bool m_defFlipH = false, m_defFlipV = false;
+    int m_alignH = 0;
+    QString m_caption;
 
     QImage m_rendered;
     bool m_dirty = true;

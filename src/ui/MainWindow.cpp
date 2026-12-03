@@ -3,6 +3,7 @@
 #include "TagDialog.h"
 #include "Viewport.h"
 #include "core/DicomIndexer.h"
+#include "core/DicomUtils.h"
 #include "core/WindowPresets.h"
 
 #include <QAction>
@@ -62,8 +63,10 @@ void MainWindow::buildUi()
         connect(v, &Viewport::seriesDropped, this, [this](Viewport* vp, const QString& uid) {
             StudyPtr st;
             SeriesPtr se;
-            if (findSeries(uid, st, se))
+            if (findSeries(uid, st, se)) {
                 vp->setSeries(st, se);
+                rebuildLinks();
+            }
         });
         m_viewports << v;
     }
@@ -74,8 +77,10 @@ void MainWindow::buildUi()
     connect(m_browser, &SeriesBrowser::seriesActivated, this, [this](const QString& uid) {
         StudyPtr st;
         SeriesPtr se;
-        if (findSeries(uid, st, se) && m_active)
+        if (findSeries(uid, st, se) && m_active) {
             m_active->setSeries(st, se);
+            rebuildLinks();
+        }
     });
     auto* dock = new QDockWidget(QStringLiteral("Estudos e séries"), this);
     dock->setObjectName(QStringLiteral("seriesDock"));
@@ -161,7 +166,10 @@ void MainWindow::buildActions()
     aSync->setCheckable(true);
     aSync->setChecked(m_sync);
     aSync->setShortcut(QKeySequence(QStringLiteral("Ctrl+L")));
-    connect(aSync, &QAction::toggled, this, [this](bool on) { m_sync = on; });
+    aSync->setToolTip(QStringLiteral("Sincronizar rolagem (Ctrl+L). Entre exames diferentes, alinhe os cortes "
+                                     "e religue para fixar o deslocamento."));
+    connect(aSync, &QAction::toggled, this, &MainWindow::setSync);
+    m_syncAction = aSync;
     QAction* aRef = view->addAction(QStringLiteral("Linhas de referência"));
     aRef->setCheckable(true);
     aRef->setChecked(true);
@@ -197,6 +205,36 @@ void MainWindow::buildActions()
     presetBtn->setPopupMode(QToolButton::InstantPopup);
     presetBtn->setMenu(win);
     tb->addWidget(presetBtn);
+
+    // Protocolos de exibição
+    QMenu* proto = menuBar()->addMenu(QStringLiteral("&Protocolos"));
+    QAction* aMammo = proto->addAction(QStringLiteral("Mamografia: 4 incidências"), this, [this]() {
+        StudyPtr st = m_active ? m_active->study() : nullptr;
+        if (!hanging::isMammoStudy(st))
+            for (const StudyPtr& s : m_studies)
+                if (hanging::isMammoStudy(s)) {
+                    st = s;
+                    break;
+                }
+        if (!applyMammoProtocol(st))
+            QMessageBox::information(this, QStringLiteral("Mamografia"),
+                                     QStringLiteral("Nenhuma mamografia com lateralidade/incidência identificável."));
+    });
+    aMammo->setShortcut(QKeySequence(QStringLiteral("M")));
+    QAction* aCompare = proto->addAction(QStringLiteral("Comparar com exame anterior"), this, &MainWindow::compareWithPrior);
+    aCompare->setShortcut(QKeySequence(QStringLiteral("K")));
+    proto->addSeparator();
+    proto->addAction(QStringLiteral("Próxima página"), QKeySequence(QStringLiteral("N")), this,
+                     [this]() { showPage(m_pageIndex + 1); });
+    proto->addAction(QStringLiteral("Página anterior"), QKeySequence(QStringLiteral("Shift+N")), this,
+                     [this]() { showPage(m_pageIndex - 1); });
+    tb->addSeparator();
+    tb->addAction(aMammo);
+    aMammo->setText(QStringLiteral("Mamo"));
+    aMammo->setToolTip(QStringLiteral("Mamografia: 4 incidências (M)"));
+    tb->addAction(aCompare);
+    aCompare->setText(QStringLiteral("Anterior"));
+    aCompare->setToolTip(QStringLiteral("Comparar com exame anterior (K)"));
 
     QMenu* help = menuBar()->addMenu(QStringLiteral("Aj&uda"));
     help->addAction(QStringLiteral("Atalhos e mouse"), QKeySequence(Qt::Key_F1), this, &MainWindow::showShortcuts);
@@ -299,6 +337,13 @@ void MainWindow::onImageChanged(Viewport* v)
             o->scrollToPosition(origin);
         }
     }
+    if (m_sync) {
+        for (const SyncLink& l : m_links) {
+            double key;
+            if (l.from == v && l.to->isVisible() && v->currentKey(l.normal, key))
+                l.to->scrollToKey(l.normal, key + l.offset);
+        }
+    }
     m_syncing = false;
     for (Viewport* o : m_viewports)
         if (o != v)
@@ -399,6 +444,14 @@ void MainWindow::loadPaths(const QStringList& paths)
 
 void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
 {
+    // Já há na tela um exame mais recente do mesmo paciente? Então o novo é um "anterior"
+    const StudyPtr& first = studies.front();
+    StudyPtr newerOpen;
+    for (const StudyPtr& e : m_studies)
+        if (e->studyUid != first->studyUid && hanging::samePatient(e, first)
+            && e->studyDate + e->studyTime > first->studyDate + first->studyTime)
+            newerOpen = e;
+
     for (const StudyPtr& st : studies) {
         StudyPtr existing;
         for (const StudyPtr& e : m_studies)
@@ -418,14 +471,145 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
     }
     m_browser->setStudies(m_studies);
 
+    setWindowTitle(QStringLiteral("LaudoViewer — ") + first->patientName);
+
+    if (newerOpen) {
+        statusBar()->showMessage(QStringLiteral("Exame anterior de %1 carregado. Pressione K para comparar.")
+                                     .arg(dicomutil::formatDate(first->studyDate)), 10000);
+        return;
+    }
+
+    // Mamografia: aplica o protocolo de 4 incidências automaticamente
+    if (first->modalities == QStringList{QStringLiteral("MG")} && applyMammoProtocol(first))
+        return;
+
     // Distribui as séries do primeiro estudo aberto pelos viewports visíveis
-    const StudyPtr& first = studies.front();
+    m_pages.clear();
+    m_pageIndex = -1;
+    m_links.clear();
     const auto vps = visibleViewports();
     for (int i = 0; i < vps.size() && i < int(first->series.size()); ++i)
         vps[i]->setSeries(first, first->series[i]);
+    for (Viewport* v : vps)
+        v->setCaption(QString());
     if (!vps.isEmpty())
         setActive(vps[0]);
-    setWindowTitle(QStringLiteral("LaudoViewer — ") + first->patientName);
+    rebuildLinks();
+}
+
+// ---------------------------------------------------------------- hanging protocols
+
+void MainWindow::applyPage(const HangingPage& page)
+{
+    m_links.clear();
+    m_maximized = false;
+    setLayoutGrid(page.rows, page.cols);
+    const auto vps = visibleViewports();
+    for (int i = 0; i < vps.size(); ++i) {
+        Viewport* v = vps[i];
+        const ViewSlot slot = i < int(page.views.size()) ? page.views[i] : ViewSlot{};
+        if (slot.series) {
+            v->setSeries(slot.study, slot.series);
+            v->setDisplayDefaults(slot.flipH, slot.flipV, slot.alignH);
+        } else {
+            v->clear();
+        }
+        v->setCaption(slot.caption);
+    }
+    if (!vps.isEmpty())
+        setActive(vps[0]);
+    QString msg = page.name;
+    if (m_pages.size() > 1)
+        msg = QStringLiteral("Página %1/%2: %3  (N = próxima)").arg(m_pageIndex + 1).arg(m_pages.size()).arg(page.name);
+    statusBar()->showMessage(msg, 6000);
+}
+
+void MainWindow::showPage(int index)
+{
+    if (m_pages.empty())
+        return;
+    const int n = int(m_pages.size());
+    m_pageIndex = ((index % n) + n) % n;
+    applyPage(m_pages[m_pageIndex]);
+    rebuildLinks();
+}
+
+bool MainWindow::applyMammoProtocol(const StudyPtr& study, int startPage)
+{
+    if (!hanging::isMammoStudy(study))
+        return false;
+    auto pages = hanging::mammoPages(study, hanging::findPrior(study, m_studies, QStringLiteral("MG")));
+    if (pages.empty())
+        return false;
+    m_pages = std::move(pages);
+    showPage(std::min(startPage, int(m_pages.size()) - 1));
+    return true;
+}
+
+bool MainWindow::compareWithPrior()
+{
+    if (!m_active || !m_active->study()) {
+        QMessageBox::information(this, QStringLiteral("Comparar"), QStringLiteral("Abra um exame primeiro."));
+        return false;
+    }
+    const StudyPtr current = m_active->study();
+    const SeriesPtr series = m_active->series();
+    if (hanging::isMammoStudy(current) && series && series->modality == QLatin1String("MG")) {
+        if (hanging::findPrior(current, m_studies, QStringLiteral("MG")))
+            return applyMammoProtocol(current, 1);
+    } else if (series) {
+        if (const StudyPtr prior = hanging::findPrior(current, m_studies, series->modality)) {
+            const int index = m_active->index();
+            const int count = m_active->imageCount();
+            m_pages = {hanging::comparePage(current, series, prior)};
+            m_pageIndex = 0;
+            applyPage(m_pages[0]);
+            const auto vps = visibleViewports();
+            vps[0]->setIndex(index);
+            // Posição relativa equivalente no anterior; depois o deslocamento fica fixo
+            if (vps.size() > 1 && vps[1]->imageCount() > 0 && count > 1)
+                vps[1]->setIndex(int(std::lround(double(index) / (count - 1) * (vps[1]->imageCount() - 1))));
+            rebuildLinks();
+            return true;
+        }
+    }
+    QMessageBox::information(this, QStringLiteral("Comparar"),
+                             QStringLiteral("Nenhum exame anterior deste paciente está aberto.\n"
+                                            "Abra também a pasta do exame anterior (Ctrl+O)."));
+    return false;
+}
+
+void MainWindow::setSync(bool on)
+{
+    m_sync = on;
+    if (m_syncAction && m_syncAction->isChecked() != on)
+        m_syncAction->setChecked(on);
+    rebuildLinks();
+    statusBar()->showMessage(on ? QStringLiteral("Sincronização ligada") : QStringLiteral("Sincronização desligada"), 2000);
+}
+
+void MainWindow::rebuildLinks()
+{
+    m_links.clear();
+    if (!m_sync)
+        return;
+    const auto vps = visibleViewports();
+    for (Viewport* a : vps) {
+        for (Viewport* b : vps) {
+            if (a == b || !a->series() || !b->series() || !a->series()->hasOrientation || !b->series()->hasOrientation)
+                continue;
+            const QString& fa = a->series()->frameOfReferenceUid;
+            const QString& fb = b->series()->frameOfReferenceUid;
+            if (!fa.isEmpty() && fa == fb)
+                continue; // mesma referência: sincronismo por posição absoluta
+            const Vec3 n = b->series()->normal;
+            if (std::abs(a->series()->normal.dot(n)) < 0.99 || a->imageCount() < 2 || b->imageCount() < 2)
+                continue;
+            double ka, kb;
+            if (a->currentKey(n, ka) && b->currentKey(n, kb))
+                m_links.push_back({a, b, n, kb - ka});
+        }
+    }
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* e)
@@ -498,6 +682,8 @@ void MainWindow::showShortcuts()
         "W janela/nível · P mover · Z zoom · D distância · A ângulo · C Cobb<br>"
         "E elipse · B retângulo · X sonda · S seta<br>"
         "Del apaga medida sob o cursor · Ctrl+Del apaga todas · Esc cancela<br><br>"
+        "<b>Protocolos</b><br>"
+        "M mamografia 4 incidências · K comparar com anterior · N / Shift+N página seguinte / anterior<br><br>"
         "<b>Imagem</b><br>"
         "0 janela original · 1–9 presets de TC<br>"
         "I inverter · R restaurar · H/V espelhar · . , girar<br>"

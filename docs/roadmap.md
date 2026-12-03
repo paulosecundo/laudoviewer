@@ -11,10 +11,12 @@
 - [x] Tags DICOM, exportar, copiar para o laudo
 - [x] Teste automatizado e build automático no Windows
 
-## Fase 2: fluxo de laudo
+## Fase 2: fluxo de laudo (em andamento)
 
-- [ ] Hanging protocol de mamografia: 4 imagens (CC/MLO D/E) espelhadas, mamas lado a lado
-- [ ] Comparação com exame anterior do mesmo paciente
+- [x] Hanging protocol de mamografia: 4 incidências costas com costas, aplicado automaticamente
+- [x] Mamografia atual × anterior (páginas CC e MLO)
+- [x] Comparação com exame anterior para TC/RM/RX (série correspondente + sincronismo por deslocamento)
+- [ ] Protocolos configuráveis pelo usuário (por modalidade/descrição)
 - [ ] Sincronizar janela e zoom entre viewports
 - [ ] Lupa
 - [ ] Medida bidimensional (eixo maior × menor) e volume por elipsoide

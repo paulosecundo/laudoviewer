@@ -43,6 +43,9 @@ void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int ind
     m_windowSet = false;
     m_invert = false;
     m_hasDraft = false;
+    m_defFlipH = m_defFlipV = false;
+    m_alignH = 0;
+    m_caption.clear();
     resetView();
     const int n = imageCount();
     m_index = index >= 0 ? std::min(index, n - 1) : 0;
@@ -55,6 +58,7 @@ void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int ind
 void Viewport::clear()
 {
     m_cine.stop();
+    m_caption.clear();
     m_study.reset();
     m_series.reset();
     m_image.reset();
@@ -168,8 +172,17 @@ void Viewport::resetView()
     m_zoom = 1.0;
     m_pan = QPointF();
     m_rotation = 0;
-    m_flipH = m_flipV = false;
+    m_flipH = m_defFlipH;
+    m_flipV = m_defFlipV;
     update();
+}
+
+void Viewport::setDisplayDefaults(bool flipH, bool flipV, int alignH)
+{
+    m_defFlipH = flipH;
+    m_defFlipV = flipV;
+    m_alignH = alignH;
+    resetView();
 }
 
 void Viewport::rotate(int degrees)
@@ -285,6 +298,13 @@ QTransform Viewport::imageToScreen() const
     t.rotate(m_rotation);
     t.scale(s, s * aspectY());
     t.translate(-m_image->width / 2.0, -m_image->height / 2.0);
+    if (m_alignH != 0) {
+        // Encosta a imagem na borda (mamografia: paredes torácicas no centro da tela)
+        const QRectF r = t.mapRect(QRectF(0, 0, m_image->width, m_image->height));
+        const double dx = m_alignH > 0 ? width() - r.right() : -r.left();
+        if ((m_alignH > 0 && dx > 0) || (m_alignH < 0 && dx < 0))
+            t = t * QTransform::fromTranslate(dx, 0);
+    }
     return t;
 }
 
@@ -300,6 +320,35 @@ bool Viewport::planeInfo(Vec3& origin, Vec3& normal) const
     origin = m_image->position;
     normal = m_image->rowDir.cross(m_image->colDir).normalized();
     return true;
+}
+
+bool Viewport::currentKey(const Vec3& normal, double& key) const
+{
+    const ImageRef* r = currentRef();
+    if (!r || !r->hasPosition)
+        return false;
+    key = r->position.dot(normal);
+    return true;
+}
+
+void Viewport::scrollToKey(const Vec3& normal, double key)
+{
+    if (!m_series)
+        return;
+    int best = -1;
+    double bestDist = 1e18;
+    for (int i = 0; i < imageCount(); ++i) {
+        const ImageRef& r = m_series->images[i];
+        if (!r.hasPosition)
+            continue;
+        const double d = std::abs(r.position.dot(normal) - key);
+        if (d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    if (best >= 0)
+        setIndex(best);
 }
 
 void Viewport::scrollToPosition(const Vec3& p)
@@ -355,12 +404,14 @@ void Viewport::paintEvent(QPaintEvent*)
         drawOrientation(p);
         drawScaleBar(p);
         drawOverlay(p);
+        drawCaption(p);
     } else {
         p.setPen(QColor(110, 110, 110));
         const QString msg = !m_error.isEmpty() ? m_error
                             : m_series ? QStringLiteral("Carregando...")
                                        : QStringLiteral("Arraste uma série para cá\nou dê duplo clique na lista");
         p.drawText(rect().adjusted(10, 10, -10, -10), Qt::AlignCenter | Qt::TextWordWrap, msg);
+        drawCaption(p);
     }
 
     p.setRenderHint(QPainter::Antialiasing, false);
@@ -448,6 +499,24 @@ void Viewport::drawOverlay(QPainter& p)
     drawTextBlock(p, tr, Qt::AlignTop | Qt::AlignRight);
     drawTextBlock(p, bl, Qt::AlignBottom | Qt::AlignLeft);
     drawTextBlock(p, br, Qt::AlignBottom | Qt::AlignRight);
+}
+
+void Viewport::drawCaption(QPainter& p)
+{
+    if (m_caption.isEmpty())
+        return;
+    QFont f = font();
+    f.setPointSizeF(10);
+    f.setBold(true);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    const int w = fm.horizontalAdvance(m_caption) + 12;
+    const QRect box(width() / 2 - w / 2, 28, w, fm.height() + 4);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 170));
+    p.drawRoundedRect(box, 4, 4);
+    p.setPen(m_caption.startsWith(QLatin1String("ANTERIOR")) ? QColor(120, 200, 255) : QColor(255, 170, 0));
+    p.drawText(box, Qt::AlignCenter, m_caption);
 }
 
 static Vec3 letterVector(const QString& s)
@@ -546,7 +615,9 @@ void Viewport::drawScaleBar(QPainter& p)
     if (mm <= 0)
         return;
     const double len = mm * pxPerMm;
-    const double x = width() - 14;
+    // Imagem encostada à direita (mamografia): régua do lado livre, à esquerda
+    const bool leftSide = m_alignH > 0;
+    const double x = leftSide ? 30 : width() - 14;
     const double y0 = height() / 2.0 - len / 2, y1 = height() / 2.0 + len / 2;
     p.setPen(QPen(QColor(220, 220, 220), 1));
     p.drawLine(QPointF(x, y0), QPointF(x, y1));
@@ -554,7 +625,7 @@ void Viewport::drawScaleBar(QPainter& p)
     for (int i = 0; i <= ticks; ++i) {
         const double y = y0 + len * i / ticks;
         const double w = (i == 0 || i == ticks || i * 2 == ticks) ? 7 : 4;
-        p.drawLine(QPointF(x - w, y), QPointF(x, y));
+        p.drawLine(QPointF(leftSide ? x + w : x - w, y), QPointF(x, y));
     }
     QFont f = font();
     f.setPointSizeF(8);
@@ -562,7 +633,7 @@ void Viewport::drawScaleBar(QPainter& p)
     const QString label = mm >= 10 ? QStringLiteral("%1 cm").arg(num(mm / 10, mm >= 10 && fmod(mm, 10) == 0 ? 0 : 1))
                                    : QStringLiteral("%1 mm").arg(int(mm));
     const int tw = QFontMetrics(f).horizontalAdvance(label);
-    p.drawText(QPointF(x - tw - 2, y1 + 14), label);
+    p.drawText(QPointF(leftSide ? x : x - tw - 2, y1 + 14), label);
 }
 
 void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)

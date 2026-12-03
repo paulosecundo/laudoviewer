@@ -55,11 +55,13 @@ cmake --build build/linux -j
 ## Testes
 
 ```bash
-QT_QPA_PLATFORM=offscreen build/linux/ui_smoke
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/linux --output-on-failure
 ```
 
-O teste gera uma TC sintética e verifica a ordenação dos cortes, os valores de HU, os codecs sem perdas, as
-medidas e a interface com cliques simulados.
+- `ui_smoke`: gera uma TC sintética e verifica a ordenação dos cortes, os valores de HU, os codecs sem perdas,
+  as medidas e a interface com cliques simulados.
+- `hanging_test`: incidências e espelhamento da mamografia, busca do exame anterior, série correspondente e
+  sincronismo na comparação.
 
 ## Exames sintéticos para teste manual
 
@@ -69,10 +71,12 @@ python tools/gen_test_data.py testdata
 ```
 
 O script gera TC, RM, RX (MONOCHROME1), US (cine colorido) e MG, além de cópias da TC em JPEG lossless, JPEG-LS
-e RLE. A pasta `testdata/` está no `.gitignore`.
+e RLE, e exames anteriores (`ct_anterior`, `mg_anterior`) para testar a comparação. A pasta `testdata/` está no `.gitignore`.
 
 Abrindo pela linha de comando:
 
 ```bat
 LaudoViewer.exe testdata\ct testdata\mr --layout 1x2
+LaudoViewer.exe testdata\mg testdata\mg_anterior --page 2
+LaudoViewer.exe testdata\ct testdata\ct_anterior --compare
 ```
