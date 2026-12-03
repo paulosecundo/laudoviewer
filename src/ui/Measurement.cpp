@@ -21,13 +21,14 @@ QString toolName(Tool t)
     case Tool::Arrow: return QStringLiteral("Seta");
     case Tool::Magnifier: return QStringLiteral("Lupa");
     case Tool::Bidimensional: return QStringLiteral("Bidimensional");
+    case Tool::Crosshair: return QStringLiteral("Cruz (MPR)");
     }
     return {};
 }
 
 bool isMeasurementTool(Tool t)
 {
-    return t != Tool::WindowLevel && t != Tool::Pan && t != Tool::Zoom && t != Tool::Magnifier;
+    return t != Tool::WindowLevel && t != Tool::Pan && t != Tool::Zoom && t != Tool::Magnifier && t != Tool::Crosshair;
 }
 
 bool isClickTool(Tool t)

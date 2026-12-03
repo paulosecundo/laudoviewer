@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.5.0 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,6 +26,7 @@ set(CORE_SOURCES
     src/core/DicomNetwork.h      src/core/DicomNetwork.cpp
     src/core/Anonymizer.h        src/core/Anonymizer.cpp
     src/core/MediaExporter.h     src/core/MediaExporter.cpp
+    src/core/Mpr.h               src/core/Mpr.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/StudyBrowser.h        src/ui/StudyBrowser.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
@@ -62,6 +63,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(features_test tests/features_test.cpp tests/TestDicom.h)
     target_link_libraries(features_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME features_test COMMAND features_test)
+    add_executable(mpr_test tests/mpr_test.cpp tests/TestDicom.h)
+    target_link_libraries(mpr_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME mpr_test COMMAND mpr_test)
     add_executable(library_test tests/library_test.cpp tests/TestDicom.h)
     target_link_libraries(library_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME library_test COMMAND library_test)

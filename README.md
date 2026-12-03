@@ -8,7 +8,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 
 ![Tela do LaudoViewer](docs/img/tela-principal.png)
 
-## Recursos (v0.5)
+## Recursos (v0.6)
 
 - **Abertura:** pasta, CD/DVD, arquivos avulsos e arrastar e soltar do Explorer. Remove imagens duplicadas.
 - **Formatos:** sem compressão, JPEG, JPEG-LS e RLE. Imagens 8/16 bits, MONOCHROME1, cor (US/Doppler), multiframe (cine).
@@ -23,6 +23,8 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
 - **Hanging protocols:** mamografia em 4 incidências costas com costas (automático), mamografia atual × anterior,
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.
+- **Reconstrução:** MPR axial, coronal e sagital com cruz de navegação, e MIP/MinIP/média com espessura ajustável
+  (também no plano de aquisição, para procurar nódulos).
 - **Banco de exames:** histórico dos exames deste computador com busca por nome, ID, data e modalidade; importação
   de CD para o disco; gravação de CD/pendrive com DICOMDIR e visualizador; exportação anonimizada.
 - **Rede DICOM:** recebe do PACS e das modalidades (C-STORE), consulta e baixa do PACS (C-FIND, C-MOVE ou C-GET),
@@ -30,6 +32,8 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
   Veja [docs/rede-pacs.md](docs/rede-pacs.md).
 
 ![Mamografia atual × anterior](docs/img/mamografia-comparacao.png)
+
+![MPR com MIP de 15 mm no coronal](docs/img/mpr.png)
 
 ![Banco de exames](docs/img/banco-de-exames.png)
 

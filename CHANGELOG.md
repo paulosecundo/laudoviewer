@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0] — 2026-12-03
+
+Reconstrução multiplanar.
+
+- **MPR** (`Ctrl+M`): axial, coronal e sagital da série ativa, lado a lado, com sincronismo e linhas de referência.
+- **Cruz** (`J`): clicar ou arrastar num plano leva os outros ao mesmo ponto, com marca verde.
+- **MIP, MinIP e média** com espessura ajustável (`Alt+1`–`Alt+4`, `[` `]`), em qualquer plano reconstruído ou na
+  própria série adquirida.
+- Reconstrução própria (sem VTK), em coordenadas do paciente: funciona com espaçamento irregular entre cortes e
+  corrige a inclinação do gantry. As imagens reconstruídas entram no cache e aceitam medidas, ROIs e janela.
+- As reconstruções aparecem na lista de séries e podem ser arrastadas para qualquer viewport.
+- Linha de comando: `--mpr` e `--mip <mm>`.
+- Teste `mpr_test` com volume sintético (esfera, pontos fora do plano, corte faltando, gantry inclinado).
+
 ## [0.5.0] — 2026-12-03
 
 - **Enviar ao PACS** (C-STORE): botão no Banco de exames, com escolha do destino e progresso. Se o destino não

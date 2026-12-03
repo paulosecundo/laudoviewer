@@ -25,6 +25,7 @@
 │ DicomNetwork ─ C-ECHO, C-FIND, C-MOVE/C-GET e servidor C-STORE  │
 │ Anonymizer   ─ cópias anonimizadas                              │
 │ MediaExporter ─ CD/pendrive: pasta DICOM, DICOMDIR, visualizador │
+│ Mpr          ─ volume, MPR, MIP/MinIP/média (séries virtuais)   │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -92,3 +93,16 @@ testáveis sem interface e, no futuro, poderão vir de um arquivo de configuraç
   depois de abrir o próprio anterior) e procura cada estudo uma vez por sessão.
 - `dicomnet::retrieveStudy` usa C-MOVE (o PACS conecta de volta no `StoreServer`) ou C-GET (as imagens vêm na mesma
   associação e são gravadas direto no banco).
+
+## Reconstrução (MPR)
+
+- `mpr::buildVolume` junta os cortes decodificados da série (sem copiar pixels) e os ordena pela posição ao longo da
+  normal. A amostragem trilinear trabalha em coordenadas do paciente e usa a origem de cada corte, o que trata
+  espaçamento irregular e gantry inclinado.
+- Cada plano reconstruído é uma **série virtual**: as imagens têm caminho `mpr:<volume>:<plano>:<modo>:<espessura>:<n>`
+  e orientação/posição DICOM. O `ImageCache` reconhece o prefixo e chama `mpr::render`. Assim o `Viewport`, as
+  medidas, o sincronismo e as linhas de referência funcionam sem código específico.
+- Planos axial/coronal/sagital seguem os eixos do paciente (funcionam com aquisições oblíquas); o "plano original"
+  segue os eixos da aquisição e, com espessura zero, reproduz exatamente as imagens adquiridas.
+- Os volumes mantêm referência às imagens decodificadas; essa memória fica fora do limite do cache enquanto o volume
+  existir.

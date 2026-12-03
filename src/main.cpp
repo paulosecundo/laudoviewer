@@ -10,6 +10,7 @@
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
 #include "ui/StudyBrowser.h"
+#include "ui/Viewport.h"
 
 static void applyDarkTheme(QApplication& app)
 {
@@ -48,7 +49,7 @@ int main(int argc, char* argv[])
     configureDicomDictionary();
     QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
-    QApplication::setApplicationVersion(QStringLiteral("0.5.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.6.0"));
     applyDarkTheme(app);
     dicomutil::registerCodecs();
 
@@ -65,8 +66,10 @@ int main(int argc, char* argv[])
     QCommandLineOption libOpt(QStringLiteral("biblioteca"), QStringLiteral("Pasta do banco de exames nesta execução"), QStringLiteral("pasta"));
     QCommandLineOption dbOpt(QStringLiteral("banco"), QStringLiteral("Abre a janela Banco de exames"));
     QCommandLineOption importOpt(QStringLiteral("importar"), QStringLiteral("Importa os caminhos para o banco em vez de só abrir"));
+    QCommandLineOption mprOpt(QStringLiteral("mpr"), QStringLiteral("Após abrir, mostra o MPR (axial, coronal, sagital)"));
+    QCommandLineOption slabOpt(QStringLiteral("mip"), QStringLiteral("Após o MPR, MIP com esta espessura no coronal (mm)"), QStringLiteral("mm"));
     QCommandLineOption noDbOpt(QStringLiteral("sem-banco"), QStringLiteral("Não usa o banco de exames (visualizador de CD)"));
-    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt, noDbOpt});
+    parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt, noDbOpt, mprOpt, slabOpt});
     parser.process(app);
     if (parser.isSet(noDbOpt))
         appSettings().databaseEnabled = false;
@@ -88,11 +91,28 @@ int main(int argc, char* argv[])
 
     const bool compare = parser.isSet(compareOpt);
     const int page = parser.value(pageOpt).toInt();
-    QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, compare, page]() {
+    const bool openMpr = parser.isSet(mprOpt);
+    const double mip = parser.value(slabOpt).toDouble();
+    if (openMpr && mip > 0)
+        QObject::connect(&w, &MainWindow::mprReady, &w, [&w, mip](bool ok) {
+            static bool done = false;
+            const auto vps = w.visibleViewports();
+            if (!ok || done || vps.size() < 2)
+                return;
+            done = true;
+            vps[1]->setFocus();
+            QMetaObject::invokeMethod(&w, [&w, mip, vps]() {
+                emit vps[1]->activated(vps[1]);
+                w.setSlab(1, mip);
+            }, Qt::QueuedConnection);
+        });
+    QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, compare, page, openMpr]() {
         if (compare)
             w.compareWithPrior();
         if (page > 0)
             w.showPage(page - 1);
+        if (openMpr)
+            w.openMpr();
     });
 
     const QStringList paths = parser.positionalArguments();

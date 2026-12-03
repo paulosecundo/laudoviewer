@@ -10,6 +10,7 @@
 #include "core/DicomIndexer.h"
 #include "core/DicomUtils.h"
 #include "core/ImageCache.h"
+#include "core/Mpr.h"
 #include "core/Settings.h"
 
 #include <QAction>
@@ -142,6 +143,198 @@ void MainWindow::updateServerIndicator()
                                      : QStringLiteral("Recebimento desligado. Ligue no Banco de exames ou em Configurações."));
 }
 
+// ---------------------------------------------------------------- reconstrução
+
+static const double kSlabSteps[] = {0, 1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60};
+
+void MainWindow::withVolume(const SeriesPtr& series, const std::function<void(int)>& then)
+{
+    if (!series)
+        return;
+    const QString key = series->seriesUid;
+    if (m_volumes.contains(key) && mpr::volume(m_volumes.value(key))) {
+        then(m_volumes.value(key));
+        return;
+    }
+    if (m_buildingVolume)
+        return;
+    m_buildingVolume = true;
+    auto progress = std::make_shared<std::atomic<int>>(0);
+    auto* dlg = new QProgressDialog(QStringLiteral("Montando o volume para reconstrução..."), QString(), 0,
+                                    int(series->images.size()), this);
+    dlg->setWindowModality(Qt::WindowModal);
+    dlg->setMinimumDuration(400);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    auto* timer = new QTimer(dlg);
+    connect(timer, &QTimer::timeout, dlg, [dlg, progress]() { dlg->setValue(progress->load()); });
+    timer->start(100);
+    using Out = std::pair<VolumePtr, QString>;
+    auto* watcher = new QFutureWatcher<Out>(this);
+    connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, dlg, key, then]() {
+        const Out r = watcher->result();
+        watcher->deleteLater();
+        dlg->close();
+        m_buildingVolume = false;
+        if (!r.first) {
+            statusBar()->showMessage(r.second, 10000);
+            emit mprReady(false, r.second);
+            return;
+        }
+        const int id = mpr::registerVolume(r.first);
+        m_volumes.insert(key, id);
+        if (r.first->tilted)
+            statusBar()->showMessage(QStringLiteral("Gantry inclinado: a reconstrução corrige a inclinação."), 6000);
+        then(id);
+    });
+    watcher->setFuture(QtConcurrent::run([series, progress]() {
+        QString err;
+        VolumePtr v = mpr::buildVolume(series, &err, progress.get());
+        return Out(v, err);
+    }));
+}
+
+void MainWindow::replaceSeries(Viewport* v, const SeriesPtr& series)
+{
+    if (!v || !series)
+        return;
+    // Mantém a posição anatômica e a janela
+    Vec3 origin, normal;
+    const bool hadPlane = v->planeInfo(origin, normal);
+    const double c = v->windowCenter(), w = v->windowWidth();
+    const bool hadImage = v->currentImage() != nullptr;
+    v->setSeries(v->study(), series, int(series->images.size()) / 2);
+    if (hadPlane)
+        v->scrollToPosition(origin);
+    if (hadImage)
+        v->setWindow(c, w);
+}
+
+void MainWindow::openMpr()
+{
+    if (!m_active || !m_active->series())
+        return;
+    SeriesPtr src = m_active->series();
+    mpr::Spec spec;
+    if (mpr::parseSeries(src, &spec)) { // já é reconstrução: usa a série de origem
+        const VolumePtr vol = mpr::volume(spec.volumeId);
+        if (!vol)
+            return;
+        src = vol->source;
+    }
+    const StudyPtr study = m_active->study();
+    const double c = m_active->windowCenter(), w = m_active->windowWidth();
+    const bool hasWindow = m_active->currentImage() != nullptr;
+    withVolume(src, [this, study, src, c, w, hasWindow](int id) {
+        const mpr::Plane planes[] = {mpr::Plane::Axial, mpr::Plane::Coronal, mpr::Plane::Sagittal};
+        std::vector<SeriesPtr> list;
+        for (mpr::Plane p : planes)
+            list.push_back(mpr::makeSeries(id, p, mpr::Mode::Average, 0));
+        // Mostra as reconstruções na lista de séries (uma vez por volume)
+        if (study) {
+            bool listed = false;
+            for (const SeriesPtr& s : study->series)
+                listed |= s->seriesUid == list[0]->seriesUid;
+            if (!listed) {
+                for (const SeriesPtr& s : list)
+                    study->series.push_back(s);
+                m_browser->setStudies(m_studies);
+            }
+        }
+        m_pages.clear();
+        m_pageIndex = -1;
+        m_links.clear();
+        setLayoutGrid(1, 3);
+        const VolumePtr vol = mpr::volume(id);
+        Vec3 cs[8];
+        vol->corners(cs);
+        Vec3 center;
+        for (const Vec3& p : cs)
+            center = center + p * 0.125;
+        const auto vps = visibleViewports();
+        for (int i = 0; i < 3 && i < vps.size(); ++i) {
+            Viewport* v = vps[i];
+            v->setDisplayDefaults(false, false, 0);
+            v->setCaption(QString());
+            v->setSeries(study, list[size_t(i)], int(list[size_t(i)]->images.size()) / 2);
+            v->scrollToPosition(center);
+            if (hasWindow)
+                v->setWindow(c, w);
+            v->setCrosshair(center);
+        }
+        setActive(vps[0]);
+        if (!m_sync)
+            setSync(true);
+        setTool(Tool::Crosshair);
+        statusBar()->showMessage(QStringLiteral("MPR de \"%1\": J = cruz (clique para navegar), Alt+2 = MIP, [ ] = espessura")
+                                     .arg(src->description), 10000);
+        emit mprReady(true, {});
+    });
+}
+
+void MainWindow::setSlab(int mode, double thickness)
+{
+    Viewport* v = m_active;
+    if (!v || !v->series())
+        return;
+    mpr::Spec spec;
+    if (mpr::parseSeries(v->series(), &spec)) {
+        replaceSeries(v, mpr::makeSeries(spec.volumeId, spec.plane, mpr::Mode(mode), thickness));
+        emit mprReady(true, {});
+        return;
+    }
+    // Série original: reconstrói no próprio plano de aquisição
+    withVolume(v->series(), [this, v, mode, thickness](int id) {
+        replaceSeries(v, mpr::makeSeries(id, mpr::Plane::Original, mpr::Mode(mode), thickness));
+        emit mprReady(true, {});
+    });
+}
+
+void MainWindow::stepSlabThickness(int direction)
+{
+    if (!m_active)
+        return;
+    mpr::Spec spec;
+    const bool isMpr = mpr::parseSeries(m_active->series(), &spec);
+    const double cur = isMpr ? spec.thickness : 0;
+    double next = cur;
+    if (direction > 0) {
+        for (double t : kSlabSteps)
+            if (t > cur + 1e-6) {
+                next = t;
+                break;
+            }
+    } else {
+        for (double t : kSlabSteps)
+            if (t < cur - 1e-6)
+                next = t;
+    }
+    if (next == cur)
+        return;
+    // Ao engrossar um corte fino, o padrão é MIP (nódulos, vasos); a média é escolhida por Alt+4
+    const mpr::Mode mode = isMpr && cur > 0 ? spec.mode : mpr::Mode::Mip;
+    setSlab(int(next > 0 ? mode : mpr::Mode::Average), next);
+    statusBar()->showMessage(next > 0 ? QStringLiteral("%1 %2 mm").arg(mpr::modeName(mode)).arg(next)
+                                      : QStringLiteral("Corte fino"), 3000);
+}
+
+void MainWindow::onCrosshair(Viewport* v, const Vec3& point)
+{
+    if (!v->series())
+        return;
+    m_syncing = true;
+    for (Viewport* o : visibleViewports()) {
+        if (!o->series() || !o->series()->hasOrientation)
+            continue;
+        if (o != v && o->series()->frameOfReferenceUid == v->series()->frameOfReferenceUid)
+            o->scrollToPosition(point);
+        if (o->series()->frameOfReferenceUid == v->series()->frameOfReferenceUid)
+            o->setCrosshair(point);
+    }
+    m_syncing = false;
+    for (Viewport* o : m_viewports)
+        o->update();
+}
+
 bool MainWindow::ensureServerFor(const DicomNode& node, QString* error)
 {
     if (node.useGet || !m_server || m_server->isListening())
@@ -266,6 +459,7 @@ void MainWindow::buildUi()
         connect(v, &Viewport::maximizeRequested, this, &MainWindow::toggleMaximize);
         connect(v, &Viewport::windowChanged, this, &MainWindow::onWindowChanged);
         connect(v, &Viewport::viewChanged, this, &MainWindow::onViewChanged);
+        connect(v, &Viewport::crosshairMoved, this, &MainWindow::onCrosshair);
         connect(v, &Viewport::cursorInfo, this, [this](const QString& t) { m_cursorLabel->setText(t); });
         connect(v, &Viewport::seriesDropped, this, [this](Viewport* vp, const QString& uid) {
             StudyPtr st;
@@ -351,6 +545,7 @@ void MainWindow::buildActions()
         {Tool::Length, "Distância", "D"}, {Tool::Angle, "Ângulo", "A"}, {Tool::Cobb, "Cobb", "C"},
         {Tool::Ellipse, "Elipse", "E"}, {Tool::Rectangle, "Retângulo", "B"}, {Tool::Probe, "Sonda", "X"},
         {Tool::Arrow, "Seta", "S"}, {Tool::Bidimensional, "Bidimensional", "Q"}, {Tool::Magnifier, "Lupa", "L"},
+        {Tool::Crosshair, "Cruz (MPR)", "J"},
     };
     for (const ToolDef& d : defs) {
         QAction* a = tools->addAction(QString::fromUtf8(d.label));
@@ -476,6 +671,38 @@ void MainWindow::buildActions()
     aMammo->setText(QStringLiteral("Mamo"));
     aMammo->setToolTip(QStringLiteral("Mamografia: 4 incidências (M)"));
     tb->addAction(aCompare);
+
+    // Reconstrução
+    QMenu* recon = menuBar()->addMenu(QStringLiteral("&Reconstrução"));
+    QAction* aMpr = recon->addAction(QStringLiteral("MPR: axial, coronal e sagital"), QKeySequence(QStringLiteral("Ctrl+M")),
+                                     this, &MainWindow::openMpr);
+    aMpr->setIconText(QStringLiteral("MPR"));
+    recon->addSeparator();
+    struct ModeDef { const char* label; int mode; const char* key; };
+    const ModeDef modes[] = {{"Corte fino (MPR)", 0, "Alt+1"}, {"MIP (máxima intensidade)", 1, "Alt+2"},
+                             {"MinIP (mínima intensidade)", 2, "Alt+3"}, {"Média (espessura)", 3, "Alt+4"}};
+    for (const ModeDef& d : modes) {
+        const int mode = d.mode;
+        recon->addAction(QString::fromUtf8(d.label), QKeySequence(QString::fromLatin1(d.key)), this, [this, mode]() {
+            // 0 = fino; 1 MIP, 2 MinIP, 3 média: espessura atual ou 10 mm
+            mpr::Spec spec;
+            const bool isMpr = m_active && mpr::parseSeries(m_active->series(), &spec);
+            const double cur = isMpr ? spec.thickness : 0;
+            if (mode == 0)
+                setSlab(int(mpr::Mode::Average), 0);
+            else
+                setSlab(mode == 1 ? int(mpr::Mode::Mip) : mode == 2 ? int(mpr::Mode::MinIp) : int(mpr::Mode::Average),
+                        cur > 0 ? cur : 10);
+        });
+    }
+    recon->addSeparator();
+    recon->addAction(QStringLiteral("Aumentar espessura"), QKeySequence(QStringLiteral("]")), this,
+                     [this]() { stepSlabThickness(+1); });
+    recon->addAction(QStringLiteral("Diminuir espessura"), QKeySequence(QStringLiteral("[")), this,
+                     [this]() { stepSlabThickness(-1); });
+    recon->addSeparator();
+    recon->addAction(QStringLiteral("Cruz: navegar entre os planos (J)"), this, [this]() { setTool(Tool::Crosshair); });
+    tb->addAction(aMpr);
     aCompare->setText(QStringLiteral("Anterior"));
     aCompare->setToolTip(QStringLiteral("Comparar com exame anterior (K)"));
 
@@ -940,6 +1167,8 @@ void MainWindow::showShortcuts()
         "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
+        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
+        "Alt+4 média · [ ] espessura<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }
 

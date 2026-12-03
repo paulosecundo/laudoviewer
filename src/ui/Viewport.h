@@ -58,6 +58,10 @@ public:
     // Posição 3D do plano atual (para sincronismo e linhas de referência)
     bool planeInfo(Vec3& origin, Vec3& normal) const;
     void scrollToPosition(const Vec3& p);
+    // Cruz do MPR: ponto em coordenadas do paciente (marcado se estiver perto do plano exibido)
+    void setCrosshair(const Vec3& p) { m_crosshair = p; m_hasCrosshair = true; update(); }
+    void clearCrosshair() { m_hasCrosshair = false; update(); }
+    bool worldAt(const QPoint& screenPos, Vec3& out) const;
     // Posição ao longo de uma normal (sincronismo entre exames diferentes)
     bool currentKey(const Vec3& normal, double& key) const;
     void scrollToKey(const Vec3& normal, double key);
@@ -77,6 +81,7 @@ signals:
     void seriesDropped(Viewport* self, const QString& seriesUid);
     void windowChanged(Viewport* self);
     void viewChanged(Viewport* self);
+    void crosshairMoved(Viewport* self, const Vec3& point);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -109,8 +114,11 @@ private:
     void finishDraft();
     void storeMeasurement(Measurement m);
     void drawMagnifier(QPainter& p);
+    void drawCrosshair(QPainter& p);
 
     StudyPtr m_study;
+    Vec3 m_crosshair;
+    bool m_hasCrosshair = false;
     SeriesPtr m_series;
     ImagePtr m_image;
     int m_index = 0;

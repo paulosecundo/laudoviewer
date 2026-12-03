@@ -33,6 +33,7 @@ Na janela/nível, arrastar na horizontal muda a largura (WW) e na vertical muda 
 | `S` | Seta | arrastar (a ponta fica onde começou) |
 | `Q` | Bidimensional | arrastar o eixo maior; depois arrastar o eixo menor (fica perpendicular automaticamente) |
 | `L` | Lupa | segurar o botão esquerdo; a roda muda a ampliação |
+| `J` | Cruz (MPR) | clicar ou arrastar: os outros planos vão para o ponto |
 | `Del` | Apagar a medida sob o cursor | |
 | `Ctrl+Del` | Apagar todas as medidas da imagem | |
 | `Esc` | Cancelar medida em andamento | |
@@ -65,6 +66,23 @@ paciente também estiver aberto, as páginas 2 e 3 mostram CC e MLO lado a lado 
 Na comparação de TC/RM, o anterior abre na série mais parecida (mesmo plano, descrição e região) e na posição
 relativa equivalente. Ao rolar um, o outro acompanha. Se o alinhamento não estiver bom, desligue a
 sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue. O deslocamento fica fixado.
+
+## Reconstrução (MPR e MIP)
+
+| Tecla | Ação |
+|---|---|
+| `Ctrl+M` | MPR da série ativa: axial, coronal e sagital lado a lado, com a cruz ligada |
+| `J` | cruz: clique num plano e os outros mostram o mesmo ponto |
+| `Alt+1` | corte fino |
+| `Alt+2` | MIP (máxima intensidade): vasos, nódulos pulmonares, calcificações |
+| `Alt+3` | MinIP (mínima intensidade): vias aéreas, enfisema |
+| `Alt+4` | média na espessura (reduz ruído) |
+| `]` / `[` | aumenta / diminui a espessura (1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60 mm) |
+
+Funciona em qualquer viewport: numa série original (ex.: TC de tórax axial), `]` já faz um MIP no próprio plano de
+aquisição, ótimo para procurar nódulos. Medidas, janela, ROIs com HU e linhas de referência funcionam nos planos
+reconstruídos. Exige cortes paralelos de mesmo tamanho (TC/RM); séries com fases misturadas são recusadas com aviso,
+e a inclinação do gantry é corrigida.
 
 ## Painel de medidas e volume
 

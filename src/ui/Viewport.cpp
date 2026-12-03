@@ -128,7 +128,7 @@ void Viewport::setTool(Tool t)
 {
     m_tool = t;
     m_hasDraft = false;
-    setCursor(isMeasurementTool(t) ? Qt::CrossCursor : Qt::ArrowCursor);
+    setCursor(isMeasurementTool(t) || t == Tool::Crosshair ? Qt::CrossCursor : Qt::ArrowCursor);
     update();
 }
 
@@ -391,6 +391,35 @@ void Viewport::scrollToPosition(const Vec3& p)
         setIndex(best);
 }
 
+bool Viewport::worldAt(const QPoint& screenPos, Vec3& out) const
+{
+    if (!m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
+        return false;
+    const QPointF ip = screenToImage(screenPos);
+    out = m_image->position + m_image->rowDir * (ip.x() * m_image->spacingX) + m_image->colDir * (ip.y() * m_image->spacingY);
+    return true;
+}
+
+void Viewport::drawCrosshair(QPainter& p)
+{
+    if (!m_hasCrosshair || !m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
+        return;
+    const Vec3 n = m_image->rowDir.cross(m_image->colDir).normalized();
+    const Vec3 d = m_crosshair - m_image->position;
+    const double tol = std::max(m_image->sliceThickness, 1.0); // só no corte que contém o ponto
+    if (std::abs(d.dot(n)) > tol)
+        return;
+    const QPointF ip(d.dot(m_image->rowDir) / m_image->spacingX, d.dot(m_image->colDir) / m_image->spacingY);
+    const QPointF c = imageToScreen().map(ip);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(QColor(80, 255, 120), 1.5));
+    const double g = 6, l = 22;
+    p.drawLine(QPointF(c.x() - l, c.y()), QPointF(c.x() - g, c.y()));
+    p.drawLine(QPointF(c.x() + g, c.y()), QPointF(c.x() + l, c.y()));
+    p.drawLine(QPointF(c.x(), c.y() - l), QPointF(c.x(), c.y() - g));
+    p.drawLine(QPointF(c.x(), c.y() + g), QPointF(c.x(), c.y() + l));
+}
+
 // ---------------------------------------------------------------- desenho
 
 void Viewport::ensureRendered()
@@ -417,6 +446,7 @@ void Viewport::paintEvent(QPaintEvent*)
         p.setRenderHint(QPainter::Antialiasing, true);
         if (m_showRefLines)
             drawReferenceLines(p);
+        drawCrosshair(p);
         for (const Measurement& m : MeasurementStore::forImage(imageKey()))
             drawMeasurement(p, m, false);
         if (m_hasDraft)
@@ -895,6 +925,12 @@ void Viewport::mousePressEvent(QMouseEvent* e)
         update();
         return;
     }
+    if (m_image && e->button() == Qt::LeftButton && m_dragTool == Tool::Crosshair) {
+        Vec3 w;
+        if (worldAt(e->pos(), w))
+            emit crosshairMoved(this, w);
+        return;
+    }
     if (!m_image || e->button() != Qt::LeftButton || !isMeasurementTool(m_dragTool))
         return;
 
@@ -954,6 +990,12 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     }
     if (m_dragButton == Qt::NoButton || !m_image)
         return;
+    if (m_dragTool == Tool::Crosshair) {
+        Vec3 w;
+        if (m_dragButton == Qt::LeftButton && worldAt(e->pos(), w))
+            emit crosshairMoved(this, w);
+        return;
+    }
 
     switch (m_dragTool) {
     case Tool::WindowLevel: {
@@ -987,7 +1029,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
 {
     if (m_magnifying && e->button() == Qt::LeftButton) {
         m_magnifying = false;
-        setCursor(isMeasurementTool(m_tool) ? Qt::CrossCursor : Qt::ArrowCursor);
+        setCursor(isMeasurementTool(m_tool) || m_tool == Tool::Crosshair ? Qt::CrossCursor : Qt::ArrowCursor);
         update();
     }
     if (e->button() == m_dragButton && m_hasDraft && m_draft.type == Tool::Bidimensional) {

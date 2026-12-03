@@ -1,6 +1,8 @@
 #pragma once
 #include <QMainWindow>
+#include <QHash>
 #include <QSet>
+#include <functional>
 #include <QVector>
 #include <atomic>
 #include <memory>
@@ -44,6 +46,13 @@ public:
     void setSyncWindow(bool on);
     void setSyncZoom(bool on);
 
+    // Reconstrução (MPR / MIP)
+    // Monta o volume da série do viewport ativo e mostra axial, coronal e sagital. Assíncrono: emite mprReady.
+    void openMpr();
+    // Espessura e modo da reconstrução no viewport ativo (converte a série original no "plano original").
+    void setSlab(int mode, double thicknessMm);
+    void stepSlabThickness(int direction);
+
     // Banco de exames e rede
     StudyDatabase* studyDatabase() const { return m_db.get(); }
     StoreServer* storeServer() const { return m_server; }
@@ -54,6 +63,7 @@ signals:
     void loadFinished();
     // Busca automática do exame anterior no PACS terminou (studyUid vazio = nada baixado)
     void priorFetchFinished(const QString& studyUid, const QString& message);
+    void mprReady(bool ok, const QString& error);
 
 protected:
     void dragEnterEvent(QDragEnterEvent*) override;
@@ -87,6 +97,9 @@ private:
     void onStudiesReceived(const QStringList& studyUids, int images, const QString& callingAe);
     void fetchPriorFor(const StudyPtr& study);
     bool ensureServerFor(const DicomNode& node, QString* error);
+    void withVolume(const SeriesPtr& series, const std::function<void(int volumeId)>& then);
+    void replaceSeries(Viewport* v, const SeriesPtr& series);
+    void onCrosshair(Viewport* v, const Vec3& point);
 
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;
@@ -118,6 +131,8 @@ private:
     QSet<QString> m_priorChecked;   // estudos cujo anterior já foi procurado nesta sessão
     bool m_fetchingPrior = false;
     bool m_loadingPrior = false;
+    QHash<QString, int> m_volumes;  // série de origem → volume registrado no MPR
+    bool m_buildingVolume = false;
 
     std::vector<HangingPage> m_pages;
     int m_pageIndex = -1;

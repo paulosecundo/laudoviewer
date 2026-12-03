@@ -39,12 +39,12 @@
 - [ ] Limpeza automática da biblioteca (apagar exames com mais de N dias)
 - [ ] JPEG 2000 / HTJ2K (OpenJPEG): hoje esses exames são recusados no recebimento
 
-## Fase 4: avançado (VTK)
+## Fase 4: avançado (em andamento)
 
-- [ ] MPR ortogonal com crosshair
-- [ ] MPR oblíquo e curvo
-- [ ] MIP / MinIP / AvgIP com slab espesso
-- [ ] Renderização de volume 3D com presets
+- [x] MPR ortogonal com cruz (v0.6, sem VTK: reconstrução própria, com correção de gantry inclinado)
+- [x] MIP / MinIP / média com espessura ajustável, também no plano de aquisição
+- [ ] MPR oblíquo (girar o plano) e curvo
+- [ ] Renderização de volume 3D com presets (VTK ou ray casting próprio)
 - [ ] Enhanced CT/MR (multiframe com functional groups)
 - [ ] RM: mapa ADC, curvas de realce
 - [ ] Segmentação e volumetria
