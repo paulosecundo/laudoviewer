@@ -64,6 +64,10 @@ public:
     // Dinâmico: curva de realce da última ROI (elipse ou retângulo) da imagem atual, em todas as fases.
     // Emite curveReady com a janela (ou nullptr e a mensagem de erro).
     void showEnhancementCurve();
+    // Dinâmico: subtração automática (cada fase − 1ª) e mapas coloridos (pico, wash-in, washout, tipo de curva).
+    // Emitem dceSeriesReady com o número de séries criadas (0 e a mensagem em caso de erro).
+    void openSubtraction() { computeDce(false); }
+    void openDceMaps() { computeDce(true); }
 
     // Banco de exames e rede
     StudyDatabase* studyDatabase() const { return m_db.get(); }
@@ -79,6 +83,7 @@ signals:
     void volume3DReady(Volume3DWindow* window, const QString& error);
     void adcReady(bool ok, const QString& error);
     void curveReady(EnhancementCurveDialog* dialog, const QString& error);
+    void dceSeriesReady(int count, const QString& error);
 
 protected:
     void dragEnterEvent(QDragEnterEvent*) override;
@@ -86,6 +91,7 @@ protected:
     void closeEvent(QCloseEvent*) override;
 
 private:
+    void computeDce(bool maps);
     void buildUi();
     void buildActions();
     void setActive(Viewport* v);

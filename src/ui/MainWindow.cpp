@@ -496,6 +496,67 @@ void MainWindow::showEnhancementCurve()
     emit curveReady(dlg, {});
 }
 
+void MainWindow::computeDce(bool maps)
+{
+    const QString what = maps ? QStringLiteral("Mapas do dinâmico") : QStringLiteral("Subtração");
+    auto fail = [this](const QString& msg) {
+        statusBar()->showMessage(msg, 10000);
+        emit dceSeriesReady(0, msg);
+    };
+    Viewport* v = m_active;
+    if (!v || !v->series() || !v->study())
+        return fail(QStringLiteral("%1: abra uma fase do dinâmico").arg(what));
+    const StudyPtr study = v->study();
+    SeriesPtr src = v->series();
+    const QString origin = perfusion::derivedSourceUid(src->seriesUid); // já é subtração ou mapa: usa a origem
+    if (!origin.isEmpty())
+        for (const SeriesPtr& s : study->series)
+            if (s->seriesUid == origin)
+                src = s;
+    const std::vector<perfusion::Phase> phases = perfusion::findPhases(*study, src);
+    const size_t need = maps ? 3 : 2;
+    if (phases.size() < need)
+        return fail(QStringLiteral("%1: são necessárias pelo menos %2 fases do dinâmico com os mesmos cortes (encontradas: %3)")
+                        .arg(what)
+                        .arg(need)
+                        .arg(phases.size()));
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    using Out = std::pair<std::vector<SeriesPtr>, QString>;
+    auto* watcher = new QFutureWatcher<Out>(this);
+    connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, v, study, maps, what, fail]() {
+        QApplication::restoreOverrideCursor();
+        const Out r = watcher->result();
+        watcher->deleteLater();
+        if (r.first.empty())
+            return fail(QStringLiteral("%1: %2").arg(what, r.second));
+        // Substitui resultados anteriores das mesmas fases
+        auto& list = study->series;
+        for (const SeriesPtr& n : r.first)
+            list.erase(std::remove_if(list.begin(), list.end(),
+                                      [&](const SeriesPtr& s) { return s->seriesUid == n->seriesUid; }),
+                       list.end());
+        list.insert(list.end(), r.first.begin(), r.first.end());
+        m_browser->setStudies(m_studies);
+        // Mostra o tipo de curva (mapas) ou a primeira subtração, no mesmo corte
+        const SeriesPtr show = maps ? r.first.back() : r.first.front();
+        Vec3 origin, normal;
+        const bool hadPlane = v->planeInfo(origin, normal);
+        v->setSeries(study, show, int(show->images.size()) / 2);
+        if (hadPlane)
+            v->scrollToPosition(origin);
+        statusBar()->showMessage(maps ? QStringLiteral("Mapas do dinâmico: pico, wash-in, washout e tipo de curva no navegador "
+                                                       "de séries. Tipo: I azul, II amarelo, III vermelho.")
+                                      : QStringLiteral("Subtração: %1 séries no navegador de séries.").arg(r.first.size()),
+                                 10000);
+        emit dceSeriesReady(int(r.first.size()), {});
+    });
+    watcher->setFuture(QtConcurrent::run([phases, maps]() {
+        QString err;
+        std::vector<SeriesPtr> s = maps ? perfusion::parametricMaps(phases, &err) : perfusion::subtractions(phases, &err);
+        return Out(s, err);
+    }));
+}
+
 QList<Viewport*> MainWindow::mprViewports(int volumeId) const
 {
     QList<Viewport*> out;
@@ -958,6 +1019,10 @@ void MainWindow::buildActions()
                      &MainWindow::openAdc);
     recon->addAction(QStringLiteral("Curva de realce da ROI (dinâmico)"), QKeySequence(QStringLiteral("Ctrl+Shift+C")), this,
                      &MainWindow::showEnhancementCurve);
+    recon->addAction(QStringLiteral("Subtração automática (dinâmico)"), QKeySequence(QStringLiteral("Ctrl+Shift+S")), this,
+                     &MainWindow::openSubtraction);
+    recon->addAction(QStringLiteral("Mapas coloridos do dinâmico (pico, wash-in, washout, tipo)"),
+                     QKeySequence(QStringLiteral("Ctrl+Shift+D")), this, &MainWindow::openDceMaps);
     recon->addSeparator();
     recon->addAction(QStringLiteral("Aumentar espessura"), QKeySequence(QStringLiteral("]")), this,
                      [this]() { stepSlabThickness(+1); });
@@ -1434,7 +1499,7 @@ void MainWindow::showShortcuts()
         "F maximizar · F11 tela cheia · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
-        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
+        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }

@@ -96,6 +96,8 @@ outro plano, obtém-se um oblíquo duplo. Ao girar, o zoom do plano girado volta
 |---|---|
 | `Ctrl+Shift+A` | **mapa ADC** da difusão aberta |
 | `Ctrl+Shift+C` | **curva de realce** da última elipse ou retângulo da imagem, em todas as fases do dinâmico |
+| `Ctrl+Shift+S` | **subtração automática**: cada fase do dinâmico menos a primeira |
+| `Ctrl+Shift+D` | **mapas coloridos** do dinâmico: pico, wash-in, washout e tipo de curva |
 
 **Mapa ADC:** abra qualquer série da difusão (b 0, b 1000...). O programa procura no exame as séries com os outros
 valores de b e os mesmos cortes, faz o ajuste por pixel com todos os valores de b e acrescenta "Mapa ADC" à lista de
@@ -109,6 +111,22 @@ GE e Philips.
 subtrações e MIP ficam de fora). A janela mostra o gráfico, a tabela por fase e a classificação de Kuhl:
 realce inicial (até 2 min) lento, médio ou rápido, e curva tipo I (persistente), II (platô) ou III (washout).
 "Copiar para o laudo" copia a frase. Confira se a lesão não se moveu entre as fases.
+
+**Subtração:** em qualquer fase do dinâmico, `Ctrl+Shift+S` cria "SUB fase 2 − fase 1", "SUB fase 3 − fase 1"...
+no navegador de séries. Movimento entre as fases aparece como borda clara/escura nas interfaces.
+
+**Mapas coloridos:** `Ctrl+Shift+D` calcula, pixel a pixel e com a mesma regra da curva, quatro séries sobre a
+anatomia da fase inicial:
+
+- *Pico de realce* e *wash-in* (realce inicial, até 2 min): de vermelho escuro (pouco) a amarelo e branco (200% ou
+  mais). Abaixo do início da janela aparece só a anatomia; a janela (W/L) muda a escala, como de costume.
+- *Washout* (variação da última fase em relação à inicial): vermelho = queda (washout), amarelo = platô,
+  azul = subida. Janela de −30% a +30%.
+- *Tipo de curva*: I azul, II amarelo, III vermelho; a sonda mostra o tipo.
+
+O fundo e os pixels com pico abaixo de 10% ficam sem cor; washout e tipo só aparecem onde o realce inicial é ≥ 50%,
+para não colorir ruído. A elipse nos mapas mede só os pixels com valor. Repetir o comando substitui os mapas
+anteriores. Os mapas orientam; a classificação da lesão continua sendo a da curva da ROI e da morfologia.
 
 ## Volume 3D
 

@@ -108,6 +108,8 @@ RoiStats roiStats(const Measurement& m, const LoadedImage& img)
                 continue;
             }
             const double v = img.valueAt(x, y);
+            if (std::isnan(v))   // mapas calculados: pixel sem valor (fundo)
+                continue;
             if (s.count == 0) {
                 s.min = s.max = v;
             } else {
@@ -182,7 +184,8 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
                     const QColor c = img.color.pixelColor(x, y);
                     out << QStringLiteral("RGB %1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue());
                 } else {
-                    out << num(img.valueAt(x, y), 0) + u;
+                    const double v = img.valueAt(x, y);
+                    out << (std::isnan(v) ? QStringLiteral("sem valor") : num(v, 0) + u);
                 }
             }
         }

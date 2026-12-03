@@ -32,7 +32,7 @@
 │ Mpr          ─ volume, MPR (também oblíquo), MIP/MinIP/média    │
 │ MrMetadata   ─ valor de b, horário, fase; mesma pilha de cortes  │
 │ Diffusion    ─ mapa ADC                                         │
-│ Perfusion    ─ fases do dinâmico, curva de realce, tipo I/II/III │
+│ Perfusion    ─ fases do dinâmico, curva, subtração, mapas        │
 │ DerivedImages ─ imagens calculadas em memória (caminho calc:)   │
 │ VolumeRender ─ 3D: grade reamostrada, ray casting, presets      │
 └─────────────────────────────────────────────────────────────────┘
@@ -60,6 +60,7 @@
 | Rede | `DcmSCU` e `DcmSCP` do DCMTK; o servidor roda numa `QThread` | Testado contra o `dcmqrscp` do próprio DCMTK |
 | Recebimento | aceita só sintaxes que o programa abre (inclui JPEG 2000; HTJ2K se o DCMTK conhecer) | O remetente converte ou avisa, em vez de chegar imagem que não abre |
 | JPEG 2000 | quadros extraídos do Pixel Data encapsulado e decodificados com o OpenJPEG | O DCMTK livre não traz esse codec; os arquivos ficam guardados como chegaram |
+| Mapas coloridos | `LoadedImage` com tabela de cores e imagem de fundo; pixel sem valor = NaN | Um só caminho de desenho e medida: a ROI ignora o NaN e o fundo mostra a anatomia |
 
 ## Fluxo ao abrir uma pasta
 

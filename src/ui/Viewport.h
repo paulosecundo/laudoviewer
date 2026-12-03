@@ -113,6 +113,7 @@ private:
     void drawCaption(QPainter& p);
     void drawOrientation(QPainter& p);
     void drawScaleBar(QPainter& p);
+    void drawColorBar(QPainter& p);   // legenda dos mapas coloridos
     void drawMeasurement(QPainter& p, const Measurement& m, bool draft);
     void drawReferenceLines(QPainter& p);
     void drawTextBlock(QPainter& p, const QStringList& lines, Qt::Alignment align);

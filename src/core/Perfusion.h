@@ -1,5 +1,6 @@
 #pragma once
 #include <QString>
+#include <atomic>
 #include <vector>
 #include "DicomModel.h"
 
@@ -38,5 +39,24 @@ struct Analysis {
 // Classificação de Kuhl: após o realce inicial, subida > 10% = persistente (I), ±10% = platô (II),
 // queda > 10% = washout (III). Precisa de pelo menos 3 fases e sinal basal positivo.
 Analysis analyze(const std::vector<CurvePoint>& curve);
+
+// Subtração automática: cada fase pós-contraste menos a primeira (pré). Séries calculadas ("SUB fase k − fase 1"),
+// com uid "subN:<uid da 1ª fase>", na ordem das fases.
+std::vector<SeriesPtr> subtractions(const std::vector<Phase>& phases, QString* error = nullptr,
+                                    std::atomic<int>* progress = nullptr);
+
+// Mapas paramétricos coloridos, pixel a pixel, com a mesma regra da curva da ROI (analyze), sobre a anatomia da
+// fase inicial:
+//  - pico de realce (%), wash-in (realce inicial, %): tabela "Hot", janela 0–200%;
+//  - washout (variação tardia, %): vermelho = queda, azul = subida, janela −30% a +30%;
+//  - tipo de curva: I azul, II amarelo, III vermelho.
+// Fundo (sinal da 1ª fase abaixo de 5% do percentil 99) e pixels com pico < 10% ficam sem valor (NaN);
+// washout e tipo só onde o realce inicial é ≥ minInitialPct. Uids "dce-pico:", "dce-washin:", "dce-washout:",
+// "dce-tipo:" + uid da 1ª fase.
+std::vector<SeriesPtr> parametricMaps(const std::vector<Phase>& phases, QString* error = nullptr,
+                                      std::atomic<int>* progress = nullptr, double minInitialPct = 50);
+
+// Para uma série calculada (subtração ou mapa), o uid da 1ª fase de origem; vazio se não for uma delas.
+QString derivedSourceUid(const QString& seriesUid);
 
 } // namespace perfusion

@@ -11,6 +11,7 @@
 #include "core/ImageCache.h"
 #include "core/MrMetadata.h"
 #include "core/Perfusion.h"
+#include "core/Render.h"
 #include "ui/EnhancementCurveDialog.h"
 #include "ui/Measurement.h"
 #include <QTableWidget>
@@ -307,6 +308,121 @@ private slots:
         QTRY_COMPARE(ready.count(), 2);
         QVERIFY(ready.at(1).at(0).toBool());
         QCOMPARE(int(w.studies()[0]->series.size()), 4);
+    }
+    void dceSubtractionAndMaps()
+    {
+        auto studies = DicomIndexer::index(DicomIndexer::collectFiles({m_dir.filePath(QStringLiteral("dce1"))})).studies;
+        const StudyPtr st = studies[0];
+        const auto phases = perfusion::findPhases(*st, st->series[0]);
+        QCOMPARE(int(phases.size()), 5);
+
+        // Subtração: fases 2 a 5 menos a 1
+        QString err;
+        const auto subs = perfusion::subtractions(phases, &err);
+        QVERIFY2(subs.size() == 4, qPrintable(err));
+        QCOMPARE(subs[1]->description, QStringLiteral("SUB fase 3 − fase 1 — DYN"));
+        QCOMPARE(perfusion::derivedSourceUid(subs[1]->seriesUid), phases.front().series->seriesUid);
+        const ImagePtr s3 = ImageCache::instance().get(subs[1]->images[1], &err);
+        QVERIFY2(s3, qPrintable(err));
+        QCOMPARE(s3->valueAt(10, 10), 200.f);   // lesão 300 − 100
+        QCOMPARE(s3->valueAt(22, 10), 50.f);    // tecido 150 − 100
+        QCOMPARE(s3->valueAt(2, 2), 0.f);       // fundo
+        // Subtrações não viram fases
+        StudyInfo withSubs = *st;
+        withSubs.series.insert(withSubs.series.end(), subs.begin(), subs.end());
+        QCOMPARE(int(perfusion::findPhases(withSubs, st->series[0]).size()), 5);
+
+        // Mapas
+        const auto maps = perfusion::parametricMaps(phases, &err);
+        QVERIFY2(maps.size() == 4, qPrintable(err));
+        QVERIFY(maps[0]->seriesUid.startsWith(QStringLiteral("dce-pico:")));
+        QVERIFY(maps[3]->seriesUid.startsWith(QStringLiteral("dce-tipo:")));
+        QCOMPARE(int(maps[3]->images.size()), 3);
+        auto img = [&](int k) { return ImageCache::instance().get(maps[size_t(k)]->images[0], &err); };
+        const ImagePtr peak = img(0), washIn = img(1), washOut = img(2), type = img(3);
+        QVERIFY(peak && washIn && washOut && type);
+        QCOMPARE(peak->valueAt(10, 10), 200.f);
+        QCOMPARE(washIn->valueAt(10, 10), 200.f);   // fase de 120 s
+        QCOMPARE(washOut->valueAt(10, 10), -20.f);  // 300 → 240
+        QCOMPARE(type->valueAt(10, 10), 3.f);       // washout
+        QCOMPARE(peak->valueAt(22, 10), 90.f);
+        QCOMPARE(type->valueAt(22, 10), 1.f);       // persistente
+        QVERIFY(std::isnan(peak->valueAt(2, 2)));   // sem realce: sem valor
+        QVERIFY(std::isnan(type->valueAt(2, 2)));
+        QCOMPARE(type->colormap, Colormap::CurveType);
+        QVERIFY(type->underlay);
+
+        // Renderização: lesão vermelha, tecido azul, fundo em cinza (anatomia)
+        const QImage r = render::applyWindow(*type, type->windowCenter, type->windowWidth, false);
+        QCOMPARE(r.pixel(10, 10), render::colormapColor(Colormap::CurveType, 3));
+        QCOMPARE(r.pixel(22, 10), render::colormapColor(Colormap::CurveType, 1));
+        const QColor bg = r.pixelColor(2, 2);
+        QVERIFY(bg.red() == bg.green() && bg.green() == bg.blue());
+        const QImage hot = render::applyWindow(*peak, 100, 200, false);
+        const QColor lesion = hot.pixelColor(10, 10);
+        QVERIFY(lesion.red() == 255 && lesion.blue() == 255);   // topo da janela: branco
+
+        // ROI no mapa ignora os pixels sem valor
+        const measure::RoiStats rs = measure::roiStats(Measurement(Tool::Rectangle, {QPointF(0, 8), QPointF(16, 16)}), *peak);
+        QCOMPARE(rs.count, 64);
+        QCOMPARE(rs.mean, 200.0);
+    }
+
+    void dceInterface()
+    {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("dce"))});
+        QVERIFY(loaded.wait(20000));
+        QSignalSpy ready(&w, &MainWindow::dceSeriesReady);
+        Viewport* v = w.activeViewport();
+        QTRY_VERIFY(v->currentImage());
+        w.openSubtraction();
+        QTRY_COMPARE(ready.count(), 1);
+        QCOMPARE(ready.at(0).at(0).toInt(), 4);
+        QCOMPARE(int(w.studies()[0]->series.size()), 9);
+        QVERIFY(v->series()->seriesUid.startsWith(QStringLiteral("sub2:")));
+        // A partir da subtração, os mapas usam as fases de origem
+        w.openDceMaps();
+        QTRY_COMPARE(ready.count(), 2);
+        QCOMPARE(ready.at(1).at(0).toInt(), 4);
+        QCOMPARE(int(w.studies()[0]->series.size()), 13);
+        QVERIFY(v->series()->seriesUid.startsWith(QStringLiteral("dce-tipo:")));
+        QVERIFY2(v->series()->description.endsWith(QStringLiteral("— DYN")), qPrintable(v->series()->description));
+        QTRY_VERIFY(v->currentImage());
+        QCOMPARE(v->currentImage()->colormap, Colormap::CurveType);
+        if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_DCE"))
+            w.grab().save(qEnvironmentVariable("LAUDO_SHOT_DCE"));
+        if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_DCE_PICO")) {
+            const auto& list = w.studies()[0]->series;
+            v->setSeries(w.studies()[0], list[list.size() - 4], 1);
+            QTRY_VERIFY(v->currentImage() && v->currentImage()->colormap == Colormap::Hot);
+            w.grab().save(qEnvironmentVariable("LAUDO_SHOT_DCE_PICO"));
+        }
+        // Repetir substitui em vez de duplicar
+        w.openDceMaps();
+        QTRY_COMPARE(ready.count(), 3);
+        QCOMPARE(int(w.studies()[0]->series.size()), 13);
+    }
+
+    void dceNeedsPhases()
+    {
+        MainWindow w;
+        w.resize(800, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("dwi"))});
+        QVERIFY(loaded.wait(20000));
+        QTRY_VERIFY(w.activeViewport()->currentImage());
+        QSignalSpy ready(&w, &MainWindow::dceSeriesReady);
+        w.openDceMaps();
+        QCOMPARE(ready.count(), 1);
+        QCOMPARE(ready.at(0).at(0).toInt(), 0);
+        QVERIFY(ready.at(0).at(1).toString().contains(QStringLiteral("fases")));
     }
 };
 

@@ -485,6 +485,7 @@ void Viewport::paintEvent(QPaintEvent*)
             drawMeasurement(p, m_draft, true);
         drawOrientation(p);
         drawScaleBar(p);
+        drawColorBar(p);
         if (appSettings().showOverlay)
             drawOverlay(p);
         drawCaption(p);
@@ -748,6 +749,51 @@ void Viewport::drawScaleBar(QPainter& p)
     p.drawText(QPointF(leftSide ? x : x - tw - 2, y1 + 14), label);
 }
 
+void Viewport::drawColorBar(QPainter& p)
+{
+    if (m_image->colormap == Colormap::None)
+        return;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, false);
+    QFont f = font();
+    f.setPointSizeF(8);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    const int bw = 10;
+    const int x0 = width() - 28;
+    if (m_image->colormap == Colormap::CurveType) {
+        const char* names[] = {"III", "II", "I"};
+        int y = std::max(90, int(height() * 0.2));   // acima da régua (que ocupa o centro)
+        for (int k = 0; k < 3; ++k) {
+            p.fillRect(QRect(x0, y, bw, 12), QColor::fromRgb(render::colormapColor(Colormap::CurveType, 3 - k)));
+            p.setPen(QColor(220, 220, 220));
+            const QString t = QString::fromLatin1(names[k]);
+            p.drawText(QPointF(x0 - fm.horizontalAdvance(t) - 4, y + fm.ascent()), t);
+            y += 16;
+        }
+        p.restore();
+        return;
+    }
+    const int y0 = std::max(90, int(height() * 0.12)), y1 = int(height() * 0.32);
+    if (y1 - y0 < 30) {
+        p.restore();
+        return;
+    }
+    for (int y = y0; y <= y1; ++y) {
+        const double t = 1.0 - double(y - y0) / (y1 - y0);
+        p.setPen(QColor::fromRgb(render::colormapColor(m_image->colormap, t)));
+        p.drawLine(x0, y, x0 + bw, y);
+    }
+    p.setPen(QColor(220, 220, 220));
+    p.drawRect(QRect(x0, y0, bw, y1 - y0));
+    const QString u = m_image->units.isEmpty() || m_image->units == QLatin1String("%") ? m_image->units
+                                                                                       : QLatin1Char(' ') + m_image->units;
+    const QString hi = num(m_wc + m_ww / 2, 0) + u, lo = num(m_wc - m_ww / 2, 0) + u;
+    p.drawText(QPointF(x0 - fm.horizontalAdvance(hi) - 4, y0 + fm.ascent() / 2.0), hi);
+    p.drawText(QPointF(x0 - fm.horizontalAdvance(lo) - 4, y1 + fm.ascent() / 2.0), lo);
+    p.restore();
+}
+
 void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
 {
     if (m.pts.isEmpty())
@@ -923,7 +969,14 @@ void Viewport::updateCursorInfo(const QPoint& pos)
         const QColor c = m_image->color.pixelColor(x, y);
         v = QStringLiteral("RGB %1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue());
     } else {
-        v = num(m_image->valueAt(x, y), 1) + (m_image->units.isEmpty() ? QString() : QLatin1Char(' ') + m_image->units);
+        const double val = m_image->valueAt(x, y);
+        if (std::isnan(val))
+            v = QStringLiteral("sem valor");
+        else if (m_image->colormap == Colormap::CurveType)
+            v = std::lround(val) == 1 ? QStringLiteral("tipo I") : std::lround(val) == 2 ? QStringLiteral("tipo II")
+                                                                                        : QStringLiteral("tipo III");
+        else
+            v = num(val, 1) + (m_image->units.isEmpty() ? QString() : QLatin1Char(' ') + m_image->units);
     }
     emit cursorInfo(QStringLiteral("X: %1  Y: %2   Valor: %3").arg(x).arg(y).arg(v));
 }

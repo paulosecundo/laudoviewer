@@ -5,6 +5,11 @@
 #include <vector>
 #include "Vec3.h"
 
+// Tabela de cores para mapas calculados (dinâmico de RM). None = escala de cinza.
+// Hot: vermelho escuro → amarelo → branco; abaixo do início da janela mostra a anatomia.
+// Diverging: vermelho (baixo) → amarelo → azul (alto). CurveType: 1 azul, 2 amarelo, 3 vermelho (sem janela).
+enum class Colormap { None, Hot, Diverging, CurveType };
+
 // Imagem decodificada (um quadro) com os metadados necessários para exibição e medidas.
 struct LoadedImage {
     int width = 0, height = 0;
@@ -33,6 +38,10 @@ struct LoadedImage {
     double sliceLocation = 0;
     QString laterality, viewPosition, units, photometric;
     double frameTimeMs = 0;
+
+    // Mapas coloridos: pixels sem valor (NaN) mostram a imagem de fundo (anatomia) em cinza
+    Colormap colormap = Colormap::None;
+    std::shared_ptr<const LoadedImage> underlay;
 
     size_t byteSize() const;
     bool contains(int x, int y) const { return x >= 0 && y >= 0 && x < width && y < height; }

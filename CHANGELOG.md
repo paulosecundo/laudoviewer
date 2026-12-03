@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.0] — 2026-12-03
+
+- **Subtração automática** do dinâmico (`Ctrl+Shift+S`): cada fase pós-contraste menos a primeira, em novas séries
+  "SUB fase k − fase 1", com janela do zero ao realce máximo.
+- **Mapas coloridos do dinâmico** (`Ctrl+Shift+D`), pixel a pixel e sobre a anatomia: pico de realce (%), wash-in
+  (realce inicial, %), washout (variação tardia, %: vermelho = queda, azul = subida) e tipo de curva (I azul,
+  II amarelo, III vermelho), com a mesma regra da curva da ROI. Fundo e pixels sem realce ficam transparentes;
+  washout e tipo só onde o realce inicial é ≥ 50%. Legenda de cores no canto da imagem.
+- A ROI e a sonda nos mapas ignoram os pixels sem valor.
+- Testes novos em `mr_test`.
+
 ## [0.12.0] — 2026-12-03
 
 - **Mapa ADC** (`Ctrl+Shift+A`): a partir das séries de difusão com 2 ou mais valores de b e os mesmos cortes, ajuste

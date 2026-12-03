@@ -50,7 +50,7 @@
 - [ ] 3D: escultura (apagar região desenhada) e render na GPU para volumes grandes
 - [x] Enhanced CT/MR (multiframe com functional groups): geometria, rescale e janela por quadro; fases, valores de b e ecos separados em séries (v0.8)
 - [x] RM: mapa ADC (difusão com 2 ou mais valores de b) e curva de realce da ROI no dinâmico, com tipo I/II/III (v0.12)
-- [ ] RM: mapas paramétricos do dinâmico (pico, wash-in, washout em cores) e subtração automática
+- [x] RM: mapas paramétricos do dinâmico (pico, wash-in, washout e tipo de curva em cores) e subtração automática (v0.13)
 - [ ] Segmentação e volumetria
 
 ## Fase 5: laudo e inteligência
