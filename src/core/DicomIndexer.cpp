@@ -1,0 +1,191 @@
+#include "DicomIndexer.h"
+#include "DicomUtils.h"
+
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QHash>
+#include <QSet>
+#include <algorithm>
+#include <set>
+
+using namespace dicomutil;
+
+QStringList DicomIndexer::collectFiles(const QStringList& paths)
+{
+    QStringList files;
+    for (const QString& p : paths) {
+        QFileInfo fi(p);
+        if (fi.isDir()) {
+            QDirIterator it(p, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (it.hasNext())
+                files << it.next();
+        } else if (fi.isFile()) {
+            files << fi.absoluteFilePath();
+        }
+    }
+    return files;
+}
+
+static bool readOrientation(DcmItem* ds, Vec3& row, Vec3& col)
+{
+    std::vector<double> v;
+    if (!getDoubles(ds, DCM_ImageOrientationPatient, v) || v.size() != 6)
+        return false;
+    row = Vec3(v[0], v[1], v[2]).normalized();
+    col = Vec3(v[3], v[4], v[5]).normalized();
+    return row.length() > 0.5 && col.length() > 0.5;
+}
+
+IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* progress, std::atomic<bool>* cancel)
+{
+    IndexResult result;
+    QHash<QString, StudyPtr> studies;
+    QHash<QString, SeriesPtr> series;
+    std::vector<StudyPtr> studyOrder;
+    QSet<QString> seenInstances; // evita duplicatas (mesmo exame em CD e pasta, cópias comprimidas)
+
+    for (const QString& path : files) {
+        if (cancel && cancel->load())
+            break;
+        if (progress)
+            ++(*progress);
+        ++result.filesScanned;
+
+        if (QFileInfo(path).size() < 64)
+            continue;
+
+        DcmFileFormat ff;
+        // maxReadLength: elementos grandes (pixels) não são carregados na memória
+        if (ff.loadFile(toOFFilename(path), EXS_Unknown, EGL_noChange, 4096).bad())
+            continue;
+
+        OFString mediaSop;
+        ff.getMetaInfo()->findAndGetOFString(DCM_MediaStorageSOPClassUID, mediaSop);
+        if (mediaSop == UID_MediaStorageDirectoryStorage)
+            continue; // DICOMDIR: os arquivos referenciados são encontrados pela varredura
+
+        DcmDataset* ds = ff.getDataset();
+        if (!ds->tagExists(DCM_PixelData))
+            continue; // SR, estados de apresentação etc. (suporte futuro)
+
+        const QString sopUid = getString(ds, DCM_SOPInstanceUID);
+        if (!sopUid.isEmpty()) {
+            if (seenInstances.contains(sopUid))
+                continue;
+            seenInstances.insert(sopUid);
+        }
+
+        const QString cs = getString(ds, DCM_SpecificCharacterSet);
+        QString studyUid = getString(ds, DCM_StudyInstanceUID);
+        QString seriesUid = getString(ds, DCM_SeriesInstanceUID);
+        if (studyUid.isEmpty())
+            studyUid = QStringLiteral("SEM-UID-ESTUDO:") + QFileInfo(path).absolutePath();
+        if (seriesUid.isEmpty())
+            seriesUid = QStringLiteral("SEM-UID-SERIE:") + QFileInfo(path).absolutePath();
+
+        StudyPtr study = studies.value(studyUid);
+        if (!study) {
+            study = std::make_shared<StudyInfo>();
+            study->studyUid = studyUid;
+            study->patientName = formatPersonName(getString(ds, DCM_PatientName, cs));
+            study->patientId = getString(ds, DCM_PatientID, cs);
+            study->patientBirthDate = getString(ds, DCM_PatientBirthDate);
+            study->patientSex = getString(ds, DCM_PatientSex);
+            study->studyDate = getString(ds, DCM_StudyDate);
+            study->studyTime = getString(ds, DCM_StudyTime);
+            study->studyDescription = getString(ds, DCM_StudyDescription, cs);
+            study->accessionNumber = getString(ds, DCM_AccessionNumber, cs);
+            study->institution = getString(ds, DCM_InstitutionName, cs);
+            studies.insert(studyUid, study);
+            studyOrder.push_back(study);
+        }
+
+        SeriesPtr s = series.value(seriesUid);
+        if (!s) {
+            s = std::make_shared<SeriesInfo>();
+            s->seriesUid = seriesUid;
+            s->studyUid = studyUid;
+            s->modality = getString(ds, DCM_Modality);
+            s->description = getString(ds, DCM_SeriesDescription, cs);
+            s->seriesNumber = getInt(ds, DCM_SeriesNumber);
+            s->frameOfReferenceUid = getString(ds, DCM_FrameOfReferenceUID);
+            s->bodyPart = getString(ds, DCM_BodyPartExamined, cs);
+            s->hasOrientation = readOrientation(ds, s->rowDir, s->colDir);
+            if (s->hasOrientation)
+                s->normal = s->rowDir.cross(s->colDir).normalized();
+            series.insert(seriesUid, s);
+            study->series.push_back(s);
+            if (!s->modality.isEmpty() && !study->modalities.contains(s->modality))
+                study->modalities << s->modality;
+        }
+
+        ImageRef ref;
+        ref.filePath = path;
+        ref.sopInstanceUid = sopUid;
+        ref.instanceNumber = getInt(ds, DCM_InstanceNumber);
+        ref.numberOfFrames = std::max(1, getInt(ds, DCM_NumberOfFrames, 1));
+        std::vector<double> pos;
+        if (getDoubles(ds, DCM_ImagePositionPatient, pos) && pos.size() == 3) {
+            ref.hasPosition = true;
+            ref.position = Vec3(pos[0], pos[1], pos[2]);
+        }
+        for (int f = 0; f < ref.numberOfFrames; ++f) {
+            ImageRef fr = ref;
+            fr.frame = f;
+            s->images.push_back(fr);
+            ++result.dicomImages;
+        }
+    }
+
+    for (const StudyPtr& st : studyOrder) {
+        for (const SeriesPtr& s : st->series)
+            sortSeries(*s);
+        std::sort(st->series.begin(), st->series.end(), [](const SeriesPtr& a, const SeriesPtr& b) {
+            return a->seriesNumber < b->seriesNumber;
+        });
+    }
+    std::stable_sort(studyOrder.begin(), studyOrder.end(), [](const StudyPtr& a, const StudyPtr& b) {
+        return a->studyDate + a->studyTime > b->studyDate + b->studyTime; // mais recente primeiro
+    });
+    result.studies = studyOrder;
+    return result;
+}
+
+void DicomIndexer::sortSeries(SeriesInfo& s)
+{
+    auto& imgs = s.images;
+    if (imgs.empty())
+        return;
+
+    bool allPositions = s.hasOrientation;
+    std::set<long long> distinct;
+    for (ImageRef& r : imgs) {
+        if (!r.hasPosition) {
+            allPositions = false;
+            break;
+        }
+        r.sortKey = r.position.dot(s.normal);
+        distinct.insert(static_cast<long long>(std::llround(r.sortKey * 1000)));
+    }
+
+    if (allPositions && distinct.size() > 1) {
+        std::stable_sort(imgs.begin(), imgs.end(), [](const ImageRef& a, const ImageRef& b) {
+            if (a.sortKey != b.sortKey)
+                return a.sortKey < b.sortKey;
+            if (a.instanceNumber != b.instanceNumber)
+                return a.instanceNumber < b.instanceNumber;
+            return a.frame < b.frame;
+        });
+        // Mantém o sentido "natural" da aquisição (o de InstanceNumber crescente)
+        if (imgs.front().instanceNumber > imgs.back().instanceNumber)
+            std::reverse(imgs.begin(), imgs.end());
+    } else {
+        std::stable_sort(imgs.begin(), imgs.end(), [](const ImageRef& a, const ImageRef& b) {
+            if (a.instanceNumber != b.instanceNumber)
+                return a.instanceNumber < b.instanceNumber;
+            if (a.filePath != b.filePath)
+                return a.filePath < b.filePath;
+            return a.frame < b.frame;
+        });
+    }
+}

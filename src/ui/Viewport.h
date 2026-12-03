@@ -1,0 +1,124 @@
+#pragma once
+#include <QImage>
+#include <QPointer>
+#include <QTimer>
+#include <QWidget>
+#include "Measurement.h"
+#include "core/DicomModel.h"
+#include "core/ImageLoader.h"
+
+// Área de visualização 2D: uma série por viewport.
+class Viewport : public QWidget {
+    Q_OBJECT
+public:
+    explicit Viewport(QWidget* parent = nullptr);
+
+    void setSeries(const StudyPtr& study, const SeriesPtr& series, int index = -1);
+    void clear();
+    SeriesPtr series() const { return m_series; }
+    StudyPtr study() const { return m_study; }
+    ImagePtr currentImage() const { return m_image; }
+    const ImageRef* currentRef() const;
+    int index() const { return m_index; }
+    int imageCount() const { return m_series ? int(m_series->images.size()) : 0; }
+
+    void setIndex(int i);
+    void setTool(Tool t);
+    void setActive(bool a);
+    bool isActive() const { return m_active; }
+    void setPeers(const QList<Viewport*>& peers) { m_peers = peers; }
+    void setShowReferenceLines(bool on) { m_showRefLines = on; update(); }
+
+    // Ações de visualização
+    void setWindow(double center, double width);
+    void resetWindow();
+    void toggleInvert();
+    void resetView();
+    void rotate(int degrees);
+    void flipHorizontal();
+    void flipVertical();
+    void toggleCine();
+    bool isPlaying() const { return m_cine.isActive(); }
+    void deleteMeasurementNear(const QPoint& screenPos);
+    void deleteAllMeasurements();
+
+    // Posição 3D do plano atual (para sincronismo e linhas de referência)
+    bool planeInfo(Vec3& origin, Vec3& normal) const;
+    void scrollToPosition(const Vec3& p);
+
+    // Conversões de coordenadas
+    QTransform imageToScreen() const;
+    QPointF screenToImage(const QPointF& p) const;
+
+    // Interação programática (usada nos testes)
+    void addMeasurement(const Measurement& m);
+
+signals:
+    void activated(Viewport* self);
+    void imageChanged(Viewport* self);
+    void cursorInfo(const QString& text);
+    void maximizeRequested(Viewport* self);
+    void seriesDropped(Viewport* self, const QString& seriesUid);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+    void dragEnterEvent(QDragEnterEvent*) override;
+    void dropEvent(QDropEvent*) override;
+
+private:
+    void loadCurrent();
+    void ensureRendered();
+    double fitScale() const;
+    double aspectY() const;
+    void drawOverlay(QPainter& p);
+    void drawOrientation(QPainter& p);
+    void drawScaleBar(QPainter& p);
+    void drawMeasurement(QPainter& p, const Measurement& m, bool draft);
+    void drawReferenceLines(QPainter& p);
+    void drawTextBlock(QPainter& p, const QStringList& lines, Qt::Alignment align);
+    void updateCursorInfo(const QPoint& pos);
+    QString orientationLabel(const Vec3& v) const;
+    bool patientDirections(Vec3& row, Vec3& col) const;
+    QString imageKey() const;
+    void finishDraft();
+
+    StudyPtr m_study;
+    SeriesPtr m_series;
+    ImagePtr m_image;
+    int m_index = 0;
+    QString m_error;
+
+    double m_wc = 0, m_ww = 1;
+    bool m_windowSet = false; // janela ajustada pelo usuário: mantida ao rolar
+    bool m_invert = false;
+    double m_zoom = 1.0;
+    QPointF m_pan;
+    int m_rotation = 0;
+    bool m_flipH = false, m_flipV = false;
+
+    QImage m_rendered;
+    bool m_dirty = true;
+
+    Tool m_tool = Tool::WindowLevel;
+    bool m_active = false;
+    bool m_showRefLines = true;
+    QList<Viewport*> m_peers;
+
+    // Interação do mouse
+    Qt::MouseButton m_dragButton = Qt::NoButton;
+    QPoint m_lastPos, m_pressPos;
+    Tool m_dragTool = Tool::WindowLevel;
+    bool m_hasDraft = false;
+    Measurement m_draft;
+    int m_draftFixed = 0;
+
+    QTimer m_cine;
+    double m_fps = 15;
+};

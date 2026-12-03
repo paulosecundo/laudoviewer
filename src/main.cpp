@@ -1,0 +1,92 @@
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
+#include <QPalette>
+#include <QStyleFactory>
+#include <QTimer>
+
+#include "core/DicomUtils.h"
+#include "ui/MainWindow.h"
+
+static void applyDarkTheme(QApplication& app)
+{
+    app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    QPalette p;
+    p.setColor(QPalette::Window, QColor(37, 37, 38));
+    p.setColor(QPalette::WindowText, QColor(220, 220, 220));
+    p.setColor(QPalette::Base, QColor(25, 25, 26));
+    p.setColor(QPalette::AlternateBase, QColor(45, 45, 48));
+    p.setColor(QPalette::ToolTipBase, QColor(50, 50, 50));
+    p.setColor(QPalette::ToolTipText, QColor(230, 230, 230));
+    p.setColor(QPalette::Text, QColor(220, 220, 220));
+    p.setColor(QPalette::Button, QColor(45, 45, 48));
+    p.setColor(QPalette::ButtonText, QColor(220, 220, 220));
+    p.setColor(QPalette::Highlight, QColor(255, 140, 0));
+    p.setColor(QPalette::HighlightedText, Qt::black);
+    p.setColor(QPalette::Disabled, QPalette::Text, QColor(120, 120, 120));
+    p.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(120, 120, 120));
+    app.setPalette(p);
+}
+
+// Se o DCMTK foi compilado com dicionário externo, usa o dicom.dic ao lado do executável.
+static void configureDicomDictionary()
+{
+    if (!qEnvironmentVariableIsEmpty("DCMDICTPATH"))
+        return;
+    const QString dic = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("dicom.dic"));
+    if (QFileInfo::exists(dic))
+        qputenv("DCMDICTPATH", QDir::toNativeSeparators(dic).toLocal8Bit());
+}
+
+int main(int argc, char* argv[])
+{
+    QApplication app(argc, argv);
+    configureDicomDictionary();
+    QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
+    QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
+    QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    applyDarkTheme(app);
+    dicomutil::registerCodecs();
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Visualizador DICOM para laudo"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument(QStringLiteral("caminhos"), QStringLiteral("Pastas ou arquivos DICOM para abrir"));
+    QCommandLineOption layoutOpt(QStringLiteral("layout"), QStringLiteral("Layout inicial, ex.: 2x2"), QStringLiteral("RxC"));
+    QCommandLineOption shotOpt(QStringLiteral("screenshot"), QStringLiteral("Salva captura da janela e sai (testes)"), QStringLiteral("arquivo"));
+    QCommandLineOption sizeOpt(QStringLiteral("size"), QStringLiteral("Tamanho da janela, ex.: 1600x1000"), QStringLiteral("WxH"));
+    parser.addOptions({layoutOpt, shotOpt, sizeOpt});
+    parser.process(app);
+
+    MainWindow w;
+    if (parser.isSet(sizeOpt)) {
+        const QStringList s = parser.value(sizeOpt).split(QLatin1Char('x'));
+        if (s.size() == 2)
+            w.resize(s[0].toInt(), s[1].toInt());
+    }
+    if (parser.isSet(layoutOpt)) {
+        const QStringList s = parser.value(layoutOpt).split(QLatin1Char('x'));
+        if (s.size() == 2)
+            w.setLayoutGrid(s[0].toInt(), s[1].toInt());
+    }
+    w.show();
+
+    if (parser.isSet(shotOpt)) {
+        const QString out = parser.value(shotOpt);
+        QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, out]() {
+            QTimer::singleShot(2000, &w, [&w, out]() {
+                w.grab().save(out);
+                QApplication::quit();
+            });
+        });
+    }
+    const QStringList paths = parser.positionalArguments();
+    if (!paths.isEmpty())
+        QTimer::singleShot(0, &w, [&w, paths]() { w.loadPaths(paths); });
+
+    const int rc = app.exec();
+    dicomutil::cleanupCodecs();
+    return rc;
+}

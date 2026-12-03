@@ -1,0 +1,58 @@
+name: Build Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Cache do vcpkg
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-${{ hashFiles('vcpkg.json') }}
+
+      - name: Configurar
+        shell: pwsh
+        env:
+          VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/vcpkg-cache,readwrite"
+        run: |
+          New-Item -ItemType Directory -Force "${{ github.workspace }}/vcpkg-cache" | Out-Null
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+
+      - name: Testar
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Empacotar
+        shell: pwsh
+        run: |
+          $dist = "dist/LaudoViewer"
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          Copy-Item build/Release/*.exe, build/Release/*.dll $dist -Exclude ui_smoke.exe
+          windeployqt --release --no-translations "$dist/LaudoViewer.exe"
+          $dic = Get-ChildItem -Recurse build/vcpkg_installed -Filter dicom.dic | Select-Object -First 1
+          if ($dic) { Copy-Item $dic.FullName $dist }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaudoViewer-windows
+          path: dist/LaudoViewer

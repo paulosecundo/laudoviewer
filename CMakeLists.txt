@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(LaudoViewer VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+option(LAUDO_BUILD_TESTS "Compila o teste de interface (Qt Test)" ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
+find_package(DCMTK CONFIG REQUIRED)
+
+set(CORE_SOURCES
+    src/core/Vec3.h
+    src/core/DicomModel.h
+    src/core/DicomUtils.h        src/core/DicomUtils.cpp
+    src/core/DicomIndexer.h      src/core/DicomIndexer.cpp
+    src/core/ImageLoader.h       src/core/ImageLoader.cpp
+    src/core/ImageCache.h        src/core/ImageCache.cpp
+    src/core/Render.h            src/core/Render.cpp
+    src/core/WindowPresets.h
+    src/ui/Measurement.h         src/ui/Measurement.cpp
+    src/ui/Viewport.h            src/ui/Viewport.cpp
+    src/ui/SeriesBrowser.h       src/ui/SeriesBrowser.cpp
+    src/ui/TagDialog.h           src/ui/TagDialog.cpp
+    src/ui/MainWindow.h          src/ui/MainWindow.cpp
+)
+
+# Biblioteca interna: usada pelo executável e pelos testes
+add_library(laudo_core STATIC ${CORE_SOURCES})
+target_include_directories(laudo_core PUBLIC src)
+target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent DCMTK::DCMTK)
+if(MSVC)
+    target_compile_options(laudo_core PUBLIC /utf-8 /W3)
+    target_compile_definitions(laudo_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
+else()
+    target_compile_options(laudo_core PRIVATE -Wall -Wextra)
+endif()
+
+add_executable(LaudoViewer WIN32 src/main.cpp)
+target_link_libraries(LaudoViewer PRIVATE laudo_core)
+
+if(LAUDO_BUILD_TESTS)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    enable_testing()
+    add_executable(ui_smoke tests/ui_smoke.cpp)
+    target_link_libraries(ui_smoke PRIVATE laudo_core Qt6::Test)
+    add_test(NAME ui_smoke COMMAND ui_smoke)
+endif()
+
+# Instalação / implantação no Windows (copia DLLs do Qt com windeployqt)
+install(TARGETS LaudoViewer RUNTIME DESTINATION .)
+if(COMMAND qt_generate_deploy_app_script AND Qt6_VERSION VERSION_GREATER_EQUAL 6.5)
+    qt_generate_deploy_app_script(
+        TARGET LaudoViewer
+        OUTPUT_SCRIPT deploy_script
+        NO_UNSUPPORTED_PLATFORM_ERROR)
+    install(SCRIPT ${deploy_script})
+endif()

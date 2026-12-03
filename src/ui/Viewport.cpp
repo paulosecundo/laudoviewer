@@ -1,0 +1,928 @@
+#include "Viewport.h"
+#include "core/DicomUtils.h"
+#include "core/ImageCache.h"
+#include "core/Render.h"
+#include "core/WindowPresets.h"
+
+#include <QDragEnterEvent>
+#include <QLocale>
+#include <QMimeData>
+#include <QPainter>
+#include <QPainterPath>
+#include <QtMath>
+#include <algorithm>
+#include <cmath>
+
+static const char* kSeriesMime = "application/x-laudoviewer-series";
+
+static QString num(double v, int prec = 1)
+{
+    return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(v, 'f', prec);
+}
+
+Viewport::Viewport(QWidget* parent) : QWidget(parent)
+{
+    setAttribute(Qt::WA_OpaquePaintEvent);
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setAcceptDrops(true);
+    setMinimumSize(120, 120);
+    connect(&m_cine, &QTimer::timeout, this, [this]() {
+        if (imageCount() > 1)
+            setIndex((m_index + 1) % imageCount());
+    });
+}
+
+// ---------------------------------------------------------------- dados
+
+void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int index)
+{
+    m_cine.stop();
+    m_study = study;
+    m_series = series;
+    m_windowSet = false;
+    m_invert = false;
+    m_hasDraft = false;
+    resetView();
+    const int n = imageCount();
+    m_index = index >= 0 ? std::min(index, n - 1) : 0;
+    loadCurrent();
+    if (m_series)
+        ImageCache::instance().prefetch(m_series, m_index);
+    emit imageChanged(this);
+}
+
+void Viewport::clear()
+{
+    m_cine.stop();
+    m_study.reset();
+    m_series.reset();
+    m_image.reset();
+    m_rendered = QImage();
+    update();
+}
+
+const ImageRef* Viewport::currentRef() const
+{
+    if (!m_series || m_index < 0 || m_index >= imageCount())
+        return nullptr;
+    return &m_series->images[m_index];
+}
+
+QString Viewport::imageKey() const
+{
+    const ImageRef* r = currentRef();
+    return r ? r->key() : QString();
+}
+
+void Viewport::setIndex(int i)
+{
+    if (!m_series || imageCount() == 0)
+        return;
+    i = std::clamp(i, 0, imageCount() - 1);
+    if (i == m_index && m_image)
+        return;
+    m_index = i;
+    m_hasDraft = false;
+    loadCurrent();
+    emit imageChanged(this);
+}
+
+void Viewport::loadCurrent()
+{
+    m_error.clear();
+    const ImageRef* ref = currentRef();
+    if (!ref) {
+        m_image.reset();
+        update();
+        return;
+    }
+    QString err;
+    ImagePtr img = ImageCache::instance().get(*ref, &err);
+    if (!img) {
+        m_error = err;
+        m_image.reset();
+    } else {
+        const bool sizeChanged = !m_image || m_image->width != img->width || m_image->height != img->height;
+        m_image = img;
+        if (!m_windowSet) {
+            m_wc = img->hasWindow ? img->windowCenter : img->autoCenter;
+            m_ww = img->hasWindow ? img->windowWidth : img->autoWidth;
+        }
+        if (img->frameTimeMs > 0 && !m_cine.isActive())
+            m_fps = std::clamp(1000.0 / img->frameTimeMs, 1.0, 120.0);
+        if (sizeChanged)
+            m_pan = QPointF();
+    }
+    m_dirty = true;
+    update();
+}
+
+// ---------------------------------------------------------------- estado de exibição
+
+void Viewport::setTool(Tool t)
+{
+    m_tool = t;
+    m_hasDraft = false;
+    setCursor(isMeasurementTool(t) ? Qt::CrossCursor : Qt::ArrowCursor);
+    update();
+}
+
+void Viewport::setActive(bool a)
+{
+    if (m_active == a)
+        return;
+    m_active = a;
+    update();
+}
+
+void Viewport::setWindow(double center, double width)
+{
+    m_wc = center;
+    m_ww = std::max(1.0, width);
+    m_windowSet = true;
+    m_dirty = true;
+    update();
+}
+
+void Viewport::resetWindow()
+{
+    m_windowSet = false;
+    if (m_image) {
+        m_wc = m_image->hasWindow ? m_image->windowCenter : m_image->autoCenter;
+        m_ww = m_image->hasWindow ? m_image->windowWidth : m_image->autoWidth;
+    }
+    m_dirty = true;
+    update();
+}
+
+void Viewport::toggleInvert()
+{
+    m_invert = !m_invert;
+    m_dirty = true;
+    update();
+}
+
+void Viewport::resetView()
+{
+    m_zoom = 1.0;
+    m_pan = QPointF();
+    m_rotation = 0;
+    m_flipH = m_flipV = false;
+    update();
+}
+
+void Viewport::rotate(int degrees)
+{
+    m_rotation = ((m_rotation + degrees) % 360 + 360) % 360;
+    update();
+}
+
+void Viewport::flipHorizontal()
+{
+    m_flipH = !m_flipH;
+    update();
+}
+
+void Viewport::flipVertical()
+{
+    m_flipV = !m_flipV;
+    update();
+}
+
+void Viewport::toggleCine()
+{
+    if (m_cine.isActive())
+        m_cine.stop();
+    else if (imageCount() > 1)
+        m_cine.start(int(1000.0 / m_fps));
+    update();
+}
+
+void Viewport::addMeasurement(const Measurement& m)
+{
+    if (!imageKey().isEmpty()) {
+        MeasurementStore::forImage(imageKey()).append(m);
+        update();
+    }
+}
+
+static double distToSegment(const QPointF& p, const QPointF& a, const QPointF& b)
+{
+    const QPointF ab = b - a;
+    const double len2 = ab.x() * ab.x() + ab.y() * ab.y();
+    double t = len2 > 0 ? ((p - a).x() * ab.x() + (p - a).y() * ab.y()) / len2 : 0;
+    t = std::clamp(t, 0.0, 1.0);
+    const QPointF q = a + ab * t;
+    return std::hypot(p.x() - q.x(), p.y() - q.y());
+}
+
+void Viewport::deleteMeasurementNear(const QPoint& screenPos)
+{
+    auto& list = MeasurementStore::forImage(imageKey());
+    if (list.isEmpty())
+        return;
+    const QTransform t = imageToScreen();
+    int best = -1;
+    double bestDist = 12.0;
+    for (int i = 0; i < list.size(); ++i) {
+        const Measurement& m = list[i];
+        QVector<QPointF> s;
+        if (m.type == Tool::Ellipse || m.type == Tool::Rectangle) {
+            const QRectF r = QRectF(m.pts[0], m.pts[1]).normalized();
+            s = {r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft(), r.topLeft()};
+        } else {
+            s = m.pts;
+        }
+        for (QPointF& p : s)
+            p = t.map(p);
+        double d = s.size() == 1 ? std::hypot(screenPos.x() - s[0].x(), screenPos.y() - s[0].y()) : 1e9;
+        for (int k = 0; k + 1 < s.size(); ++k)
+            d = std::min(d, distToSegment(screenPos, s[k], s[k + 1]));
+        if (d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    list.removeAt(best >= 0 ? best : list.size() - 1);
+    update();
+}
+
+void Viewport::deleteAllMeasurements()
+{
+    MeasurementStore::forImage(imageKey()).clear();
+    update();
+}
+
+// ---------------------------------------------------------------- geometria
+
+double Viewport::aspectY() const
+{
+    if (!m_image || !m_image->hasSpacing || m_image->spacingX <= 0)
+        return 1.0;
+    return m_image->spacingY / m_image->spacingX;
+}
+
+double Viewport::fitScale() const
+{
+    if (!m_image)
+        return 1.0;
+    double w = m_image->width, h = m_image->height * aspectY();
+    if (m_rotation == 90 || m_rotation == 270)
+        std::swap(w, h);
+    return std::min(width() / w, height() / h);
+}
+
+QTransform Viewport::imageToScreen() const
+{
+    QTransform t;
+    if (!m_image)
+        return t;
+    const double s = fitScale() * m_zoom;
+    // Qt aplica as operações na ordem inversa da escrita
+    t.translate(width() / 2.0 + m_pan.x(), height() / 2.0 + m_pan.y());
+    t.scale(m_flipH ? -1 : 1, m_flipV ? -1 : 1);
+    t.rotate(m_rotation);
+    t.scale(s, s * aspectY());
+    t.translate(-m_image->width / 2.0, -m_image->height / 2.0);
+    return t;
+}
+
+QPointF Viewport::screenToImage(const QPointF& p) const
+{
+    return imageToScreen().inverted().map(p);
+}
+
+bool Viewport::planeInfo(Vec3& origin, Vec3& normal) const
+{
+    if (!m_image || !m_image->hasOrientation || !m_image->hasPosition)
+        return false;
+    origin = m_image->position;
+    normal = m_image->rowDir.cross(m_image->colDir).normalized();
+    return true;
+}
+
+void Viewport::scrollToPosition(const Vec3& p)
+{
+    if (!m_series || !m_series->hasOrientation)
+        return;
+    int best = -1;
+    double bestDist = 1e18;
+    for (int i = 0; i < imageCount(); ++i) {
+        const ImageRef& r = m_series->images[i];
+        if (!r.hasPosition)
+            continue;
+        const double d = std::abs((r.position - p).dot(m_series->normal));
+        if (d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    if (best >= 0)
+        setIndex(best);
+}
+
+// ---------------------------------------------------------------- desenho
+
+void Viewport::ensureRendered()
+{
+    if (!m_dirty || !m_image)
+        return;
+    m_rendered = render::applyWindow(*m_image, m_wc, m_ww, m_invert);
+    m_dirty = false;
+}
+
+void Viewport::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    p.fillRect(rect(), Qt::black);
+
+    if (m_image) {
+        ensureRendered();
+        p.save();
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p.setTransform(imageToScreen());
+        p.drawImage(QPointF(0, 0), m_rendered);
+        p.restore();
+
+        p.setRenderHint(QPainter::Antialiasing, true);
+        if (m_showRefLines)
+            drawReferenceLines(p);
+        for (const Measurement& m : MeasurementStore::forImage(imageKey()))
+            drawMeasurement(p, m, false);
+        if (m_hasDraft)
+            drawMeasurement(p, m_draft, true);
+        drawOrientation(p);
+        drawScaleBar(p);
+        drawOverlay(p);
+    } else {
+        p.setPen(QColor(110, 110, 110));
+        const QString msg = !m_error.isEmpty() ? m_error
+                            : m_series ? QStringLiteral("Carregando...")
+                                       : QStringLiteral("Arraste uma série para cá\nou dê duplo clique na lista");
+        p.drawText(rect().adjusted(10, 10, -10, -10), Qt::AlignCenter | Qt::TextWordWrap, msg);
+    }
+
+    p.setRenderHint(QPainter::Antialiasing, false);
+    p.setPen(QPen(m_active ? QColor(255, 170, 0) : QColor(60, 60, 60), m_active ? 2 : 1));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(rect().adjusted(0, 0, -1, -1));
+}
+
+void Viewport::drawTextBlock(QPainter& p, const QStringList& lines, Qt::Alignment align)
+{
+    QFont f = font();
+    f.setPointSizeF(9);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    const int lh = fm.height();
+    const int margin = 6;
+    int y = (align & Qt::AlignBottom) ? height() - margin - lh * int(lines.size()) : margin;
+    for (const QString& line : lines) {
+        if (line.isEmpty())
+            continue;
+        const int w = fm.horizontalAdvance(line);
+        const int x = (align & Qt::AlignRight) ? width() - margin - w : margin;
+        p.setPen(Qt::black);
+        p.drawText(x + 1, y + fm.ascent() + 1, line);
+        p.setPen(QColor(225, 225, 225));
+        p.drawText(x, y + fm.ascent(), line);
+        y += lh;
+    }
+}
+
+void Viewport::drawOverlay(QPainter& p)
+{
+    using namespace dicomutil;
+    const LoadedImage& img = *m_image;
+    QStringList tl, tr, bl, br;
+    if (m_study) {
+        tl << m_study->patientName
+           << (m_study->patientId.isEmpty() ? QString() : QStringLiteral("ID: ") + m_study->patientId);
+        QStringList demo;
+        if (!m_study->patientBirthDate.isEmpty())
+            demo << formatDate(m_study->patientBirthDate);
+        const QString age = formatAge(m_study->patientBirthDate, m_study->studyDate);
+        if (!age.isEmpty())
+            demo << age;
+        if (!m_study->patientSex.isEmpty())
+            demo << m_study->patientSex;
+        tl << demo.join(QStringLiteral("  "));
+        tl << (formatDate(m_study->studyDate) + QLatin1Char(' ') + formatTime(m_study->studyTime)).trimmed();
+        tl << m_study->studyDescription;
+        tr << m_study->institution;
+    }
+    if (m_series) {
+        tr << QStringLiteral("Série %1: %2").arg(m_series->seriesNumber).arg(m_series->description);
+        QString mod = m_series->modality;
+        const QString lv = (img.laterality + QLatin1Char(' ') + img.viewPosition).trimmed();
+        if (!lv.isEmpty())
+            mod += QStringLiteral("  ") + lv;
+        tr << mod;
+        tr << QStringLiteral("Imagem %1 / %2").arg(m_index + 1).arg(imageCount());
+        if (img.sliceThickness > 0)
+            tr << QStringLiteral("Espessura: %1 mm").arg(num(img.sliceThickness, 2));
+        if (img.hasSliceLocation)
+            tr << QStringLiteral("Posição: %1 mm").arg(num(img.sliceLocation, 1));
+    }
+    if (img.isColor)
+        bl << QStringLiteral("Colorida");
+    else
+        bl << QStringLiteral("WL: %1  WW: %2").arg(num(m_wc, 0), num(m_ww, 0));
+    bl << QStringLiteral("Zoom: %1%").arg(num(fitScale() * m_zoom * 100, 0));
+    bl << QStringLiteral("%1 × %2").arg(img.width).arg(img.height);
+    if (m_invert)
+        bl << QStringLiteral("Invertido");
+    if (m_cine.isActive())
+        bl << QStringLiteral("Cine: %1 qps").arg(num(m_fps, 0));
+
+    br << img.spacingNote;
+    if (!img.hasSpacing)
+        br << QStringLiteral("Sem calibração (medidas em pixels)");
+    if (m_rotation)
+        br << QStringLiteral("Rotação: %1°").arg(m_rotation);
+    if (m_flipH || m_flipV)
+        br << QStringLiteral("Espelhado");
+
+    drawTextBlock(p, tl, Qt::AlignTop | Qt::AlignLeft);
+    drawTextBlock(p, tr, Qt::AlignTop | Qt::AlignRight);
+    drawTextBlock(p, bl, Qt::AlignBottom | Qt::AlignLeft);
+    drawTextBlock(p, br, Qt::AlignBottom | Qt::AlignRight);
+}
+
+static Vec3 letterVector(const QString& s)
+{
+    Vec3 v;
+    for (QChar c : s) {
+        switch (c.toUpper().toLatin1()) {
+        case 'L': v.x += 1; break;
+        case 'R': v.x -= 1; break;
+        case 'P': v.y += 1; break;
+        case 'A': v.y -= 1; break;
+        case 'H': case 'S': v.z += 1; break;
+        case 'F': case 'I': v.z -= 1; break;
+        default: break;
+        }
+    }
+    return v.normalized();
+}
+
+bool Viewport::patientDirections(Vec3& row, Vec3& col) const
+{
+    if (m_image->hasOrientation) {
+        row = m_image->rowDir;
+        col = m_image->colDir;
+        return true;
+    }
+    const QStringList po = m_image->patientOrientation.split(QLatin1Char('\\'));
+    if (po.size() == 2) {
+        row = letterVector(po[0]);
+        col = letterVector(po[1]);
+        return row.length() > 0.5 && col.length() > 0.5;
+    }
+    return false;
+}
+
+QString Viewport::orientationLabel(const Vec3& vin) const
+{
+    const Vec3 v = vin.normalized();
+    struct Axis { double val; char pos, neg; };
+    Axis axes[3] = {{v.x, 'L', 'R'}, {v.y, 'P', 'A'}, {v.z, 'H', 'F'}};
+    std::sort(std::begin(axes), std::end(axes), [](const Axis& a, const Axis& b) {
+        return std::abs(a.val) > std::abs(b.val);
+    });
+    QString s;
+    for (int i = 0; i < 2; ++i)
+        if (std::abs(axes[i].val) > 0.25)
+            s += QLatin1Char(axes[i].val > 0 ? axes[i].pos : axes[i].neg);
+    return s;
+}
+
+void Viewport::drawOrientation(QPainter& p)
+{
+    Vec3 row, col;
+    if (!patientDirections(row, col))
+        return;
+    const QTransform inv = imageToScreen().inverted();
+    const double sx = m_image->hasSpacing ? m_image->spacingX : 1;
+    const double sy = m_image->hasSpacing ? m_image->spacingY : 1;
+    auto screenDir = [&](const QPointF& d) {
+        const QPointF di = inv.map(d) - inv.map(QPointF(0, 0));
+        return row * (di.x() * sx) + col * (di.y() * sy);
+    };
+    const Vec3 right = screenDir(QPointF(1, 0));
+    const Vec3 down = screenDir(QPointF(0, 1));
+
+    QFont f = font();
+    f.setPointSizeF(11);
+    f.setBold(true);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    auto put = [&](const QString& s, int x, int y) {
+        p.setPen(Qt::black);
+        p.drawText(x + 1, y + 1, s);
+        p.setPen(QColor(255, 210, 80));
+        p.drawText(x, y, s);
+    };
+    const QString r = orientationLabel(right), l = orientationLabel(-right);
+    const QString b = orientationLabel(down), t = orientationLabel(-down);
+    put(l, 6, height() / 2 + fm.ascent() / 2);
+    put(r, width() - 6 - fm.horizontalAdvance(r), height() / 2 + fm.ascent() / 2);
+    put(t, width() / 2 - fm.horizontalAdvance(t) / 2, 6 + fm.ascent() + fm.height() * 0);
+    put(b, width() / 2 - fm.horizontalAdvance(b) / 2, height() - 8);
+}
+
+void Viewport::drawScaleBar(QPainter& p)
+{
+    if (!m_image->hasSpacing)
+        return;
+    const double pxPerMm = fitScale() * m_zoom / m_image->spacingX;
+    const double maxLen = height() * 0.3;
+    const double options[] = {1, 2, 5, 10, 20, 50, 100, 200, 500};
+    double mm = 0;
+    for (double o : options)
+        if (o * pxPerMm <= maxLen)
+            mm = o;
+    if (mm <= 0)
+        return;
+    const double len = mm * pxPerMm;
+    const double x = width() - 14;
+    const double y0 = height() / 2.0 - len / 2, y1 = height() / 2.0 + len / 2;
+    p.setPen(QPen(QColor(220, 220, 220), 1));
+    p.drawLine(QPointF(x, y0), QPointF(x, y1));
+    const int ticks = mm >= 10 ? 10 : int(mm);
+    for (int i = 0; i <= ticks; ++i) {
+        const double y = y0 + len * i / ticks;
+        const double w = (i == 0 || i == ticks || i * 2 == ticks) ? 7 : 4;
+        p.drawLine(QPointF(x - w, y), QPointF(x, y));
+    }
+    QFont f = font();
+    f.setPointSizeF(8);
+    p.setFont(f);
+    const QString label = mm >= 10 ? QStringLiteral("%1 cm").arg(num(mm / 10, mm >= 10 && fmod(mm, 10) == 0 ? 0 : 1))
+                                   : QStringLiteral("%1 mm").arg(int(mm));
+    const int tw = QFontMetrics(f).horizontalAdvance(label);
+    p.drawText(QPointF(x - tw - 2, y1 + 14), label);
+}
+
+void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
+{
+    if (m.pts.isEmpty())
+        return;
+    const QTransform t = imageToScreen();
+    const QColor color = draft ? QColor(0, 220, 255) : QColor(255, 235, 59);
+    QPen pen(color, 1.5);
+    pen.setCosmetic(true);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+
+    QVector<QPointF> s;
+    for (const QPointF& pt : m.pts)
+        s << t.map(pt);
+    auto handle = [&](const QPointF& q) { p.drawEllipse(q, 2.5, 2.5); };
+    QPointF labelPos = s.last() + QPointF(8, -8);
+
+    switch (m.type) {
+    case Tool::Length:
+        p.drawLine(s[0], s[1]);
+        handle(s[0]);
+        handle(s[1]);
+        break;
+    case Tool::Arrow: {
+        p.drawLine(s[0], s[1]);
+        const QPointF d = s[0] - s[1];
+        const double len = std::hypot(d.x(), d.y());
+        if (len > 1) {
+            const QPointF u = d / len, n(-u.y(), u.x());
+            QPolygonF head;
+            head << s[0] << s[0] - u * 12 + n * 5 << s[0] - u * 12 - n * 5;
+            p.setBrush(color);
+            p.drawPolygon(head);
+        }
+        labelPos = QPointF();
+        break;
+    }
+    case Tool::Angle:
+        p.drawLine(s[0], s[1]);
+        if (s.size() > 2)
+            p.drawLine(s[1], s[2]);
+        for (const QPointF& q : s)
+            handle(q);
+        labelPos = s.size() > 1 ? s[1] + QPointF(10, 14) : labelPos;
+        break;
+    case Tool::Cobb:
+        p.drawLine(s[0], s[1]);
+        if (s.size() > 3)
+            p.drawLine(s[2], s[3]);
+        for (const QPointF& q : s)
+            handle(q);
+        if (s.size() > 3)
+            labelPos = (s[2] + s[3]) / 2 + QPointF(10, 14);
+        break;
+    case Tool::Ellipse:
+    case Tool::Rectangle: {
+        p.save();
+        p.setTransform(t);
+        const QRectF r = QRectF(m.pts[0], m.pts[1]).normalized();
+        if (m.type == Tool::Ellipse)
+            p.drawEllipse(r);
+        else
+            p.drawRect(r);
+        p.restore();
+        const QRectF sr = t.mapRect(r);
+        labelPos = QPointF(sr.right() + 6, sr.top());
+        break;
+    }
+    case Tool::Probe:
+        p.drawLine(s[0] - QPointF(6, 0), s[0] + QPointF(6, 0));
+        p.drawLine(s[0] - QPointF(0, 6), s[0] + QPointF(0, 6));
+        break;
+    default:
+        break;
+    }
+
+    if (labelPos.isNull())
+        return;
+    // Ângulo/Cobb incompletos ainda não têm valor
+    Measurement complete = m;
+    if (complete.pts.size() < requiredPoints(m.type))
+        return;
+    const QStringList lines = measure::describe(complete, *m_image);
+    if (lines.isEmpty())
+        return;
+    QFont f = font();
+    f.setPointSizeF(9);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    int w = 0;
+    for (const QString& l : lines)
+        w = std::max(w, fm.horizontalAdvance(l));
+    QRectF box(labelPos, QSizeF(w + 8, fm.height() * lines.size() + 4));
+    // mantém o rótulo dentro do viewport
+    if (box.right() > width())
+        box.moveRight(width() - 2);
+    if (box.bottom() > height())
+        box.moveBottom(height() - 2);
+    if (box.top() < 0)
+        box.moveTop(2);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 150));
+    p.drawRect(box);
+    p.setPen(color);
+    for (int i = 0; i < lines.size(); ++i)
+        p.drawText(QPointF(box.left() + 4, box.top() + 2 + fm.ascent() + i * fm.height()), lines[i]);
+}
+
+void Viewport::drawReferenceLines(QPainter& p)
+{
+    if (!m_image->hasOrientation || !m_image->hasPosition || !m_series)
+        return;
+    const LoadedImage& a = *m_image;
+    const double sx = a.hasSpacing ? a.spacingX : 1, sy = a.hasSpacing ? a.spacingY : 1;
+    const Vec3 nA = a.rowDir.cross(a.colDir).normalized();
+    const QTransform t = imageToScreen();
+
+    for (Viewport* peer : m_peers) {
+        if (peer == this || !peer->isVisible() || !peer->series() || peer->series()->frameOfReferenceUid.isEmpty()
+            || peer->series()->frameOfReferenceUid != m_series->frameOfReferenceUid)
+            continue;
+        Vec3 pB, nB;
+        if (!peer->planeInfo(pB, nB) || std::abs(nA.dot(nB)) > 0.99)
+            continue;
+        // Plano B em coordenadas de pixel de A: a*u + b*v + c = 0
+        const double ca = sx * a.rowDir.dot(nB);
+        const double cb = sy * a.colDir.dot(nB);
+        const double cc = (a.position - pB).dot(nB);
+        const double W = a.width - 1, H = a.height - 1;
+        QVector<QPointF> pts;
+        auto add = [&](double u, double v) {
+            if (u >= -1e-6 && u <= W + 1e-6 && v >= -1e-6 && v <= H + 1e-6)
+                pts << QPointF(u, v);
+        };
+        if (std::abs(cb) > 1e-9) {
+            add(0, -cc / cb);
+            add(W, -(ca * W + cc) / cb);
+        }
+        if (std::abs(ca) > 1e-9) {
+            add(-cc / ca, 0);
+            add(-(cb * H + cc) / ca, H);
+        }
+        if (pts.size() < 2)
+            continue;
+        QPen pen(peer->isActive() ? QColor(255, 170, 0) : QColor(80, 200, 255), 1, Qt::DashLine);
+        p.setPen(pen);
+        p.drawLine(t.map(pts[0] + QPointF(0.5, 0.5)), t.map(pts[1] + QPointF(0.5, 0.5)));
+    }
+}
+
+// ---------------------------------------------------------------- mouse e teclado
+
+void Viewport::updateCursorInfo(const QPoint& pos)
+{
+    if (!m_image)
+        return;
+    const QPointF ip = screenToImage(pos);
+    const int x = int(std::floor(ip.x())), y = int(std::floor(ip.y()));
+    if (!m_image->contains(x, y)) {
+        emit cursorInfo(QString());
+        return;
+    }
+    QString v;
+    if (m_image->isColor) {
+        const QColor c = m_image->color.pixelColor(x, y);
+        v = QStringLiteral("RGB %1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue());
+    } else {
+        v = num(m_image->valueAt(x, y), 1) + (m_image->units.isEmpty() ? QString() : QLatin1Char(' ') + m_image->units);
+    }
+    emit cursorInfo(QStringLiteral("X: %1  Y: %2   Valor: %3").arg(x).arg(y).arg(v));
+}
+
+void Viewport::finishDraft()
+{
+    if (m_hasDraft)
+        MeasurementStore::forImage(imageKey()).append(m_draft);
+    m_hasDraft = false;
+    update();
+}
+
+void Viewport::mousePressEvent(QMouseEvent* e)
+{
+    emit activated(this);
+    setFocus();
+    m_lastPos = m_pressPos = e->pos();
+    m_dragButton = e->button();
+    if (e->button() == Qt::LeftButton)
+        m_dragTool = (e->modifiers() & Qt::ShiftModifier) ? Tool::WindowLevel : m_tool;
+    else if (e->button() == Qt::MiddleButton)
+        m_dragTool = Tool::Pan;
+    else if (e->button() == Qt::RightButton)
+        m_dragTool = Tool::Zoom;
+
+    if (!m_image || e->button() != Qt::LeftButton || !isMeasurementTool(m_dragTool))
+        return;
+
+    const QPointF ip = screenToImage(e->pos());
+    if (m_dragTool == Tool::Probe) {
+        addMeasurement({Tool::Probe, {ip}});
+    } else if (isClickTool(m_dragTool)) {
+        if (!m_hasDraft || m_draft.type != m_dragTool) {
+            m_draft = {m_dragTool, {ip, ip}};
+            m_draftFixed = 1;
+            m_hasDraft = true;
+        } else {
+            m_draft.pts.last() = ip;
+            if (++m_draftFixed >= requiredPoints(m_draft.type))
+                finishDraft();
+            else
+                m_draft.pts << ip;
+        }
+    } else {
+        m_draft = {m_dragTool, {ip, ip}};
+        m_hasDraft = true;
+    }
+    update();
+}
+
+void Viewport::mouseMoveEvent(QMouseEvent* e)
+{
+    updateCursorInfo(e->pos());
+    const QPoint d = e->pos() - m_lastPos;
+    m_lastPos = e->pos();
+
+    if (m_hasDraft && m_image) {
+        const QPointF ip = screenToImage(e->pos());
+        if (isClickTool(m_draft.type) || m_dragButton == Qt::LeftButton) {
+            m_draft.pts.last() = ip;
+            update();
+        }
+    }
+    if (m_dragButton == Qt::NoButton || !m_image)
+        return;
+
+    switch (m_dragTool) {
+    case Tool::WindowLevel: {
+        if (m_image->isColor)
+            break;
+        const double f = std::max(0.25, (double(m_image->maxValue) - m_image->minValue) / 1000.0);
+        m_ww = std::max(1.0, m_ww + d.x() * f);
+        m_wc = m_wc + d.y() * f;
+        m_windowSet = true;
+        m_dirty = true;
+        update();
+        break;
+    }
+    case Tool::Pan:
+        m_pan += d;
+        update();
+        break;
+    case Tool::Zoom:
+        m_zoom = std::clamp(m_zoom * std::exp(-d.y() * 0.01), 0.05, 50.0);
+        update();
+        break;
+    default:
+        break;
+    }
+}
+
+void Viewport::mouseReleaseEvent(QMouseEvent* e)
+{
+    if (e->button() == m_dragButton && m_hasDraft && !isClickTool(m_draft.type)) {
+        const QPoint d = e->pos() - m_pressPos;
+        if (std::abs(d.x()) + std::abs(d.y()) > 3)
+            finishDraft();
+        else
+            m_hasDraft = false;
+        update();
+    }
+    if (e->button() == m_dragButton)
+        m_dragButton = Qt::NoButton;
+}
+
+void Viewport::mouseDoubleClickEvent(QMouseEvent* e)
+{
+    if (e->button() == Qt::LeftButton && !isMeasurementTool(m_tool))
+        emit maximizeRequested(this);
+}
+
+void Viewport::wheelEvent(QWheelEvent* e)
+{
+    const int delta = e->angleDelta().y();
+    if (delta == 0)
+        return;
+    if (e->modifiers() & Qt::ControlModifier) {
+        m_zoom = std::clamp(m_zoom * (delta > 0 ? 1.1 : 1 / 1.1), 0.05, 50.0);
+        update();
+    } else {
+        setIndex(m_index + (delta > 0 ? -1 : 1));
+    }
+    updateCursorInfo(e->position().toPoint());
+}
+
+void Viewport::keyPressEvent(QKeyEvent* e)
+{
+    const int k = e->key();
+    if (k >= Qt::Key_0 && k <= Qt::Key_9 && !(e->modifiers() & Qt::ControlModifier)) {
+        const int n = k - Qt::Key_0;
+        if (n == 0)
+            resetWindow();
+        else if (m_series && m_series->modality == QLatin1String("CT") && n <= int(ctPresets().size()))
+            setWindow(ctPresets()[n - 1].center, ctPresets()[n - 1].width);
+        return;
+    }
+    switch (k) {
+    case Qt::Key_Up: case Qt::Key_Left: setIndex(m_index - 1); break;
+    case Qt::Key_Down: case Qt::Key_Right: setIndex(m_index + 1); break;
+    case Qt::Key_PageUp: setIndex(m_index - std::max(1, imageCount() / 10)); break;
+    case Qt::Key_PageDown: setIndex(m_index + std::max(1, imageCount() / 10)); break;
+    case Qt::Key_Home: setIndex(0); break;
+    case Qt::Key_End: setIndex(imageCount() - 1); break;
+    case Qt::Key_I: toggleInvert(); break;
+    case Qt::Key_R: resetView(); resetWindow(); break;
+    case Qt::Key_H: flipHorizontal(); break;
+    case Qt::Key_V: flipVertical(); break;
+    case Qt::Key_Period: rotate(90); break;
+    case Qt::Key_Comma: rotate(-90); break;
+    case Qt::Key_Space: toggleCine(); break;
+    case Qt::Key_Plus: case Qt::Key_Equal:
+        m_fps = std::min(120.0, m_fps + 5);
+        if (m_cine.isActive()) m_cine.start(int(1000.0 / m_fps));
+        update();
+        break;
+    case Qt::Key_Minus:
+        m_fps = std::max(1.0, m_fps - 5);
+        if (m_cine.isActive()) m_cine.start(int(1000.0 / m_fps));
+        update();
+        break;
+    case Qt::Key_Escape: m_hasDraft = false; update(); break;
+    case Qt::Key_Delete:
+        if (e->modifiers() & Qt::ControlModifier)
+            deleteAllMeasurements();
+        else
+            deleteMeasurementNear(mapFromGlobal(QCursor::pos()));
+        break;
+    default:
+        QWidget::keyPressEvent(e);
+    }
+}
+
+void Viewport::resizeEvent(QResizeEvent*)
+{
+    update();
+}
+
+void Viewport::dragEnterEvent(QDragEnterEvent* e)
+{
+    if (e->mimeData()->hasFormat(kSeriesMime))
+        e->acceptProposedAction();
+    else
+        e->ignore();
+}
+
+void Viewport::dropEvent(QDropEvent* e)
+{
+    if (!e->mimeData()->hasFormat(kSeriesMime))
+        return;
+    emit activated(this);
+    emit seriesDropped(this, QString::fromUtf8(e->mimeData()->data(kSeriesMime)));
+    e->acceptProposedAction();
+}

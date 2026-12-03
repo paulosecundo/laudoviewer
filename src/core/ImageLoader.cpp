@@ -1,0 +1,208 @@
+#include "ImageLoader.h"
+#include "DicomUtils.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include "dcmtk/dcmimage/diregist.h"   // suporte a imagens coloridas (RGB, YBR, paleta)
+#include "dcmtk/dcmimgle/dcmimage.h"
+#include "dcmtk/dcmimgle/dipixel.h"
+
+using namespace dicomutil;
+
+size_t LoadedImage::byteSize() const
+{
+    return pixels.size() * sizeof(float) + static_cast<size_t>(color.sizeInBytes()) + sizeof(LoadedImage);
+}
+
+template <typename T>
+static void convertFrame(const void* data, size_t offset, size_t count, std::vector<float>& out)
+{
+    const T* src = static_cast<const T*>(data) + offset;
+    out.resize(count);
+    for (size_t i = 0; i < count; ++i)
+        out[i] = static_cast<float>(src[i]);
+}
+
+static void computeAutoWindow(LoadedImage& img)
+{
+    const auto& p = img.pixels;
+    if (p.empty())
+        return;
+    auto mm = std::minmax_element(p.begin(), p.end());
+    img.minValue = *mm.first;
+    img.maxValue = *mm.second;
+
+    // Percentis 0,5% e 99,5% sobre uma amostra: melhor que min/máx para RX e RM
+    std::vector<float> sample;
+    const size_t step = std::max<size_t>(1, p.size() / 200000);
+    sample.reserve(p.size() / step + 1);
+    for (size_t i = 0; i < p.size(); i += step)
+        sample.push_back(p[i]);
+    const size_t lo = sample.size() * 5 / 1000;
+    const size_t hi = std::min(sample.size() - 1, sample.size() * 995 / 1000);
+    std::nth_element(sample.begin(), sample.begin() + lo, sample.end());
+    float vlo = sample[lo];
+    std::nth_element(sample.begin(), sample.begin() + hi, sample.end());
+    float vhi = sample[hi];
+    if (vhi <= vlo) {
+        vlo = img.minValue;
+        vhi = img.maxValue;
+    }
+    img.autoWidth = std::max(1.0, double(vhi - vlo));
+    img.autoCenter = (double(vhi) + double(vlo)) / 2.0;
+}
+
+static void readMetadata(DcmDataset* ds, LoadedImage& m)
+{
+    std::vector<double> v;
+    const QString modality = getString(ds, DCM_Modality);
+    m.photometric = getString(ds, DCM_PhotometricInterpretation);
+    m.monochrome1 = m.photometric == QLatin1String("MONOCHROME1");
+
+    double wc, ww;
+    if (getDouble(ds, DCM_WindowCenter, wc) && getDouble(ds, DCM_WindowWidth, ww) && ww > 0) {
+        m.hasWindow = true;
+        m.windowCenter = wc;
+        m.windowWidth = ww;
+    }
+
+    // Calibração espacial
+    if (getDoubles(ds, DCM_PixelSpacing, v) && v.size() >= 2 && v[0] > 0 && v[1] > 0) {
+        m.hasSpacing = true;
+        m.spacingY = v[0];
+        m.spacingX = v[1];
+    } else if (getDoubles(ds, DCM_ImagerPixelSpacing, v) && v.size() >= 2 && v[0] > 0 && v[1] > 0) {
+        m.hasSpacing = true;
+        m.spacingY = v[0];
+        m.spacingX = v[1];
+        m.spacingNote = QStringLiteral("Calib.: detector");
+    } else {
+        // Ultrassom: Sequence of Ultrasound Regions (unidade 3 = cm)
+        DcmSequenceOfItems* seq = nullptr;
+        if (ds->findAndGetSequence(DCM_SequenceOfUltrasoundRegions, seq).good() && seq) {
+            for (unsigned long i = 0; i < seq->card(); ++i) {
+                DcmItem* it = seq->getItem(i);
+                Uint16 ux = 0, uy = 0;
+                Float64 dx = 0, dy = 0;
+                it->findAndGetUint16(DCM_PhysicalUnitsXDirection, ux);
+                it->findAndGetUint16(DCM_PhysicalUnitsYDirection, uy);
+                it->findAndGetFloat64(DCM_PhysicalDeltaX, dx);
+                it->findAndGetFloat64(DCM_PhysicalDeltaY, dy);
+                if (ux == 3 && uy == 3 && dx > 0 && dy > 0) {
+                    m.hasSpacing = true;
+                    m.spacingX = dx * 10.0;
+                    m.spacingY = dy * 10.0;
+                    m.spacingNote = QStringLiteral("Calib.: região US");
+                    break;
+                }
+            }
+        }
+    }
+
+    if (getDoubles(ds, DCM_ImageOrientationPatient, v) && v.size() == 6) {
+        m.rowDir = Vec3(v[0], v[1], v[2]).normalized();
+        m.colDir = Vec3(v[3], v[4], v[5]).normalized();
+        m.hasOrientation = m.rowDir.length() > 0.5;
+    }
+    if (getDoubles(ds, DCM_ImagePositionPatient, v) && v.size() == 3) {
+        m.hasPosition = true;
+        m.position = Vec3(v[0], v[1], v[2]);
+    }
+    m.patientOrientation = getString(ds, DCM_PatientOrientation);
+    getDouble(ds, DCM_SliceThickness, m.sliceThickness);
+    m.hasSliceLocation = getDouble(ds, DCM_SliceLocation, m.sliceLocation);
+    m.laterality = getString(ds, DCM_ImageLaterality);
+    if (m.laterality.isEmpty())
+        m.laterality = getString(ds, DCM_Laterality);
+    m.viewPosition = getString(ds, DCM_ViewPosition);
+
+    if (modality == QLatin1String("CT"))
+        m.units = QStringLiteral("HU");
+    else if (modality == QLatin1String("PT"))
+        m.units = getString(ds, DCM_Units);
+
+    double ft = 0, rate = 0;
+    if (getDouble(ds, DCM_FrameTime, ft) && ft > 0)
+        m.frameTimeMs = ft;
+    else if (getDouble(ds, DCM_CineRate, rate) && rate > 0)
+        m.frameTimeMs = 1000.0 / rate;
+}
+
+std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* error)
+{
+    auto setError = [&](const QString& e) { if (error) *error = e; };
+
+    DcmFileFormat ff;
+    OFCondition cond = ff.loadFile(toOFFilename(path));
+    if (cond.bad()) {
+        setError(QStringLiteral("Falha ao ler %1: %2").arg(path, QString::fromLatin1(cond.text())));
+        return nullptr;
+    }
+    DcmDataset* ds = ff.getDataset();
+
+    LoadedImage meta;
+    readMetadata(ds, meta);
+
+    DicomImage img(ds, ds->getOriginalXfer(), CIF_AcrNemaCompatibility, 0, 0);
+    if (img.getStatus() != EIS_Normal) {
+        setError(QStringLiteral("Imagem não suportada (%1): %2")
+                     .arg(QString::fromLatin1(DicomImage::getString(img.getStatus())), path));
+        return nullptr;
+    }
+
+    const int w = static_cast<int>(img.getWidth());
+    const int h = static_cast<int>(img.getHeight());
+    const size_t frameSize = static_cast<size_t>(w) * h;
+    const unsigned long frames = std::max<unsigned long>(1, img.getFrameCount());
+    meta.width = w;
+    meta.height = h;
+
+    auto list = std::make_shared<FrameList>();
+    list->reserve(frames);
+
+    if (img.isMonochrome()) {
+        const DiPixel* inter = img.getInterData();
+        if (!inter || !inter->getData()) {
+            setError(QStringLiteral("Sem dados de pixel: %1").arg(path));
+            return nullptr;
+        }
+        const unsigned long available = inter->getCount() / std::max<size_t>(1, frameSize);
+        const unsigned long n = std::min(frames, std::max<unsigned long>(1, available));
+        for (unsigned long f = 0; f < n; ++f) {
+            auto li = std::make_shared<LoadedImage>(meta);
+            const size_t off = f * frameSize;
+            switch (inter->getRepresentation()) {
+            case EPR_Uint8:  convertFrame<Uint8>(inter->getData(), off, frameSize, li->pixels); break;
+            case EPR_Sint8:  convertFrame<Sint8>(inter->getData(), off, frameSize, li->pixels); break;
+            case EPR_Uint16: convertFrame<Uint16>(inter->getData(), off, frameSize, li->pixels); break;
+            case EPR_Sint16: convertFrame<Sint16>(inter->getData(), off, frameSize, li->pixels); break;
+            case EPR_Uint32: convertFrame<Uint32>(inter->getData(), off, frameSize, li->pixels); break;
+            case EPR_Sint32: convertFrame<Sint32>(inter->getData(), off, frameSize, li->pixels); break;
+            }
+            computeAutoWindow(*li);
+            list->push_back(li);
+        }
+    } else {
+        for (unsigned long f = 0; f < frames; ++f) {
+            const auto* data = static_cast<const uchar*>(img.getOutputData(8, f, 0));
+            if (!data)
+                break;
+            auto li = std::make_shared<LoadedImage>(meta);
+            li->isColor = true;
+            li->color = QImage(w, h, QImage::Format_RGB888);
+            for (int y = 0; y < h; ++y)
+                std::memcpy(li->color.scanLine(y), data + static_cast<size_t>(y) * w * 3, static_cast<size_t>(w) * 3);
+            li->minValue = 0;
+            li->maxValue = 255;
+            li->autoCenter = 127.5;
+            li->autoWidth = 256;
+            list->push_back(li);
+        }
+    }
+    if (list->empty()) {
+        setError(QStringLiteral("Nenhum quadro decodificado: %1").arg(path));
+        return nullptr;
+    }
+    return list;
+}
