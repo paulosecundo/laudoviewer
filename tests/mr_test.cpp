@@ -56,10 +56,10 @@ class MrTest : public QObject {
                 t.sopClass = UID_MRImageStorage;
                 t.modality = "MR";
                 t.studyUid = separate ? "1.2.826.0.1.99.91" : "1.2.826.0.1.99.92";
-                t.seriesUid = separate ? QByteArray("1.2.826.0.1.99.91.") + QByteArray::number(ph + 1) : "1.2.826.0.1.99.92.1";
+                t.seriesUid = separate ? QByteArray("1.2.826.0.1.99.91.") + QByteArray::number(ph + 1) : QByteArray("1.2.826.0.1.99.92.1");
                 t.seriesNumber = separate ? 20 - ph : 7;
                 t.frameOfRef = "1.2.826.0.1.99.91.9";
-                t.description = separate ? QByteArray("DYN fase ") + QByteArray::number(ph + 1) : "DYN";
+                t.description = separate ? QByteArray("DYN fase ") + QByteArray::number(ph + 1) : QByteArray("DYN");
                 t.instanceNumber = ++inst;
                 t.orientation = "1\\0\\0\\0\\1\\0";
                 t.position = QByteArray("0\\0\\") + QByteArray::number(-4.0 * k);
