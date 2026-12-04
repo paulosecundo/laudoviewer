@@ -614,8 +614,8 @@ private slots:
         Measurement m = MeasurementStore::all().last();
         QCOMPARE(m.type, Tool::Polygon);
         QCOMPARE(m.pts.size(), 4);
-        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Área: 0,25 cm²")), qPrintable(m.summary.join(QLatin1Char('|'))));
-        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QRegularExpression(QStringLiteral("Perímetro: (19,[89]|20,[0-2]) mm"))),
+        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Área: 0,28 cm²")), qPrintable(m.summary.join(QLatin1Char('|'))));
+        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QRegularExpression(QStringLiteral("Perímetro: (20,[0-3]) mm"))),
                  qPrintable(m.summary.join(QLatin1Char('|'))));
         QVERIFY(m.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Média:")));
 
@@ -629,7 +629,7 @@ private slots:
         QTest::mouseDClick(v, Qt::LeftButton, {}, at(60, 30));
         QCOMPARE(MeasurementStore::all().size(), 2);
         QCOMPARE(MeasurementStore::all().last().pts.size(), 3);
-        QVERIFY(MeasurementStore::all().last().summary.join(QLatin1Char(' ')).contains(QStringLiteral("Área: 0,50 cm²")));
+        QVERIFY(MeasurementStore::all().last().summary.join(QLatin1Char(' ')).contains(QStringLiteral("Área: 0,59 cm²")));
         QVERIFY(!w.isMaximizedViewport());   // o duplo clique terminou o polígono, não maximizou
 
         // polígono aberto terminado com Enter: 15 + 20 mm
@@ -644,8 +644,19 @@ private slots:
         QCOMPARE(MeasurementStore::all().size(), 3);
         m = MeasurementStore::all().last();
         QCOMPARE(m.type, Tool::Polyline);
-        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QRegularExpression(QStringLiteral("Comprimento: (34,[89]|35,[0-2]) mm"))),
-                 qPrintable(m.summary.join(QLatin1Char('|'))));
+        // a curva arredonda o canto: perto de 15 + 20 mm, igual ao comprimento da linha desenhada
+        {
+            const double len = measure::pathLengthMm(measure::smoothPath(m.pts, false), false, *v->currentImage());
+            QVERIFY2(len > 34 && len < 36, qPrintable(QString::number(len)));
+            QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Comprimento: ") +
+                                                                QLocale(QLocale::Portuguese, QLocale::Brazil).toString(len, 'f', 1)),
+                     qPrintable(m.summary.join(QLatin1Char('|'))));
+            // passa pelos pontos clicados
+            const auto path = measure::smoothPath(m.pts, false);
+            QCOMPARE(path.first(), m.pts.first());
+            QCOMPARE(path.last(), m.pts.last());
+            QVERIFY(std::any_of(path.begin(), path.end(), [&](const QPointF& q) { return QLineF(q, m.pts[1]).length() < 1e-9; }));
+        }
         MeasurementStore::clearAll();
         w.setTool(Tool::WindowLevel);
     }

@@ -39,6 +39,9 @@ QStringList describe(const Measurement& m, const LoadedImage& img);
 double lengthMm(const QPointF& a, const QPointF& b, const LoadedImage& img);
 // Polígono: área (mm²) pela fórmula do cadarço e perímetro/comprimento (mm; fechado inclui o último lado)
 double polygonAreaMm2(const QVector<QPointF>& pts, const LoadedImage& img);
+// Curva suave (Hermite, tangentes curtas) passando pelos pontos clicados: os lados do polígono e da polilinha fazem uma leve curva.
+// Devolve a linha densa (samples pontos por lado); com menos de 3 pontos devolve os próprios pontos.
+QVector<QPointF> smoothPath(const QVector<QPointF>& pts, bool closed, int samples = 12);
 double pathLengthMm(const QVector<QPointF>& pts, bool closed, const LoadedImage& img);
 double angleDeg(const QPointF& a, const QPointF& vertex, const QPointF& b, const LoadedImage& img);
 double cobbDeg(const QPointF& a1, const QPointF& a2, const QPointF& b1, const QPointF& b2, const LoadedImage& img);

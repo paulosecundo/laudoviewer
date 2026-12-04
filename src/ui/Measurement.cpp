@@ -82,6 +82,34 @@ double polygonAreaMm2(const QVector<QPointF>& pts, const LoadedImage& img)
     return std::abs(a) / 2;
 }
 
+QVector<QPointF> smoothPath(const QVector<QPointF>& pts, bool closed, int samples)
+{
+    constexpr double kCurve = 0.15;
+    const int n = pts.size();
+    if (n < 3)
+        return pts;
+    auto at = [&](int i) {
+        if (closed)
+            return pts[((i % n) + n) % n];
+        return pts[std::clamp(i, 0, n - 1)];
+    };
+    QVector<QPointF> out;
+    const int segs = closed ? n : n - 1;
+    out.reserve(segs * samples + 1);
+    for (int i = 0; i < segs; ++i) {
+        const QPointF p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+        // Hermite com tangentes curtas (0,15 × vizinhos): curva leve, sem "inchar" o contorno como a Catmull-Rom
+        const QPointF m1 = (p2 - p0) * kCurve, m2 = (p3 - p1) * kCurve;
+        for (int k = 0; k < samples; ++k) {
+            const double t = double(k) / samples, t2 = t * t, t3 = t2 * t;
+            out << p1 * (2 * t3 - 3 * t2 + 1) + m1 * (t3 - 2 * t2 + t) + p2 * (-2 * t3 + 3 * t2) + m2 * (t3 - t2);
+        }
+    }
+    if (!closed)
+        out << pts.last();
+    return out;
+}
+
 double pathLengthMm(const QVector<QPointF>& pts, bool closed, const LoadedImage& img)
 {
     double len = 0;
@@ -118,13 +146,13 @@ RoiStats roiStats(const Measurement& m, const LoadedImage& img)
     RoiStats s;
     if (m.pts.size() < 2)
         return s;
-    const QPolygonF poly(m.pts);
     const bool isPoly = m.type == Tool::Polygon;
+    const QPolygonF poly(isPoly ? smoothPath(m.pts, true) : m.pts);
     const QRectF r = isPoly ? poly.boundingRect() : QRectF(m.pts[0], m.pts[1]).normalized();
     const double cx = r.center().x(), cy = r.center().y();
     const double ax = r.width() / 2, ay = r.height() / 2;
     const double sx = img.hasSpacing ? img.spacingX : 1, sy = img.hasSpacing ? img.spacingY : 1;
-    s.areaMm2 = isPoly ? polygonAreaMm2(m.pts, img)
+    s.areaMm2 = isPoly ? polygonAreaMm2(poly, img)
                        : (m.type == Tool::Ellipse ? M_PI * ax * ay : r.width() * r.height()) * sx * sy;
     if (img.isColor || ax <= 0 || ay <= 0)
         return s;
@@ -210,7 +238,7 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
         if (m.pts.size() >= 3) {
             const RoiStats s = roiStats(m, img);
             out << QStringLiteral("Área: ") + num(s.areaMm2 / areaDiv, 2) + unitArea;
-            out << QStringLiteral("Perímetro: ") + num(pathLengthMm(m.pts, true, img)) + unitLen;
+            out << QStringLiteral("Perímetro: ") + num(pathLengthMm(smoothPath(m.pts, true), true, img)) + unitLen;
             if (s.count > 0) {
                 out << QStringLiteral("Média: ") + num(s.mean) + u + QStringLiteral("  DP: ") + num(s.sd);
                 out << QStringLiteral("Mín: ") + num(s.min, 0) + QStringLiteral("  Máx: ") + num(s.max, 0);
@@ -219,7 +247,7 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
         break;
     case Tool::Polyline:
         if (m.pts.size() >= 2)
-            out << QStringLiteral("Comprimento: ") + num(pathLengthMm(m.pts, false, img)) + unitLen;
+            out << QStringLiteral("Comprimento: ") + num(pathLengthMm(smoothPath(m.pts, false), false, img)) + unitLen;
         break;
     case Tool::Bidimensional:
         if (m.pts.size() >= 4) {

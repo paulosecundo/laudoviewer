@@ -1072,15 +1072,20 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         break;
     case Tool::Polygon:
     case Tool::Polyline: {
-        p.drawPolyline(QPolygonF(s));
-        if (m.type == Tool::Polygon && s.size() > 2) {
-            if (draft) {   // lado de fechamento tracejado enquanto desenha
+        // lados em leve curva (a mesma curva usada na área e no perímetro)
+        const bool closed = m.type == Tool::Polygon && s.size() > 2;
+        if (closed && !draft) {
+            p.drawPolygon(QPolygonF(measure::smoothPath(s, true)));
+        } else {
+            p.drawPolyline(QPolygonF(measure::smoothPath(s, false)));
+            if (closed) {   // lado de fechamento tracejado enquanto desenha
                 QPen dash = pen;
                 dash.setStyle(Qt::DashLine);
                 p.setPen(dash);
+                const QVector<QPointF> loop = measure::smoothPath(s, true);
+                p.drawPolyline(QPolygonF(loop.mid(loop.size() - 12) << loop.first()));
+                p.setPen(pen);
             }
-            p.drawLine(s.last(), s.first());
-            p.setPen(pen);
         }
         if (draft)
             for (const QPointF& q : s)
