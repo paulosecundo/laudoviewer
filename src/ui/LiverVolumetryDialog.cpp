@@ -135,6 +135,24 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
     m_brush->setValue(8);
     m_brush->setSuffix(QStringLiteral(" mm"));
     brushRow->addWidget(m_brush);
+    auto makeDepth = [](const QString& name, const QString& tip) {
+        auto* s = new QDoubleSpinBox;
+        s->setObjectName(name);
+        s->setRange(0, 200);
+        s->setDecimals(0);
+        s->setSingleStep(5);
+        s->setSuffix(QStringLiteral(" mm"));
+        s->setToolTip(tip);
+        return s;
+    };
+    m_brushAbove = makeDepth(QStringLiteral("pincelAcima"),
+                             QStringLiteral("Incluir/apagar também nos cortes acima (cabeça) até esta distância; 0 = só o corte atual"));
+    m_brushBelow = makeDepth(QStringLiteral("pincelAbaixo"),
+                             QStringLiteral("Incluir/apagar também nos cortes abaixo (pés) até esta distância; 0 = só o corte atual"));
+    brushRow->addWidget(new QLabel(QStringLiteral("Cortes acima:")));
+    brushRow->addWidget(m_brushAbove);
+    brushRow->addWidget(new QLabel(QStringLiteral("abaixo:")));
+    brushRow->addWidget(m_brushBelow);
     m_undoButton = new QPushButton(QStringLiteral("Desfazer"));
     m_undoButton->setShortcut(QKeySequence::Undo);
     m_undoButton->setEnabled(false);
@@ -391,14 +409,19 @@ bool LiverVolumetryDialog::brushAt(Viewport& v, const QPointF& screenPos, bool a
                                          "(botões ◀ ▶ ou Page Up / Page Down)."));
         return false;
     }
+    // alcance acima/abaixo (no ajuste por cortes-chave só o corte-chave: os outros são interpolados)
+    const double above = keyMode() ? 0 : m_brushAbove->value(), below = keyMode() ? 0 : m_brushBelow->value();
+    const auto [first, last] = liver::sliceRange(*m_seg, k, above, below);
+    const bool ranged = first != k || last != k;
     if (newStroke) {
-        pushUndo(k);
+        pushUndo(ranged ? first : k, ranged ? last : -1);
         m_status->clear();
-    } else if (m_undo.empty() || k < m_undo.back().first || k >= m_undo.back().first + int(m_undo.back().masks.size())) {
-        pushUndo(k);
+    } else if (m_undo.empty() || first < m_undo.back().first ||
+               last >= m_undo.back().first + int(m_undo.back().masks.size())) {
+        pushUndo(ranged ? first : k, ranged ? last : -1);
     }
     const QPointF ip = v.screenToImage(screenPos);
-    if (liver::paint(*m_seg, k, ip, m_brush->value(), add) > 0)
+    if (liver::paintRange(*m_seg, k, ip, m_brush->value(), add, above, below) > 0)
         invalidateOverlay();
     if (!m_painting) {   // chamada avulsa (fora de um arraste com o mouse)
         if (ki >= 0 && keyMode())
@@ -408,12 +431,12 @@ bool LiverVolumetryDialog::brushAt(Viewport& v, const QPointF& screenPos, bool a
     return true;
 }
 
-void LiverVolumetryDialog::pushUndo(int k)
+void LiverVolumetryDialog::pushUndo(int k, int last)
 {
     // no ajuste por cortes-chave a edição muda também os cortes interpolados entre as chaves vizinhas
-    int a = k, b = k;
+    int a = k, b = std::max(k, last);
     const int ki = keyMode() ? keyIndex(k) : -1;
-    if (ki >= 0) {
+    if (ki >= 0 && last < 0) {
         a = ki > 0 ? m_keys[ki - 1] : k;
         b = ki + 1 < int(m_keys.size()) ? m_keys[ki + 1] : k;
     }
@@ -430,6 +453,12 @@ void LiverVolumetryDialog::pushUndo(int k)
 void LiverVolumetryDialog::setBrushRadius(double mm)
 {
     m_brush->setValue(mm);
+}
+
+void LiverVolumetryDialog::setBrushDepth(double aboveMm, double belowMm)
+{
+    m_brushAbove->setValue(aboveMm);
+    m_brushBelow->setValue(belowMm);
 }
 
 int LiverVolumetryDialog::keyIndex(int slice) const
@@ -452,6 +481,9 @@ void LiverVolumetryDialog::setKeyMode(bool on, double spacingMm)
         m_keyMode->setChecked(on);
         m_keySpacing->setValue(spacingMm);
     }
+    // nos cortes-chave o pincel age só na chave (os intermediários são interpolados)
+    m_brushAbove->setEnabled(!on);
+    m_brushBelow->setEnabled(!on);
     if (on && !m_seg) {
         m_status->setText(QStringLiteral("Calcule a segmentação antes de ajustar por cortes-chave."));
     }

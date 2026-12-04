@@ -47,6 +47,8 @@ public:
     bool brushAt(Viewport& v, const QPointF& screenPos, bool add, bool newStroke);
     void undo();
     void setBrushRadius(double mm);
+    // Alcance do pincel nos cortes acima (direção da cabeça) e abaixo, em mm (0 = só o corte atual)
+    void setBrushDepth(double aboveMm, double belowMm);
     QString reportText() const;
     // Ajuste por cortes-chave (ex.: a cada 10 mm): corrige-se só neles; o resto é interpolado
     void setKeyMode(bool on, double spacingMm = 10);
@@ -90,7 +92,7 @@ private:
         int first;                                // primeiro corte guardado
         std::vector<std::vector<uint8_t>> masks;  // cortes first, first+1, ...
     };
-    void pushUndo(int k);
+    void pushUndo(int k, int last = -1);   // guarda os cortes k..last (ou o trecho de k entre chaves)
     // Ajuste por cortes-chave
     std::vector<int> m_keys;
     void refreshKeys();
@@ -116,6 +118,8 @@ private:
     QDoubleSpinBox* m_separation = nullptr;
     QCheckBox* m_vessels = nullptr;
     QDoubleSpinBox* m_brush = nullptr;
+    QDoubleSpinBox* m_brushAbove = nullptr;
+    QDoubleSpinBox* m_brushBelow = nullptr;
     QDoubleSpinBox* m_weight = nullptr;
     QDoubleSpinBox* m_height = nullptr;
     QComboBox* m_remnant = nullptr;

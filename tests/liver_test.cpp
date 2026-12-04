@@ -165,6 +165,16 @@ private slots:
         QCOMPARE(liver::paint(*seg, 30, QPointF(30, 40), 5, true), erased);
         QVERIFY(std::abs(seg->volumeMl() - before) < 1e-9);
 
+        // alcance acima/abaixo: z cresce para a cabeça; 4 mm acima e 2 mm abaixo = cortes 29..32
+        QCOMPARE(liver::sliceRange(*seg, 30, 0, 0), std::make_pair(30, 30));
+        QCOMPARE(liver::sliceRange(*seg, 30, 4, 2), std::make_pair(29, 32));
+        QCOMPARE(liver::sliceRange(*seg, 1, 0, 50), std::make_pair(0, 1));
+        const int many = liver::paintRange(*seg, 30, QPointF(30, 40), 5, false, 4, 2);
+        QCOMPARE(many, erased * 4);   // mesmo disco (todo dentro do fígado) em 4 cortes
+        QCOMPARE(liver::paint(*seg, 33, QPointF(30, 40), 5, false), erased);   // corte 33 estava intacto
+        QCOMPARE(liver::paintRange(*seg, 30, QPointF(30, 40), 5, true, 6, 2), erased * 5);
+        QVERIFY(std::abs(seg->volumeMl() - before) < 1e-9);
+
         // plano sagital pelo centro: metades iguais
         const auto s = liver::splitByPlane(*seg, kLiver, Vec3(1, 0, 0));
         QVERIFY(std::abs(s.volumeA + s.volumeB - before) < 1e-6);
@@ -312,6 +322,15 @@ private slots:
         QVERIFY(erased < vol0 - 0.05);
         dlg->undo();
         QVERIFY(std::abs(dlg->segmentation()->volumeMl() - vol0) < 1e-9);
+        // com alcance de 6 mm acima e abaixo o mesmo toque apaga em 7 cortes; desfazer volta tudo
+        dlg->setBrushDepth(6, 6);
+        QVERIFY(dlg->brushAt(*v, seedPos, false, true));
+        const double erasedRange = vol0 - dlg->segmentation()->volumeMl();
+        QVERIFY2(std::abs(erasedRange - 7 * (vol0 - erased)) < 0.02,
+                 qPrintable(QStringLiteral("%1 vs %2").arg(erasedRange).arg(7 * (vol0 - erased))));
+        dlg->undo();
+        QVERIFY(std::abs(dlg->segmentation()->volumeMl() - vol0) < 1e-9);
+        dlg->setBrushDepth(0, 0);
         // arrastar com o mouse no modo pincel apaga sem criar medida
         const int before = MeasurementStore::all().size();
         QTest::mousePress(v, Qt::LeftButton, {}, seedPos);

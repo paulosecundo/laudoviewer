@@ -2,6 +2,7 @@
 #include <QPointF>
 #include <QString>
 #include <atomic>
+#include <utility>
 #include <memory>
 #include <vector>
 #include "Mpr.h"
@@ -45,6 +46,12 @@ SegPtr segment(const VolumePtr& vol, const Params& p, QString* error = nullptr, 
 
 // Pincel circular no corte k (raio em mm): add = incluir, senão apagar. Devolve o número de pixels alterados.
 int paint(Segmentation& seg, int k, const QPointF& centerPx, double radiusMm, bool add);
+// Cortes alcançados a partir de k: até aboveMm na direção da cabeça e belowMm na dos pés (distância entre centros
+// dos cortes ao longo da normal). Devolve [primeiro, último] em índices do volume.
+std::pair<int, int> sliceRange(const Segmentation& seg, int k, double aboveMm, double belowMm);
+// Pincel aplicado ao corte k e aos cortes acima/abaixo dentro do alcance (mesma posição e raio). Pixels alterados.
+int paintRange(Segmentation& seg, int k, const QPointF& centerPx, double radiusMm, bool add, double aboveMm,
+               double belowMm);
 
 // Cortes-chave para ajuste rápido: cortes regularmente espaçados (spacingMm, ex. 10 mm) ao longo do fígado.
 // Corrige-se só neles; os intermediários são interpolados pela forma e o volume sai também por Cavalieri.

@@ -508,6 +508,35 @@ int paint(Segmentation& seg, int k, const QPointF& c, double radiusMm, bool add)
     return changed;
 }
 
+std::pair<int, int> sliceRange(const Segmentation& seg, int k, double aboveMm, double belowMm)
+{
+    const auto& vol = *seg.vol;
+    const int n = int(seg.mask.size());
+    if (k < 0 || k >= n || int(vol.z.size()) != n)
+        return {k, k};
+    // z cresce na direção da normal; a cabeça é o lado de +z do paciente
+    const double head = vol.normal.z >= 0 ? 1.0 : -1.0;
+    int first = k, last = k;
+    for (int j = 0; j < n; ++j) {
+        const double d = (vol.z[size_t(j)] - vol.z[size_t(k)]) * head;   // > 0 = acima
+        const bool in = d >= 0 ? d <= aboveMm + 1e-6 : -d <= belowMm + 1e-6;
+        if (in) {
+            first = std::min(first, j);
+            last = std::max(last, j);
+        }
+    }
+    return {first, last};
+}
+
+int paintRange(Segmentation& seg, int k, const QPointF& c, double radiusMm, bool add, double aboveMm, double belowMm)
+{
+    const auto [a, b] = sliceRange(seg, k, aboveMm, belowMm);
+    int changed = 0;
+    for (int j = a; j <= b; ++j)
+        changed += paint(seg, j, c, radiusMm, add);
+    return changed;
+}
+
 Split splitByPlane(const Segmentation& seg, const Vec3& point, const Vec3& normal)
 {
     Split s;
