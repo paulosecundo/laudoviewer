@@ -9,6 +9,7 @@
 #include <atomic>
 #include <memory>
 #include "Measurement.h"
+#include "core/Mpr.h"
 #include "core/DicomModel.h"
 #include "core/HangingProtocol.h"
 #include "core/Settings.h"
@@ -102,6 +103,12 @@ public:
     static QString aboutText();
     static QString buildDate();
     bool isMaximizedViewport() const;
+    // Plano oblíquo no quadro: arma a ferramenta (arrastar uma linha) / cria a partir de uma linha em pixels de tela
+    void setObliqueToolArmed(bool on);
+    bool obliqueToolArmed() const;
+    bool createObliqueFromLine(Viewport* v, const QPoint& a, const QPoint& b);
+    // Ajuste do plano do quadro ativo (graus): inclinar em torno do eixo horizontal (u) ou vertical (v), girar no plano
+    void tiltActivePlane(double degAboutU, double degAboutV, double degAboutN);
     // Barra de ferramentas personalizável: ids dos comandos na ordem ("|" = separador; vazio = padrão)
     void customizeToolbar();
     void setToolbarItems(const QStringList& ids);
@@ -281,6 +288,13 @@ private:   // leitura em andamento já mostrada na tela
     bool m_loadingPrior = false;
     QPointer<class LiverVolumetryDialog> m_liverDialog;
     QAction* m_lesionAction = nullptr;
+    QAction* m_obliqueAction = nullptr;
+    QList<QAction*> m_tiltActions;
+    class QSpinBox* m_tiltStep = nullptr;
+    bool m_obliqueArmed = false;
+    Viewport* m_obliqueDrag = nullptr;
+    QPoint m_obliqueA, m_obliqueB;
+    void withPlaneOf(Viewport* v, const std::function<void(int, Vec3, Vec3, bool, mpr::Spec)>& then);
     bool m_lesionArmed = false;
     double m_lesionMaxDiameter = 80;
     QHash<QString, int> m_volumes;  // série de origem → volume registrado no MPR

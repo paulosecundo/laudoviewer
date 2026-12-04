@@ -393,6 +393,62 @@ private slots:
         QVERIFY(!w.findChild<QMenu*>(QStringLiteral("menuSeries")));
     }
 
+    void obliqueInViewport()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        w.chooseLayout(1, 1);
+        auto at = [&](Viewport* x, double px, double py) { return x->imageToScreen().map(QPointF(px, py)).toPoint(); };
+        // linha diagonal no axial: plano vertical a 45°, no quadro ao lado (layout vira 1 × 2)
+        QSignalSpy ready(&w, &MainWindow::mprReady);
+        QVERIFY(w.createObliqueFromLine(v, at(v, 4, 4), at(v, 28, 28)));
+        QTRY_VERIFY(ready.count() >= 1);
+        QCOMPARE(w.layoutRows() * w.layoutCols(), 2);
+        Viewport* o = w.activeViewport();
+        QVERIFY(o != v);
+        mpr::Spec spec;
+        QVERIFY(mpr::parseSeries(o->series(), &spec));
+        QVERIFY(mpr::isOblique(spec.plane));
+        QTRY_VERIFY(o->currentImage());
+        const ImagePtr img = o->currentImage();
+        QVERIFY2(std::abs(std::abs(img->rowDir.x) - M_SQRT1_2) < 0.02 && std::abs(std::abs(img->rowDir.y) - M_SQRT1_2) < 0.02,
+                 qPrintable(QStringLiteral("%1 %2 %3").arg(img->rowDir.x).arg(img->rowDir.y).arg(img->rowDir.z)));
+        QVERIFY(img->colDir.z < -0.99);   // de cima (cabeça) para baixo (pés)
+        QVERIFY(w.findChild<QToolBar*>(QStringLiteral("reconToolbar")));
+
+        // ajuste: inclinar 10° para baixo gira o eixo vertical da imagem em torno do horizontal
+        const Vec3 row0 = img->rowDir, col0 = img->colDir;
+        ready.clear();
+        w.tiltActivePlane(10, 0, 0);
+        QTRY_VERIFY(ready.count() >= 1);
+        QTRY_VERIFY(o->currentImage() && o->currentImage() != img);
+        const ImagePtr t = o->currentImage();
+        QVERIFY(std::abs(t->rowDir.dot(row0) - 1) < 1e-3);
+        QVERIFY2(std::abs(std::acos(std::clamp(t->colDir.dot(col0), -1.0, 1.0)) * 180 / M_PI - 10) < 0.5,
+                 qPrintable(QString::number(std::acos(t->colDir.dot(col0)) * 180 / M_PI)));
+        // girar no plano 90°: eixos trocam
+        w.tiltActivePlane(0, 0, 90);
+        QTRY_VERIFY(o->currentImage() && std::abs(o->currentImage()->rowDir.dot(t->colDir)) > 0.99);
+
+        // ferramenta pelo botão: arrastar uma linha horizontal no quadro original cria um coronal oblíquo
+        auto* action = w.findChild<QAction*>(QStringLiteral("plano_obliquo"));
+        QVERIFY(action);
+        QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Shift+B")));
+        emit v->activated(v);
+        action->trigger();
+        QVERIFY(w.obliqueToolArmed());
+        ready.clear();
+        QTest::mousePress(v, Qt::LeftButton, {}, at(v, 4, 16));
+        QTest::mouseMove(v, at(v, 28, 16));
+        QTest::mouseRelease(v, Qt::LeftButton, {}, at(v, 28, 16));
+        QTRY_VERIFY(ready.count() >= 1);
+        QVERIFY(!w.obliqueToolArmed());
+        QTRY_VERIFY(w.activeViewport()->currentImage());
+        const ImagePtr c = w.activeViewport()->currentImage();
+        QVERIFY(std::abs(c->rowDir.x) > 0.99 && c->colDir.z < -0.99);
+    }
+
     void customToolbar()
     {
         MainWindow w;
