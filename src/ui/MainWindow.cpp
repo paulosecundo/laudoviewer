@@ -657,7 +657,8 @@ void MainWindow::openMpr()
         if (!m_sync)
             setSync(true);
         setTool(Tool::Crosshair);
-        statusBar()->showMessage(QStringLiteral("MPR de \"%1\": J = cruz (clique para navegar, Ctrl+arrastar gira os planos), Alt+2 = MIP, [ ] = espessura")
+        statusBar()->showMessage(QStringLiteral("MPR de \"%1\": clique para mover a cruz; arraste uma linha colorida (pelas alças) "
+                                                "para girar os outros planos (oblíquo); Alt+0 restaura; Alt+2 = MIP; [ ] = espessura")
                                      .arg(src->description), 10000);
         emit mprReady(true, {});
     });
@@ -1864,6 +1865,11 @@ void MainWindow::buildActions()
     QMenu* recon = menuBar()->addMenu(QStringLiteral("&Reconstrução"));
     QAction* aMpr = recon->addAction(QStringLiteral("MPR: axial, coronal e sagital"), QKeySequence(QStringLiteral("Ctrl+M")),
                                      this, &MainWindow::openMpr);
+    QAction* aMprOblique = recon->addAction(icons::get(QStringLiteral("orbit")), QStringLiteral("MPR oblíquo em 3 planos"),
+                                            QKeySequence(QStringLiteral("Ctrl+Shift+M")), this, &MainWindow::openMpr);
+    aMprOblique->setObjectName(QStringLiteral("mpr_obliquo"));
+    aMprOblique->setToolTip(QStringLiteral("Axial, coronal e sagital com a cruz: arraste uma linha colorida para girar "
+                                           "os outros dois planos em torno da cruz (oblíquo duplo repetindo em outro plano)"));
     aMpr->setIconText(QStringLiteral("MPR"));
     recon->addSeparator();
     // Planos do quadro ativo sem abrir o MPR (atalhos personalizáveis)

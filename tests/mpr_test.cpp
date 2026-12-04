@@ -1,6 +1,7 @@
 // Testes da reconstrução multiplanar (MPR) e das projeções espessas (MIP, MinIP, média).
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QAction>
 #include <QtTest>
 
 #include "TestDicom.h"
@@ -593,6 +594,44 @@ private slots:
         for (int i = 0; i < 3; ++i) {
             QVERIFY(mpr::parseSeries(vps[i]->series(), &spec));
             QCOMPARE(spec.plane, expected[i]);
+        }
+
+        // MPR oblíquo em 3 planos: arrastar a linha de referência pela alça (sem Ctrl) gira os outros planos
+        {
+            auto* action = w.findChild<QAction*>(QStringLiteral("mpr_obliquo"));
+            QVERIFY(action);
+            QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+M")));
+            w.setTool(Tool::Crosshair);
+            const QVector<QPointF> handles = ax->rotationHandles();
+            QCOMPARE(handles.size(), 4);   // duas linhas (coronal e sagital), uma alça em cada ponta
+            Vec3 cr;
+            QVERIFY(ax->crosshair(&cr));
+            const QPointF c = ax->imageToScreen().map(pixelOf(ax->currentImage(), cr));
+            // alça mais à direita (linha horizontal): arrasta descendo, ~30° no sentido horário
+            QPointF h = handles[0];
+            for (const QPointF& q : handles)
+                if (q.x() > h.x())
+                    h = q;
+            QVERIFY(ax->overReferenceLine(h.toPoint()));
+            QVERIFY(!ax->overReferenceLine(c.toPoint()));   // centro: mover a cruz
+            const double r = QLineF(c, h).length();
+            const QPointF end = c + QPointF(r * std::cos(30 * deg), r * std::sin(30 * deg));
+            QTest::mousePress(ax, Qt::LeftButton, Qt::NoModifier, h.toPoint());
+            QTest::mouseMove(ax, (c + QPointF(r * std::cos(15 * deg), r * std::sin(15 * deg))).toPoint());
+            QTest::mouseMove(ax, end.toPoint());
+            QTest::mouseRelease(ax, Qt::LeftButton, Qt::NoModifier, end.toPoint());
+            Vec3 after;
+            QVERIFY(ax->crosshair(&after));
+            QVERIFY((after - cr).length() < 1e-6);   // a cruz não andou
+            for (int i = 1; i < 3; ++i) {
+                QVERIFY(mpr::parseSeries(vps[i]->series(), &spec));
+                QVERIFY(mpr::isOblique(spec.plane));
+                const SeriesPtr se = vps[i]->series();
+                const Vec3 before = i == 1 ? Vec3(0, 1, 0) : Vec3(1, 0, 0);
+                const double angle = std::acos(std::min(1.0, std::abs(se->normal.dot(before)))) / deg;
+                QVERIFY2(std::abs(angle - 30) < 3, qPrintable(QString::number(angle)));
+            }
+            w.resetMprPlanes();
         }
 
         // Volume 3D da série (a partir de um plano do MPR usa a série de origem)

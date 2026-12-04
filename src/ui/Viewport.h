@@ -163,6 +163,13 @@ private:
     bool m_rotating = false;
     double m_rotAngle = 0;
     bool crosshairAngle(const QPoint& screenPos, double* angle) const;
+public:
+    // MPR oblíquo em 3 planos: ponto sobre uma linha de referência, longe do centro da cruz (arrastar gira os planos)
+    bool overReferenceLine(const QPoint& screenPos) const;
+    // Alças de rotação desenhadas nas linhas (posições em pixels de tela), para os testes e o cursor
+    QVector<QPointF> rotationHandles() const;
+private:
+    bool crosshairScreen(QPointF* center, QVector<QPointF>* dirs) const;
     SeriesPtr m_series;
     ImagePtr m_image;
     int m_index = 0;

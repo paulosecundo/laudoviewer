@@ -622,6 +622,58 @@ bool Viewport::worldAt(const QPoint& screenPos, Vec3& out) const
     return true;
 }
 
+bool Viewport::crosshairScreen(QPointF* center, QVector<QPointF>* dirs) const
+{
+    if (!m_hasCrosshair || !m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
+        return false;
+    const Vec3 n = m_image->rowDir.cross(m_image->colDir).normalized();
+    const Vec3 d = m_crosshair - m_image->position;
+    if (std::abs(d.dot(n)) > std::max(m_image->sliceThickness, 1.0))
+        return false;
+    const QPointF ip(d.dot(m_image->rowDir) / m_image->spacingX, d.dot(m_image->colDir) / m_image->spacingY);
+    const QTransform t = imageToScreen();
+    *center = t.map(ip);
+    dirs->clear();
+    for (const RefLine& r : m_refLines) {
+        const QPointF ip2(ip.x() + r.dir.dot(m_image->rowDir) / m_image->spacingX,
+                          ip.y() + r.dir.dot(m_image->colDir) / m_image->spacingY);
+        QPointF dir = t.map(ip2) - *center;
+        const double len = std::hypot(dir.x(), dir.y());
+        if (len > 1e-9)
+            *dirs << dir / len;
+    }
+    return true;
+}
+
+QVector<QPointF> Viewport::rotationHandles() const
+{
+    QPointF c;
+    QVector<QPointF> dirs, out;
+    if (!crosshairScreen(&c, &dirs))
+        return out;
+    const double r = std::min(width(), height()) * 0.32;
+    for (const QPointF& d : dirs)
+        out << c + d * r << c - d * r;
+    return out;
+}
+
+bool Viewport::overReferenceLine(const QPoint& screenPos) const
+{
+    QPointF c;
+    QVector<QPointF> dirs;
+    if (!crosshairScreen(&c, &dirs) || dirs.isEmpty())
+        return false;
+    const QPointF p = QPointF(screenPos) - c;
+    if (std::hypot(p.x(), p.y()) < 30)   // perto do centro: mover a cruz
+        return false;
+    for (const QPointF& d : dirs) {
+        const double across = std::abs(p.x() * d.y() - p.y() * d.x());   // distância à linha
+        if (across <= 8)
+            return true;
+    }
+    return false;
+}
+
 bool Viewport::crosshairAngle(const QPoint& screenPos, double* angle) const
 {
     if (!m_hasCrosshair || !m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
@@ -671,6 +723,12 @@ void Viewport::drawCrosshair(QPainter& p)
         p.setPen(QPen(r.color, 1.2));
         p.drawLine(c + dir * g * 2, c + dir * reach);
         p.drawLine(c - dir * g * 2, c - dir * reach);
+        // alças de rotação: arrastar a linha gira o plano (MPR oblíquo)
+        const double hr = std::min(width(), height()) * 0.32;
+        p.setBrush(r.color);
+        for (int s = -1; s <= 1; s += 2)
+            p.drawEllipse(c + dir * (hr * s), 4, 4);
+        p.setBrush(Qt::NoBrush);
     }
 }
 
@@ -1331,7 +1389,9 @@ void Viewport::mousePressEvent(QMouseEvent* e)
         m_dragButton = Qt::NoButton;
         return;
     }
-    if (m_image && m_dragTool == Tool::Crosshair && (e->modifiers() & Qt::ControlModifier)) {
+    // cruz do MPR: arrastar uma linha de referência (longe do centro) ou Ctrl + arrastar gira os outros planos
+    if (m_image && m_dragTool == Tool::Crosshair &&
+        ((e->modifiers() & Qt::ControlModifier) || overReferenceLine(e->pos()))) {
         m_rotating = crosshairAngle(e->pos(), &m_rotAngle);
         return;
     }
@@ -1404,10 +1464,11 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     }
     if (m_dragButton == Qt::NoButton && m_image && !m_hasDraft && !s_mouseHook) {   // cursor sobre as pontas
         int mi, pi;
-        const bool over = m_tool != Tool::Magnifier && m_tool != Tool::Crosshair && handleAt(e->pos(), &mi, &pi);
+        const bool over = m_tool == Tool::Crosshair ? overReferenceLine(e->pos())
+                          : m_tool != Tool::Magnifier && handleAt(e->pos(), &mi, &pi);
         if (over != m_overHandle) {
             m_overHandle = over;
-            over ? setCursor(Qt::SizeAllCursor) : refreshCursor();
+            over ? setCursor(m_tool == Tool::Crosshair ? Qt::OpenHandCursor : Qt::SizeAllCursor) : refreshCursor();
         }
     }
 
