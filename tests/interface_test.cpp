@@ -18,6 +18,7 @@
 #include <QDockWidget>
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
+#include "ui/ToolbarDialog.h"
 #include "ui/Viewport.h"
 #include "ui/SeriesBrowser.h"
 #include "ui/Measurement.h"
@@ -390,6 +391,51 @@ private slots:
         QTest::mouseRelease(v, Qt::RightButton, {}, v->rect().center() + QPoint(0, 30));
         QTest::qWait(50);
         QVERIFY(!w.findChild<QMenu*>(QStringLiteral("menuSeries")));
+    }
+
+    void customToolbar()
+    {
+        MainWindow w;
+        const QStringList def = w.defaultToolbarItems();
+        QVERIFY(def.contains(QStringLiteral("botao_layout")));
+        QVERIFY(def.contains(QStringLiteral("ferramenta_distancia")));
+        QCOMPARE(w.toolbarItems(), def);
+        // catálogo: botões da barra e comandos dos menus
+        const auto catalog = w.toolbarCatalog();
+        auto has = [&](const QString& id) {
+            return std::any_of(catalog.begin(), catalog.end(), [&](const ToolbarItem& c) { return c.id == id; });
+        };
+        QVERIFY(has(QStringLiteral("botao_janelas")) && has(QStringLiteral("sobre")) && has(QStringLiteral("plano_axial")));
+
+        // diálogo: tirar, pôr, mover, separador
+        ToolbarDialog dlg(catalog, w.toolbarItems(), def);
+        QVERIFY(dlg.removeItem(QStringLiteral("botao_layout")));
+        QVERIFY(!dlg.items().contains(QStringLiteral("botao_layout")));
+        QVERIFY(dlg.addItem(QStringLiteral("plano_axial")));
+        QVERIFY(!dlg.addItem(QStringLiteral("plano_axial")));   // repetido
+        const int before = dlg.items().indexOf(QStringLiteral("plano_axial"));
+        QVERIFY(dlg.moveItem(QStringLiteral("plano_axial"), -1));
+        QCOMPARE(dlg.items().indexOf(QStringLiteral("plano_axial")), before - 1);
+        dlg.addSeparator();
+        const QStringList custom = dlg.items();
+
+        w.setToolbarItems(custom);
+        QCOMPARE(w.toolbarItems(), custom);
+        auto* bar = w.findChild<QToolBar*>(QStringLiteral("mainToolbar"));
+        QVERIFY(bar);
+        QAction* dist = w.commandAction(QStringLiteral("ferramenta_distancia"));
+        QVERIFY(dist && bar->widgetForAction(dist));
+        QVERIFY(bar->widgetForAction(dist)->property("laudoTool").isValid());   // clique direito no ícone continua
+        // gravado: nova janela abre com a barra personalizada
+        {
+            MainWindow w2;
+            QCOMPARE(w2.toolbarItems(), custom);
+        }
+        // restaurar padrão (o botão com menu volta)
+        w.setToolbarItems(def);
+        QCOMPARE(w.toolbarItems(), def);
+        QVERIFY(appSettings().toolbarItems.isEmpty());
+        QVERIFY(w.findChild<QAction*>(QStringLiteral("personalizar_barra")));
     }
 
     void aboutBox()

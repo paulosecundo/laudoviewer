@@ -48,6 +48,7 @@ set(CORE_SOURCES
     src/ui/Volume3DWindow.h      src/ui/Volume3DWindow.cpp
     src/ui/EnhancementCurveDialog.h src/ui/EnhancementCurveDialog.cpp
     src/ui/LiverVolumetryDialog.h src/ui/LiverVolumetryDialog.cpp
+    src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
     src/ui/Viewport.h            src/ui/Viewport.cpp

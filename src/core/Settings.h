@@ -1,5 +1,6 @@
 #pragma once
 #include <QString>
+#include <QStringList>
 #include <map>
 #include <vector>
 #include "WindowPresets.h"
@@ -31,6 +32,7 @@ struct AppSettings {
     // Atalhos trocados pelo usuário: id do comando → tecla (QKeySequence::PortableText; vazio = sem atalho).
     // Comandos ausentes usam o atalho padrão.
     std::map<QString, QString> shortcuts;
+    QStringList toolbarItems;        // barra personalizada: ids dos comandos na ordem ("|" = separador); vazio = padrão
 
     // Banco de exames e rede DICOM
     QString libraryDir;              // vazio = Documentos/LaudoViewer/Biblioteca

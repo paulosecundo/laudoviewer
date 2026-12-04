@@ -52,6 +52,7 @@
 #include <QScreen>
 #include <QInputDialog>
 #include "ShortcutDialog.h"
+#include "ToolbarDialog.h"
 #include <QToolButton>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -1267,7 +1268,14 @@ void MainWindow::buildActions()
         const int r = g.first, c = g.second;
         layouts->addAction(QStringLiteral("%1 × %2").arg(r).arg(c), this, [this, r, c]() { chooseLayout(r, c); });
     }
-    tb->addWidget(layoutBtn);
+    {
+        auto* wa = new QWidgetAction(this);   // ação própria: pode sair e voltar à barra (personalizar)
+        wa->setDefaultWidget(layoutBtn);
+        wa->setObjectName(QStringLiteral("botao_layout"));
+        wa->setText(QStringLiteral("Layout (grade de quadros)"));
+        wa->setIcon(layoutBtn->icon());
+        tb->addAction(wa);
+    }
 
     auto onActive = [this](auto fn) { return [this, fn]() { if (m_active) fn(m_active); }; };
     view->addAction(QStringLiteral("Inverter (I)"), this, onActive([](Viewport* v) { v->toggleInvert(); }));
@@ -1331,6 +1339,9 @@ void MainWindow::buildActions()
     QAction* aMax = view->addAction(QStringLiteral("Maximizar viewport"));
     aMax->setShortcut(QKeySequence(QStringLiteral("F")));
     connect(aMax, &QAction::triggered, this, [this]() { toggleMaximize(m_active); });
+    QAction* aCustomize = view->addAction(QStringLiteral("Personalizar barra de ferramentas..."), this,
+                                          &MainWindow::customizeToolbar);
+    aCustomize->setObjectName(QStringLiteral("personalizar_barra"));
     QAction* aToolbarText = view->addAction(QStringLiteral("Nomes sob os ícones da barra"));
     aToolbarText->setCheckable(true);
     aToolbarText->setChecked(appSettings().toolbarText);
@@ -1356,7 +1367,14 @@ void MainWindow::buildActions()
     presetBtn->setIcon(icons::get(QStringLiteral("presets")));
     presetBtn->setPopupMode(QToolButton::InstantPopup);
     presetBtn->setMenu(m_windowMenu);
-    tb->addWidget(presetBtn);
+    {
+        auto* wa = new QWidgetAction(this);
+        wa->setDefaultWidget(presetBtn);
+        wa->setObjectName(QStringLiteral("botao_janelas"));
+        wa->setText(QStringLiteral("Janelas de TC predefinidas"));
+        wa->setIcon(presetBtn->icon());
+        tb->addAction(wa);
+    }
 
     // Protocolos de exibição
     QMenu* proto = menuBar()->addMenu(QStringLiteral("&Protocolos"));
@@ -1626,6 +1644,13 @@ void MainWindow::buildActions()
 
     collectCommands();
     applyShortcuts();
+    for (QAction* a : tb->actions()) {
+        m_defaultToolbar << (a->isSeparator() ? QStringLiteral("|") : toolbarId(a));
+        if (!a->isSeparator())
+            m_defaultActions << a;
+    }
+    if (!appSettings().toolbarItems.isEmpty())
+        applyToolbarItems(appSettings().toolbarItems);
     for (Viewport* v : m_viewports) {
         v->setButtonTool(Qt::RightButton, m_rightTool);
         v->setButtonTool(Qt::MiddleButton, m_middleTool);
@@ -1660,6 +1685,103 @@ QString commandId(const QString& group, const QString& label)
     return out;
 }
 } // namespace
+
+QString MainWindow::toolbarId(QAction* a) const
+{
+    if (!a->objectName().isEmpty())
+        return a->objectName();
+    for (const Command& c : m_commands)
+        if (c.action == a)
+            return c.id;
+    return QStringLiteral("acao_") + cleanLabel(a->text()).toLower().replace(QLatin1Char(' '), QLatin1Char('_'));
+}
+
+std::vector<ToolbarItem> MainWindow::toolbarCatalog() const
+{
+    std::vector<ToolbarItem> out;
+    QSet<QString> seen;
+    auto add = [&](QAction* a, const QString& label) {
+        const QString id = toolbarId(a);
+        if (id.isEmpty() || seen.contains(id))
+            return;
+        seen.insert(id);
+        out.push_back({id, label, a->icon()});
+    };
+    // primeiro o que está na barra padrão, depois todos os comandos dos menus
+    for (QAction* a : m_defaultActions)
+        add(a, cleanLabel(a->text()));
+    for (const Command& c : m_commands)
+        add(c.action, c.group + QStringLiteral(" › ") + c.tip);
+    return out;
+}
+
+QAction* MainWindow::toolbarAction(const QString& id) const
+{
+    for (QAction* a : m_defaultActions)
+        if (toolbarId(a) == id)
+            return a;
+    for (const Command& c : m_commands)
+        if (c.id == id)
+            return c.action;
+    return nullptr;
+}
+
+QStringList MainWindow::toolbarItems() const
+{
+    QStringList out;
+    for (QAction* a : m_toolbar->actions())
+        out << (a->isSeparator() ? QStringLiteral("|") : toolbarId(a));
+    return out;
+}
+
+void MainWindow::applyToolbarItems(const QStringList& ids)
+{
+    const QStringList list = ids.isEmpty() ? m_defaultToolbar : ids;
+    for (QAction* a : m_toolbar->actions())
+        m_toolbar->removeAction(a);   // separadores criados pela barra são apagados por ela
+    for (const QString& id : list) {
+        if (id == QLatin1String("|")) {
+            m_toolbar->addSeparator();
+            continue;
+        }
+        if (QAction* a = toolbarAction(id))
+            m_toolbar->addAction(a);
+    }
+    // os botões das ferramentas são recriados: clique direito no ícone volta a escolher a ferramenta do botão direito
+    for (QAction* a : m_toolGroup->actions())
+        if (QWidget* b = m_toolbar->widgetForAction(a)) {
+            b->setProperty("laudoTool", a->data());
+            b->installEventFilter(this);
+        }
+}
+
+void MainWindow::customizeToolbar()
+{
+    ToolbarDialog dlg(toolbarCatalog(), toolbarItems(), m_defaultToolbar, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    setToolbarItems(dlg.items());
+}
+
+void MainWindow::setToolbarItems(const QStringList& ids)
+{
+    applyToolbarItems(ids);
+    appSettings().toolbarItems = ids == m_defaultToolbar ? QStringList() : ids;
+    appSettings().save();
+    for (MainWindow* w : s_windows)
+        if (w != this)
+            w->applyToolbarItems(ids);
+}
+
+QMenu* MainWindow::createPopupMenu()
+{
+    QMenu* menu = QMainWindow::createPopupMenu();
+    if (!menu)
+        menu = new QMenu(this);
+    menu->addSeparator();
+    menu->addAction(QStringLiteral("Personalizar barra de ferramentas..."), this, &MainWindow::customizeToolbar);
+    return menu;
+}
 
 void MainWindow::collectCommands()
 {

@@ -1,4 +1,5 @@
 #pragma once
+#include "ToolbarDialog.h"
 #include <QPointer>
 #include <QMainWindow>
 #include <QHash>
@@ -101,6 +102,12 @@ public:
     static QString aboutText();
     static QString buildDate();
     bool isMaximizedViewport() const;
+    // Barra de ferramentas personalizável: ids dos comandos na ordem ("|" = separador; vazio = padrão)
+    void customizeToolbar();
+    void setToolbarItems(const QStringList& ids);
+    QStringList toolbarItems() const;
+    QStringList defaultToolbarItems() const { return m_defaultToolbar; }
+    std::vector<struct ToolbarItem> toolbarCatalog() const;
     // Clique simples com o botão direito num quadro: menu com as séries para trocar
     void showSeriesMenu(Viewport* v, const QPoint& globalPos);
     QMenu* buildSeriesMenu(Viewport* v);   // série em tela inteira (duplo clique)
@@ -154,6 +161,7 @@ signals:
     void lesionMeasured(bool ok, const QString& text);
 
 protected:
+    QMenu* createPopupMenu() override;
     void dragEnterEvent(QDragEnterEvent*) override;
     void dropEvent(QDropEvent*) override;
     void closeEvent(QCloseEvent*) override;
@@ -168,6 +176,11 @@ private:
         QKeySequence defaultKey;
     };
     std::vector<Command> m_commands;
+    QStringList m_defaultToolbar;
+    QList<QAction*> m_defaultActions;   // ações da barra padrão (inclui os botões com menu)
+    QString toolbarId(QAction* a) const;
+    QAction* toolbarAction(const QString& id) const;
+    void applyToolbarItems(const QStringList& ids);
     QToolBar* m_toolbar = nullptr;
     Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;
     QActionGroup* m_rightGroup = nullptr;
