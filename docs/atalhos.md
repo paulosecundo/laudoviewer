@@ -12,8 +12,9 @@ No programa, a tecla `F1` mostra este resumo.
 | Botão direito | zoom, ou a ferramenta escolhida |
 | Roda | rolar cortes |
 | Ctrl + roda | zoom |
-| Duplo clique | série em tela inteira (some a lista, os painéis e as barras) / restaurar, com qualquer ferramenta |
-| Clique simples com o direito | lista das séries do exame para trocar a série do quadro (com ferramenta de arrasto no botão direito, como o zoom) |
+| Duplo clique | o layout fica só com aquele quadro, a imagem ajustada e centralizada; de novo, volta o layout anterior com cada quadro como estava (com qualquer ferramenta) |
+| Clique simples com o direito | menu com as séries do exame para trocar a série do quadro (sem arrastar; vale com zoom, mover, janela, distância... no botão direito) |
+| Arrastar a ponta de uma medida | ajusta a medida (na bidimensional o eixo curto continua perpendicular) |
 | Arrastar série da lista | abrir no viewport onde soltar |
 
 O cursor do mouse muda conforme a ferramenta ativa (cruz com um pequeno ícone da ferramenta).
@@ -55,8 +56,9 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | `X` | Sonda de pixel | clique: fixa o valor |
 | `S` | Seta | arrastar (a ponta fica onde começou) |
 | `Q` | Bidimensional | arrastar o eixo maior; depois arrastar o eixo menor (fica perpendicular automaticamente) |
-| `Y` | Polígono fechado | clicar os vértices; termina clicando no 1º ponto, com duplo clique ou `Enter`: perímetro, área, média, DP, mín/máx |
-| `U` | Polilinha (polígono aberto) | clicar os pontos; termina com duplo clique, `Enter` ou outro botão: comprimento total |
+| `Y` | Polígono fechado | clicar os vértices; termina clicando no 1º ponto, com duplo clique ou `Enter`: perímetro, área, média, DP, mín/máx. Os lados fazem uma leve curva (a área e o perímetro seguem a curva) |
+| `U` | Polilinha (polígono aberto) | clicar os pontos; termina com duplo clique, `Enter` ou outro botão: comprimento total, pela linha curva |
+| `Shift+V` | Contador de vértebras | cada clique marca a vértebra seguinte (veja abaixo) |
 | `L` | Lupa | segurar o botão esquerdo; a roda muda a ampliação |
 | `J` | Cruz (MPR) | clicar ou arrastar: os outros planos vão para o ponto |
 | `Shift+L` | Lesão automática | clique no centro da lesão |
@@ -132,8 +134,9 @@ atalhos de plano podem ser trocados em *Arquivo › Atalhos de teclado*.
 | `Shift+A` / `Shift+C` / `Shift+S` | o quadro ativo vira axial / coronal / sagital (sem abrir o MPR) |
 | `Shift+O` | volta ao plano original (aquisição) |
 | `Ctrl+M` | MPR da série ativa: axial, coronal e sagital lado a lado, com a cruz ligada |
+| `Ctrl+Shift+M` | MPR oblíquo em 3 planos (o mesmo MPR, pelo ícone de órbita): arraste as linhas coloridas para girar |
 | `J` | cruz: clique num plano e os outros mostram o mesmo ponto |
-| `Ctrl` + arrastar (cruz) | MPR oblíquo: gira os outros dois planos em torno da cruz (ex.: alinhar ao eixo de um vaso, do hipocampo, do canal auditivo) |
+| arrastar uma linha colorida (cruz) | MPR oblíquo: gira os outros dois planos em torno da cruz (ex.: alinhar ao eixo de um vaso, do hipocampo, do canal auditivo); `Ctrl` + arrastar em qualquer lugar também |
 | `Alt+0` | restaura axial, coronal e sagital |
 | `Alt+1` | corte fino |
 | `Alt+2` | MIP (máxima intensidade): vasos, nódulos pulmonares, calcificações |
@@ -146,21 +149,16 @@ aquisição, ótimo para procurar nódulos. Medidas, janela, ROIs com HU e linha
 reconstruídos. Exige cortes paralelos de mesmo tamanho (TC/RM); séries com fases misturadas são recusadas com aviso,
 e a inclinação do gantry é corrigida.
 
-Cada plano do MPR tem uma cor, e a linha dessa cor nos outros planos mostra onde ele corta. Para um oblíquo,
-segure `Ctrl` e arraste em volta da cruz: a linha acompanha o mouse e os outros planos giram junto. Repetindo em
-outro plano, obtém-se um oblíquo duplo. Ao girar, o zoom do plano girado volta ao ajuste à tela.
+Cada plano do MPR tem uma cor, e a linha dessa cor nos outros planos mostra onde ele corta. **MPR oblíquo em 3
+planos:** com a cruz (`J`), arraste uma linha colorida longe do centro (as bolinhas nas linhas são as alças; o cursor
+vira uma mão): a linha acompanha o mouse e os outros dois planos giram junto, em torno da cruz. Clicar perto do centro
+continua movendo a cruz. Repetindo em outro plano, obtém-se um oblíquo duplo. `Alt+0` restaura os três planos.
 
-**Oblíquo no quadro (sem abrir o MPR):** `Shift+B` (ícone **Plano oblíquo**) e arraste uma linha sobre a imagem: o
-quadro passa a mostrar o plano que contém essa linha, perpendicular ao corte atual. Depois, ajuste o plano:
-
-| Tecla | Ação |
-|---|---|
-| `Alt+↑` / `Alt+↓` | inclinar o plano para cima / para baixo |
-| `Alt+←` / `Alt+→` | inclinar para a esquerda / direita |
-| `Alt+PgUp` / `Alt+PgDn` | girar no próprio plano (anti-horário / horário) |
-
-O passo (em graus) fica no campo ao lado dos botões na barra Reconstrução. Funciona também num plano axial,
-coronal ou sagital reconstruído, e `Shift+O` volta ao original.
+**Oblíquo orbital no quadro (sem abrir o MPR):** `Shift+B` (ícone de órbita na barra Reconstrução). Um círculo
+laranja marca o centro do quadro; arrastar com o botão esquerdo gira o plano mostrado em torno desse centro, como uma
+câmera em órbita: na horizontal, em torno do eixo vertical da tela; na vertical, em torno do eixo horizontal.
+`Shift` + arrastar gira no próprio plano. A roda continua rolando os cortes (paralelos ao plano girado). Botão
+direito ou `Shift+B` de novo encerra; `Shift+O` volta ao plano original e `Shift+A/C/S` aos planos padrão.
 
 ## RM: difusão e dinâmico
 
@@ -243,7 +241,9 @@ na fase portal.
 2. Se vazar para órgãos vizinhos, aumente a **Separação de órgãos** (mm) ou ajuste a **Densidade** e clique em
    **Calcular**. **Topo/Base = imagem atual** limitam os cortes (por exemplo, para excluir o coração).
 3. **Pincel: incluir / apagar** corrige nos cortes originais (arrastar com o botão esquerdo; o botão direito e a
-   roda continuam funcionando). `Ctrl+Z` desfaz.
+   roda continuam funcionando). `Ctrl+Z` desfaz. **Cortes acima / abaixo** (mm): o mesmo traço inclui ou apaga
+   também nos cortes até essa distância para a cabeça e para os pés (0 = só o corte atual). No ajuste por
+   cortes-chave o pincel age só na chave.
 4. **Ressecção:** desenhe com a ferramenta Distância (`D`) a linha de ressecção num corte axial e clique em **Plano
    pela última linha**. O plano passa pela linha, perpendicular ao corte; os lados aparecem em laranja e azul.
    Escolha o lado **remanescente**.
@@ -273,6 +273,32 @@ cancela. Funciona melhor em lesões de borda nítida (nódulos, cistos, metásta
 atingiu o limite", a lesão é mal definida ou encosta numa estrutura de mesma densidade: confira o contorno e, se
 preciso, meça à mão.
 
+**Ajustar a medida:** arraste as pontas dos eixos na imagem (o eixo curto continua perpendicular; o texto ganha
+"Eixos ajustados à mão"). Para refazer a segmentação, *Reconstrução › Ajustar medida da lesão* (`Ctrl+Shift+L`):
+
+- **Borda** (% do contraste): maior inclui mais da transição (lesão maior); menor fica mais justa;
+- **Diâmetro máximo** da esfera de busca;
+- **Sinal de referência**: a média do sinal da lesão usada para separá-la do tecido em volta. Automático = mediana
+  em ~3 mm do ponto clicado (mostrada abaixo do campo). Desmarque *Automático* e suba ou desça em pequenos passos
+  para o ajuste fino (lesão heterogênea, necrose, calcificação, realce periférico); o texto da medida mostra
+  "Referência ajustada".
+
+**Remedir** troca a medida anterior pela nova.
+
+## Contador de vértebras
+
+`Shift+V` (ícone de vértebras), em TC ou RM. Clique no centro do corpo vertebral: no 1º clique de cada exame o
+programa pergunta qual é a vértebra e para que lado contar (descendo para os pés ou subindo para a cabeça); cada
+clique seguinte marca a vértebra seguinte (C1 a C7, T1 a T12, L1 a L5, S1). Os rótulos ficam no espaço do paciente:
+
+- nos planos **sagital e coronal** aparecem quando estão até 15 mm do corte (mais fortes no próprio corte);
+- no **axial**, o rótulo aparece no corte que o contém e o alto do quadro mostra **Nível: L3** (vértebra marcada de
+  altura mais próxima, até 20 mm).
+
+Clicar de novo com o mesmo nome substitui; `Ctrl` + clique apaga o rótulo mais próximo. Em *Ferramentas › Contador
+de vértebras*: opções (1ª vértebra e sentido), apagar o último, apagar os do exame e **copiar a contagem** para o
+laudo. Confira a contagem: variações (vértebra de transição, 13 costelas) não são detectadas.
+
 ## Painel de medidas e volume
 
 O painel **Medidas** (à direita) lista todas as medidas da sessão, com série e número da imagem.
@@ -282,6 +308,16 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
   selecionados. Fórmula: a × b × c × 0,523. Exemplo de nódulo de tireoide: bidimensional no corte transversal e
   distância no longitudinal.
 - **Copiar para o laudo:** copia as medidas (todas ou as selecionadas) e o volume como texto.
+
+**Imagens-chave** (embaixo, na mesma coluna): `Ctrl+K` (ou *Arquivo › Marcar imagem-chave*, ícone de estrela) guarda
+a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acumulam com miniatura e legenda
+(série e imagem):
+
+- **duplo clique** volta à imagem;
+- **Copiar** (ou `Ctrl+C` na lista): uma selecionada vai como está; várias (ou nenhuma selecionada = todas) viram uma
+  grade com legenda numerada, pronta para colar no laudo, no Word ou no e-mail;
+- **arrastar** as miniaturas para outro programa leva a imagem;
+- **Salvar...** grava PNG/JPEG; **Apagar** (ou `Del`) tira da lista.
 
 ## Janela e arquivos
 
@@ -303,6 +339,8 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
 | `T` | tags DICOM |
 | `F` | maximizar viewport |
 | `Shift+L` | medir lesão automaticamente (clique no centro da lesão) |
+| `Ctrl+Shift+L` | ajustar a medida da última lesão (borda, diâmetro máximo, sinal de referência) |
+| `Ctrl+K` | marcar imagem-chave |
 | `F11` | tela cheia |
 
 Ao abrir um exame (pasta, CD, .zip ou arrastar), as imagens aparecem enquanto o exame ainda está sendo lido: as

@@ -63,13 +63,15 @@
 - [x] Leitura progressiva do exame (imagens e séries aparecem durante a leitura) (v0.18)
 - [x] Medida em polígono fechado e aberto; cursor por ferramenta; oblíquo no quadro com ajuste do plano (v0.19)
 - [x] Barra de ferramentas personalizável, série em tela inteira, troca de série pelo botão direito, Girar no 3D (v0.19)
+- [x] Contador de vértebras (TC/RM), imagens-chave, ajuste de medidas e do sinal de referência da lesão (v0.20)
+- [x] MPR oblíquo em 3 planos pelas linhas de referência e oblíquo orbital no quadro (v0.20)
 - [ ] Segmentação de outros órgãos (baço, rins)
 
 ## Fase 5: laudo e inteligência
 
 - [ ] Modelos de laudo com macros
 - [ ] Calculadoras: BI-RADS, TI-RADS, LI-RADS, PI-RADS, Lung-RADS, Fleischner, Bosniak, O-RADS
-- [ ] Enviar medidas para o texto do laudo e anexar imagens-chave
+- [ ] Enviar medidas para o texto do laudo (imagens-chave copiáveis: v0.20)
 - [ ] Exportar laudo em PDF / DOCX
 - [ ] Ditado por voz offline (whisper.cpp)
 - [ ] IA local (ONNX Runtime): segmentação de órgãos, nódulos pulmonares

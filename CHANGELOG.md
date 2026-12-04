@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.20.0] — 2026-12-04
+
+- **MPR oblíquo em 3 planos** (`Ctrl+Shift+M`): arrastar uma linha de referência pelas alças gira os outros dois
+  planos em torno da cruz, sem precisar do `Ctrl`.
+- **Oblíquo orbital no quadro** (`Shift+B`): arrastar gira o plano em torno do centro do quadro (como uma câmera em
+  órbita); `Shift` + arrastar gira no próprio plano. Saem os botões de inclinação (`Alt+setas`) e o oblíquo por linha.
+- **Contador de vértebras** (`Shift+V`): rótulos C1–S1 por cliques sucessivos, vistos nos planos sagital/coronal e
+  como "Nível" no axial; copiar a contagem.
+- **Imagens-chave** (`Ctrl+K`) na coluna das medidas: miniaturas, copiar (uma ou grade), arrastar para fora, salvar.
+- **Lesão:** pontas dos eixos ajustáveis; *Ajustar medida da lesão* (`Ctrl+Shift+L`) com borda, diâmetro máximo e
+  **sinal de referência** (ajuste fino), remedindo e trocando a medida.
+- **Qualquer medida** pode ser ajustada arrastando uma ponta.
+- **Volumetria hepática:** pincel com alcance em mm nos cortes acima e abaixo.
+- **Polígono e polilinha** com lados em leve curva (área e comprimento pela curva).
+- **Duplo clique:** o layout fica só com aquele quadro, ajustado e centralizado, sem esconder painéis; de novo, volta
+  o layout com cada quadro como estava.
+- **Clique simples com o botão direito** abre o menu de séries também com o botão segurado e com ferramentas de
+  medida de arrastar.
+- Testes novos `vertebra_test` e casos novos em lesão, volumetria, interface e MPR.
+
 ## [0.19.0] — 2026-12-04
 
 - **Protocolos de visualização** (*Protocolos › Protocolos de visualização...*): para cada tipo de exame
