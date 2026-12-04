@@ -15,7 +15,8 @@ namespace lesion {
 struct Params {
     Vec3 seed;                   // ponto dentro da lesão (coordenadas do paciente, mm)
     double maxDiameterMm = 80;   // a lesão precisa caber nesta esfera
-    double tolerance = 0;        // 0 = automático (metade do contraste); senão |valor − centro| ≤ tolerance
+    double tolerance = 0;        // 0 = automático (edgeFraction do contraste); senão |valor − centro| ≤ tolerance
+    double edgeFraction = 0.5;   // borda automática: fração do contraste (maior = lesão maior; 0,2 a 0,8)
 };
 
 struct Result {

@@ -65,6 +65,8 @@ public:
     bool isPlaying() const { return m_cine.isActive(); }
     void deleteMeasurementNear(const QPoint& screenPos);
     void deleteAllMeasurements();
+    // Ponta de medida sob o cursor (para ajustar arrastando): índices na lista da imagem e do ponto
+    bool handleAt(const QPoint& screenPos, int* measurement, int* point) const;
 
     // Posição 3D do plano atual (para sincronismo e linhas de referência)
     bool planeInfo(Vec3& origin, Vec3& normal) const;
@@ -190,6 +192,8 @@ private:
     bool m_hasDraft = false;
     Measurement m_draft;
     int m_draftFixed = 0;
+    int m_editIndex = -1, m_editPoint = -1;   // ajuste de medida pronta (arrastar uma ponta)
+    bool m_overHandle = false;
     bool m_magnifying = false;
     QPoint m_magPos;
 

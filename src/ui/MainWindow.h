@@ -126,7 +126,12 @@ public:
     void setLesionToolArmed(bool on);
     bool lesionToolArmed() const;
     // Mede a lesão em torno de 'seed' na série do viewport v (assíncrono: emite lesionMeasured)
-    void measureLesionAt(Viewport* v, const Vec3& seed);
+    // edgeFraction: borda em fração do contraste (padrão 0,5); replaceSeq: medida anterior a substituir (0 = nenhuma)
+    void measureLesionAt(Viewport* v, const Vec3& seed, double edgeFraction = 0.5, quint64 replaceSeq = 0);
+    // Ajuste da última lesão medida: refaz a segmentação com outra borda/diâmetro máximo e troca a medida
+    bool remeasureLastLesion(double edgeFraction, double maxDiameterMm);
+    void openLesionAdjust();   // janela de ajuste (borda e diâmetro máximo)
+    QDialog* lesionAdjustDialog() const { return m_lesionAdjust; }
     void setLesionMaxDiameter(double mm) { m_lesionMaxDiameter = mm; }
     // Espessura e modo da reconstrução no viewport ativo (converte a série original no "plano original").
     void setSlab(int mode, double thicknessMm);
@@ -306,6 +311,13 @@ private:   // leitura em andamento já mostrada na tela
     void withPlaneOf(Viewport* v, const std::function<void(int, Vec3, Vec3, bool, mpr::Spec)>& then);
     bool m_lesionArmed = false;
     double m_lesionMaxDiameter = 80;
+    struct LastLesion {
+        Vec3 seed;
+        QPointer<Viewport> viewport;
+        quint64 seq = 0;   // medida criada
+        double edgeFraction = 0.5;
+    } m_lastLesion;
+    QPointer<QDialog> m_lesionAdjust;
     QHash<QString, int> m_volumes;  // série de origem → volume registrado no MPR
     bool m_buildingVolume = false;
 

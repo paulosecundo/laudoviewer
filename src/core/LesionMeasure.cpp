@@ -210,7 +210,8 @@ Result measure(const Volume& vol, const Params& p)
                                    "máximo ou clique no centro da lesão.")
                         .arg(QLocale(QLocale::Portuguese, QLocale::Brazil).toString(p.maxDiameterMm, 'f', 0)));
     r.contrast = median(contrasts);
-    double tol = p.tolerance > 0 ? p.tolerance : std::max(r.contrast / 2, 2.0 * sd);
+    const double frac = std::clamp(p.edgeFraction, 0.1, 0.9);
+    double tol = p.tolerance > 0 ? p.tolerance : std::max(r.contrast * frac, 2.0 * sd);
 
     // crescimento de região 6-conexo dentro da esfera; se vazar até a borda, aperta a tolerância
     std::vector<uint8_t> mask;

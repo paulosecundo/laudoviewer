@@ -53,6 +53,11 @@ RoiStats roiStats(const Measurement& m, const LoadedImage& img);
 QPointF perpendicularEnd(const QPointF& a, const QPointF& b, const QPointF& start, const QPointF& p,
                          const LoadedImage& img);
 std::vector<double> diameters(const Measurement& m, const LoadedImage& img);
+// Ajuste de uma medida pronta: move o ponto 'index' para p. Na bidimensional, mover uma ponta do eixo longo
+// mantém o eixo curto perpendicular (mesma posição relativa e comprimentos); mover o curto o mantém perpendicular.
+void movePoint(Measurement& m, int index, const QPointF& p, const LoadedImage& img);
+// Refaz o texto e os diâmetros depois de um ajuste
+void refresh(Measurement& m, const LoadedImage& img);
 // Volume do elipsoide (π/6 · a · b · c), diâmetros em mm, resultado em mL (cm³).
 double ellipsoidVolumeMl(double a, double b, double c);
 }

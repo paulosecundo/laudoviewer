@@ -199,7 +199,8 @@ private slots:
 
         // ROI elíptica
         w.setTool(Tool::Ellipse);
-        const QPoint e0 = t.map(QPointF(20, 20)).toPoint(), e1 = t.map(QPointF(44, 44)).toPoint();
+        // (começa fora das pontas do ângulo: arrastar uma ponta ajusta a medida em vez de criar outra)
+        const QPoint e0 = t.map(QPointF(24, 26)).toPoint(), e1 = t.map(QPointF(46, 46)).toPoint();
         QTest::mousePress(ax, Qt::LeftButton, Qt::NoModifier, e0);
         QTest::mouseMove(ax, e1);
         QTest::mouseRelease(ax, Qt::LeftButton, Qt::NoModifier, e1);

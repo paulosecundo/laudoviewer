@@ -1,4 +1,6 @@
 // Medição automática de lesões: elipsoide sintético de dimensões conhecidas num parênquima com ruído.
+#include <QDialog>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -195,7 +197,64 @@ private slots:
                 }
             return orange > 40;
         }());
+
+        // ajuste à mão: arrastar a ponta do eixo longo 8 px para fora; o curto continua perpendicular
+        {
+            const QTransform t = v->imageToScreen();
+            const QPointF a = m.pts[0], b = m.pts[1];
+            const QPointF dir = (t.map(b) - t.map(a)) / QLineF(t.map(a), t.map(b)).length();
+            const QPoint from = t.map(b).toPoint();
+            const QPoint to = (t.map(b) + dir * 30).toPoint();
+            int mi = -1, pi = -1;
+            QVERIFY(v->handleAt(from, &mi, &pi));
+            QCOMPARE(pi, 1);
+            QTest::mousePress(v, Qt::LeftButton, {}, from);
+            QTest::mouseMove(v, to);
+            QTest::mouseRelease(v, Qt::LeftButton, {}, to);
+            const Measurement e = MeasurementStore::all().first();
+            QCOMPARE(MeasurementStore::all().size(), 1);
+            QVERIFY2(e.diametersMm[0] > m.diametersMm[0] + 2, qPrintable(QString::number(e.diametersMm[0])));
+            QVERIFY(std::abs(e.diametersMm[1] - m.diametersMm[1]) < 0.01);
+            const QPointF l = e.pts[1] - e.pts[0], sh = e.pts[3] - e.pts[2];   // 1 mm por pixel
+            QVERIFY(std::abs(QPointF::dotProduct(l, sh)) / (std::hypot(l.x(), l.y()) * std::hypot(sh.x(), sh.y())) < 1e-6);
+            QVERIFY(e.extra.contains(QStringLiteral("Eixos ajustados à mão")));
+            QVERIFY(e.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Volume: ")));
+        }
+
+        // ajuste da segmentação: janela com a borda atual e remedição que troca a medida
+        auto* adjust = w.findChild<QAction*>(QStringLiteral("ajustar_lesao"));
+        QVERIFY(adjust);
+        QCOMPARE(adjust->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+L")));
+        adjust->trigger();
+        QDialog* dlg = w.lesionAdjustDialog();
+        QVERIFY(dlg && dlg->isVisible());
+        QCOMPARE(dlg->findChild<QSpinBox*>(QStringLiteral("bordaLesao"))->value(), 50);
+        const quint64 oldSeq = MeasurementStore::all().first().seq;
+        measured.clear();
+        QVERIFY(w.remeasureLastLesion(0.35, 60));
+        QVERIFY(measured.wait(20000));
+        QVERIFY2(measured.first().at(0).toBool(), qPrintable(measured.first().at(1).toString()));
+        const auto again = MeasurementStore::all();
+        QCOMPARE(again.size(), 1);
+        QVERIFY(again.first().seq != oldSeq);
+        QVERIFY(!again.first().extra.contains(QStringLiteral("Eixos ajustados à mão")));
+        QVERIFY(std::abs(again.first().diametersMm[0] - 2 * kA) < 2.5);
+        dlg->close();
         MeasurementStore::clearAll();
+    }
+
+    void edgeFraction()
+    {
+        lesion::Params p;
+        p.seed = Vec3(50, 50, 40);
+        p.edgeFraction = 0.3;
+        const lesion::Result tight = lesion::measure(*m_vol, p);
+        p.edgeFraction = 0.6;
+        const lesion::Result wide = lesion::measure(*m_vol, p);
+        QVERIFY(tight.ok && wide.ok);
+        QVERIFY(tight.tolerance < wide.tolerance);
+        QVERIFY(tight.volumeMl <= wide.volumeMl + 1e-9);
+        QVERIFY(std::abs(tight.volumeMl - expectedMl()) / expectedMl() < 0.15);
     }
 };
 

@@ -356,6 +356,27 @@ void Viewport::addMeasurement(const Measurement& m)
     storeMeasurement(m);
 }
 
+bool Viewport::handleAt(const QPoint& screenPos, int* measurement, int* point) const
+{
+    if (!m_image || imageKey().isEmpty())
+        return false;
+    const QVector<Measurement>& list = MeasurementStore::forImage(imageKey());
+    const QTransform t = imageToScreen();
+    double best = 7;   // px
+    bool found = false;
+    for (int i = list.size() - 1; i >= 0; --i)
+        for (int j = 0; j < list[i].pts.size(); ++j) {
+            const double d = QLineF(t.map(list[i].pts[j]), QPointF(screenPos)).length();
+            if (d < best) {
+                best = d;
+                *measurement = i;
+                *point = j;
+                found = true;
+            }
+        }
+    return found;
+}
+
 void Viewport::storeMeasurement(Measurement m)
 {
     if (imageKey().isEmpty() || !m_image)
@@ -1207,6 +1228,13 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     m_lastPos = m_pressPos = e->pos();
     m_pressTime = QDateTime::currentMSecsSinceEpoch();
     m_dragButton = e->button();
+    // ponta de uma medida pronta: arrastar ajusta a medida (com qualquer ferramenta, exceto lupa e cruz)
+    if (e->button() == Qt::LeftButton && !m_hasDraft && !(e->modifiers() & Qt::ShiftModifier) &&
+        m_tool != Tool::Magnifier && m_tool != Tool::Crosshair && handleAt(e->pos(), &m_editIndex, &m_editPoint)) {
+        m_dragTool = Tool::Pan;   // não usado: o ajuste trata o arraste
+        return;
+    }
+    m_editIndex = m_editPoint = -1;
     m_scrollAccum = 0;
     if (e->button() == Qt::LeftButton)
         m_dragTool = (e->modifiers() & Qt::ShiftModifier) ? Tool::WindowLevel : m_tool;
@@ -1284,6 +1312,27 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
         return;
     const QPoint d = e->pos() - m_lastPos;
     m_lastPos = e->pos();
+
+    if (m_editIndex >= 0 && m_image) {
+        if (m_dragButton == Qt::LeftButton) {
+            auto& list = MeasurementStore::forImage(imageKey());
+            if (m_editIndex < list.size()) {
+                Measurement& m = list[m_editIndex];
+                measure::movePoint(m, m_editPoint, screenToImage(e->position()), *m_image);
+                measure::refresh(m, *m_image);
+                update();
+            }
+        }
+        return;
+    }
+    if (m_dragButton == Qt::NoButton && m_image && !m_hasDraft && !s_mouseHook) {   // cursor sobre as pontas
+        int mi, pi;
+        const bool over = m_tool != Tool::Magnifier && m_tool != Tool::Crosshair && handleAt(e->pos(), &mi, &pi);
+        if (over != m_overHandle) {
+            m_overHandle = over;
+            over ? setCursor(Qt::SizeAllCursor) : refreshCursor();
+        }
+    }
 
     if (m_magnifying) {
         m_magPos = e->pos();
@@ -1374,6 +1423,24 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
         return;
     if (e->button() == m_dragButton)
         m_rotating = false;
+    if (m_editIndex >= 0 && e->button() == Qt::LeftButton) {
+        auto& list = MeasurementStore::forImage(imageKey());
+        if (m_editIndex < list.size() && m_image) {
+            Measurement& m = list[m_editIndex];
+            const QPoint d = e->pos() - m_pressPos;
+            if (std::abs(d.x()) + std::abs(d.y()) > 0) {
+                static const QString note = QStringLiteral("Eixos ajustados à mão");
+                if (m.context.endsWith(QStringLiteral("· lesão")) && !m.extra.contains(note))
+                    m.extra << note;
+                measure::refresh(m, *m_image);
+                emit MeasurementNotifier::instance().changed();
+            }
+        }
+        m_editIndex = m_editPoint = -1;
+        m_dragButton = Qt::NoButton;
+        update();
+        return;
+    }
     if (m_magnifying && e->button() == m_dragButton) {
         m_magnifying = false;
         refreshCursor();

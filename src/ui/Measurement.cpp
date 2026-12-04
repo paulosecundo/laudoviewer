@@ -262,6 +262,47 @@ QPointF perpendicularEnd(const QPointF& a, const QPointF& b, const QPointF& star
     return QPointF(start.x() + perp.x() * t / sx, start.y() + perp.y() * t / sy);
 }
 
+void movePoint(Measurement& m, int index, const QPointF& p, const LoadedImage& img)
+{
+    if (index < 0 || index >= m.pts.size())
+        return;
+    if (m.type != Tool::Bidimensional || m.pts.size() < 4) {
+        m.pts[index] = p;
+        return;
+    }
+    if (index >= 2) {   // eixo curto: continua perpendicular ao longo, a outra ponta fica
+        m.pts[index] = perpendicularEnd(m.pts[0], m.pts[1], m.pts[5 - index], p, img);
+        return;
+    }
+    const double sx = img.hasSpacing ? img.spacingX : 1, sy = img.hasSpacing ? img.spacingY : 1;
+    auto toMm = [&](const QPointF& q) { return QPointF(q.x() * sx, q.y() * sy); };
+    auto toPx = [&](const QPointF& q) { return QPointF(q.x() / sx, q.y() / sy); };
+    const QPointF a0 = toMm(m.pts[0]), b0 = toMm(m.pts[1]), s2 = toMm(m.pts[2]), s3 = toMm(m.pts[3]);
+    const QPointF c = (s2 + s3) / 2;
+    const QPointF ab = b0 - a0;
+    const double len2 = QPointF::dotProduct(ab, ab);
+    const double t = len2 > 0 ? QPointF::dotProduct(c - a0, ab) / len2 : 0.5;   // onde o curto cruza o longo
+    const double l2 = QLineF(c, s2).length(), l3 = QLineF(c, s3).length();
+    // lado do eixo de cada ponta do curto (sinal em relação à perpendicular antiga)
+    const QPointF perp0 = len2 > 0 ? QPointF(-ab.y(), ab.x()) / std::sqrt(len2) : QPointF(0, 1);
+    const double side2 = QPointF::dotProduct(s2 - c, perp0) >= 0 ? 1 : -1;
+    m.pts[index] = p;
+    const QPointF a = toMm(m.pts[0]), b = toMm(m.pts[1]), d = b - a;
+    const double len = std::hypot(d.x(), d.y());
+    if (len <= 0)
+        return;
+    const QPointF perp(-d.y() / len, d.x() / len);
+    const QPointF cn = a + d * std::clamp(t, 0.0, 1.0);
+    m.pts[2] = toPx(cn + perp * (side2 * l2));
+    m.pts[3] = toPx(cn - perp * (side2 * l3));
+}
+
+void refresh(Measurement& m, const LoadedImage& img)
+{
+    m.summary = describe(m, img);
+    m.diametersMm = diameters(m, img);
+}
+
 std::vector<double> diameters(const Measurement& m, const LoadedImage& img)
 {
     if (m.type == Tool::Length && m.pts.size() >= 2)
