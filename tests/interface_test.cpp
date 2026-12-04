@@ -590,14 +590,14 @@ private slots:
         QCOMPARE(over.at(QStringLiteral("ferramenta_seta")), QString());
 
         w.applyShortcutOverrides(over);
-        QCOMPARE(w.commandAction(QStringLiteral("ferramenta_rolar"))->shortcut(), QKeySequence(QStringLiteral("Y")));
+        QCOMPARE(w.commandAction(QStringLiteral("ferramenta_rolar"))->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+Y")));
         QVERIFY(w.commandAction(QStringLiteral("ferramenta_seta"))->shortcut().isEmpty());
-        QCOMPARE(w.commandAction(QStringLiteral("ferramenta_rolar"))->toolTip(), QStringLiteral("Rolar imagens (Y)"));
+        QCOMPARE(w.commandAction(QStringLiteral("ferramenta_rolar"))->toolTip(), QStringLiteral("Rolar imagens (Ctrl+Alt+Y)"));
 
         // Gravado: uma nova janela já abre com os atalhos trocados
-        QCOMPARE(AppSettings::load().shortcuts.at(QStringLiteral("ferramenta_rolar")), QStringLiteral("Y"));
+        QCOMPARE(AppSettings::load().shortcuts.at(QStringLiteral("ferramenta_rolar")), QStringLiteral("Ctrl+Alt+Y"));
         MainWindow w2;
-        QCOMPARE(w2.commandAction(QStringLiteral("ferramenta_rolar"))->shortcut(), QKeySequence(QStringLiteral("Y")));
+        QCOMPARE(w2.commandAction(QStringLiteral("ferramenta_rolar"))->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+Y")));
 
         // A tecla nova ativa a ferramenta
         w2.resize(800, 600);
@@ -605,7 +605,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&w2));
         w2.activateWindow();
         if (QTest::qWaitForWindowActive(&w2)) {
-            QTest::keyClick(&w2, Qt::Key_Y);
+            QTest::keyClick(&w2, Qt::Key_Y, Qt::ControlModifier | Qt::AltModifier);
             QTRY_VERIFY(w2.commandAction(QStringLiteral("ferramenta_rolar"))->isChecked());
         }
 
