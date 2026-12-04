@@ -2298,8 +2298,6 @@ void MainWindow::openShortcutDialog()
 
 void MainWindow::chooseLayout(int rows, int cols)
 {
-    if (m_maximized)
-        restoreChrome();
     m_maximized = false;
     setLayoutGrid(rows, cols);
     // Quadros novos vazios recebem as séries do exame ativo que ainda não estão na tela, na ordem da lista
@@ -2441,62 +2439,40 @@ bool MainWindow::isMaximizedViewport() const
     return m_maximized;
 }
 
-// Série em tela inteira: esconde os painéis e as barras e põe a janela em tela cheia; restoreChrome() desfaz.
-void MainWindow::hideChrome()
-{
-    m_chromeHidden.clear();
-    for (QWidget* w : findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly))
-        if (w->isVisible())
-            m_chromeHidden << w;
-    for (QWidget* w : findChildren<QToolBar*>(QString(), Qt::FindDirectChildrenOnly))
-        if (w->isVisible())
-            m_chromeHidden << w;
-    if (statusBar()->isVisible())
-        m_chromeHidden << statusBar();
-    for (QWidget* w : m_chromeHidden)
-        w->hide();
-    m_wasFullScreen = isFullScreen();
-    m_savedWindowState = windowState();
-    if (!m_wasFullScreen)
-        showFullScreen();
-}
-
-void MainWindow::restoreChrome()
-{
-    for (QWidget* w : m_chromeHidden)
-        if (w)
-            w->show();
-    m_chromeHidden.clear();
-    if (!m_wasFullScreen && isFullScreen()) {
-        setWindowState(m_savedWindowState & ~Qt::WindowFullScreen);
-        if (!(m_savedWindowState & Qt::WindowMaximized))
-            showNormal();
-    }
-    m_wasFullScreen = true;   // nada a desfazer até o próximo hideChrome()
-}
-
 void MainWindow::toggleMaximize(Viewport* v)
 {
+    // Duplo clique: o layout fica só com este quadro, a imagem ajustada e centralizada; de novo volta ao layout
+    // anterior com cada quadro como estava (série, imagem, zoom e posição)
     if (!v)
         return;
     if (m_maximized) {
         m_maximized = false;
-        restoreChrome();
         setLayoutGrid(m_savedRows, m_savedCols);
+        for (const SavedView& s : m_savedViews)
+            if (s.viewport)
+                s.viewport->setViewState(s.zoom, s.pan);
+        m_savedViews.clear();
         setActive(v);
         return;
     }
     m_savedRows = m_rows;
     m_savedCols = m_cols;
+    m_savedViews.clear();
+    for (Viewport* x : visibleViewports())
+        m_savedViews.push_back({x, x->zoom(), x->pan()});
     m_maximized = true;
     for (Viewport* x : m_viewports) {
         m_grid->removeWidget(x);
         x->hide();
     }
+    for (int r = 0; r < kMaxRows; ++r)
+        m_grid->setRowStretch(r, r == 0 ? 1 : 0);
+    for (int c = 0; c < kMaxCols; ++c)
+        m_grid->setColumnStretch(c, c == 0 ? 1 : 0);
     m_grid->addWidget(v, 0, 0);
     v->show();
     setActive(v);
-    hideChrome();
+    v->setViewState(1.0, QPointF());   // ajustada ao quadro e centralizada
 }
 
 void MainWindow::setTool(Tool t)
@@ -3033,8 +3009,6 @@ void MainWindow::editViewProtocols()
 void MainWindow::applyPage(const HangingPage& page)
 {
     m_links.clear();
-    if (m_maximized)
-        restoreChrome();
     m_maximized = false;
     setLayoutGrid(page.rows, page.cols);
     const auto vps = visibleViewports();

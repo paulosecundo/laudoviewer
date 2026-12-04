@@ -1526,11 +1526,12 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
             m_hasDraft = false;
         update();
     }
-    // clique simples com o botão direito, quando ele faz uma ferramenta de arrastar: lista de séries
-    if (e->button() == Qt::RightButton && m_dragButton == Qt::RightButton && !isMeasurementTool(m_rightTool) &&
-        m_rightTool != Tool::Magnifier && !m_hasDraft) {
+    // clique simples com o botão direito (sem arrastar): lista de séries para trocar a do quadro. Não vale quando o
+    // botão direito faz uma ferramenta de cliques (ângulo, polígono, sonda, vértebras), em que o clique é a ação.
+    const bool rightClickTool = isClickTool(m_rightTool) || m_rightTool == Tool::Probe || m_rightTool == Tool::Vertebra;
+    if (e->button() == Qt::RightButton && m_dragButton == Qt::RightButton && !rightClickTool && !m_hasDraft) {
         const QPoint d = e->pos() - m_pressPos;
-        if (std::abs(d.x()) + std::abs(d.y()) <= 3 && QDateTime::currentMSecsSinceEpoch() - m_pressTime < 500) {
+        if (std::abs(d.x()) + std::abs(d.y()) <= 5) {
             m_dragButton = Qt::NoButton;
             emit seriesMenuRequested(this, e->globalPosition().toPoint());
             return;

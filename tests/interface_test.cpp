@@ -322,28 +322,46 @@ private slots:
         for (Viewport* x : w.findChildren<Viewport*>())
             visible += x->isVisible();
         QCOMPARE(visible, 2);
+        // quadros com zoom e posição próprios, que devem voltar iguais
+        Viewport* other = nullptr;
+        for (Viewport* x : w.visibleViewports())
+            if (x != v)
+                other = x;
+        QVERIFY(other);
+        const QString otherSeries = other->series() ? other->series()->seriesUid : QString();
+        v->setViewState(2.5, QPointF(40, -25));
+        other->setViewState(1.7, QPointF(-10, 12));
         w.setTool(Tool::Length);   // também com uma ferramenta de medida
         const QPoint c = v->rect().center();
         QTest::mouseDClick(v, Qt::LeftButton, {}, c);
-        QTRY_COMPARE([&]() { int n = 0; for (Viewport* x : w.findChildren<Viewport*>()) n += x->isVisible(); return n; }(), 1);
+        QTRY_COMPARE(w.visibleViewports().size(), 1);
         QVERIFY(v->isVisible());
-        // ocupa toda a tela: painéis e barras escondidos, janela em tela cheia
-        auto* dock = w.findChild<QDockWidget*>(QStringLiteral("seriesDock"));
-        QVERIFY(dock && !dock->isVisible());
-        QVERIFY(!w.findChild<QToolBar*>(QStringLiteral("reconToolbar"))->isVisible());
-        QVERIFY(w.isFullScreen());
         QVERIFY(w.isMaximizedViewport());
-        QTest::mouseDClick(v, Qt::LeftButton, {}, c);
-        QTRY_COMPARE([&]() { int n = 0; for (Viewport* x : w.findChildren<Viewport*>()) n += x->isVisible(); return n; }(), 2);
-        QTRY_VERIFY(dock->isVisible());
-        QVERIFY(w.findChild<QToolBar*>(QStringLiteral("reconToolbar"))->isVisible());
-        QTRY_VERIFY(!w.isFullScreen());
-        // também com um quadro só (1 × 1)
+        // ocupa todo o espaço dos quadros (sem esconder painéis e barras), imagem ajustada e centralizada
+        QTRY_VERIFY2(v->width() >= v->parentWidget()->width() - 2 && v->height() >= v->parentWidget()->height() - 2,
+                     qPrintable(QStringLiteral("%1x%2 em %3x%4").arg(v->width()).arg(v->height())
+                                    .arg(v->parentWidget()->width()).arg(v->parentWidget()->height())));
+        QCOMPARE(v->zoom(), 1.0);
+        QCOMPARE(v->pan(), QPointF());
+        auto* dock = w.findChild<QDockWidget*>(QStringLiteral("seriesDock"));
+        QVERIFY(dock && dock->isVisible());
+        QVERIFY(!w.isFullScreen());
+        QTest::mouseDClick(v, Qt::LeftButton, {}, v->rect().center());
+        QTRY_COMPARE(w.visibleViewports().size(), 2);
+        QTRY_VERIFY(v->width() < v->parentWidget()->width() * 0.6);
+        QCOMPARE(v->zoom(), 2.5);
+        QCOMPARE(v->pan(), QPointF(40, -25));
+        QCOMPARE(other->zoom(), 1.7);
+        QCOMPARE(other->pan(), QPointF(-10, 12));
+        QCOMPARE(other->series() ? other->series()->seriesUid : QString(), otherSeries);
+        QCOMPARE(w.visibleViewports().first(), v);
+        // também com um quadro só (1 × 1): continua um quadro
         w.chooseLayout(1, 1);
         QTest::mouseDClick(v, Qt::LeftButton, {}, c);
-        QVERIFY(w.isFullScreen() && !dock->isVisible());
+        QVERIFY(w.isMaximizedViewport());
         QTest::mouseDClick(v, Qt::LeftButton, {}, c);
-        QTRY_VERIFY(!w.isFullScreen() && dock->isVisible());
+        QVERIFY(!w.isMaximizedViewport());
+        QCOMPARE(w.visibleViewports().size(), 1);
         w.chooseLayout(1, 2);
         // a sonda do primeiro clique não fica
         w.setTool(Tool::Probe);
@@ -393,6 +411,15 @@ private slots:
         QTest::mouseRelease(v, Qt::RightButton, {}, v->rect().center() + QPoint(0, 30));
         QTest::qWait(50);
         QVERIFY(!w.findChild<QMenu*>(QStringLiteral("menuSeries")));
+        // clique demorado (botão segurado) e com o botão direito fazendo distância também abrem o menu
+        w.setButtonTool(Qt::RightButton, Tool::Length);
+        QTest::mousePress(v, Qt::RightButton, {}, v->rect().center());
+        QTest::qWait(700);
+        QTest::mouseRelease(v, Qt::RightButton, {}, v->rect().center() + QPoint(2, 1));
+        QTRY_VERIFY((popup = w.findChild<QMenu*>(QStringLiteral("menuSeries"))) && popup->isVisible());
+        popup->close();
+        QCOMPARE(MeasurementStore::forImage(v->currentRef()->key()).size(), 0);
+        w.setButtonTool(Qt::RightButton, Tool::Zoom);
     }
 
     void obliqueInViewport()

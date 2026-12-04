@@ -265,11 +265,12 @@ private:
     int m_rows = 1, m_cols = 1;
     int m_savedRows = 1, m_savedCols = 1;
     bool m_maximized = false;
-    QList<QPointer<QWidget>> m_chromeHidden;   // painéis e barras escondidos na tela inteira
-    bool m_wasFullScreen = true;
-    Qt::WindowStates m_savedWindowState;
-    void hideChrome();
-    void restoreChrome();
+    struct SavedView {
+        QPointer<Viewport> viewport;
+        double zoom = 1;
+        QPointF pan;
+    };
+    std::vector<SavedView> m_savedViews;   // zoom/posição dos quadros antes de maximizar
     Tool m_tool = Tool::WindowLevel;
     bool m_sync = true;
     static inline bool m_syncing = false;   // comum a todas as janelas (evita eco na sincronização)
