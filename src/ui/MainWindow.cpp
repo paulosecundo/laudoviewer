@@ -42,6 +42,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QSplitter>
+#include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QSpinBox>
 #include <QDialogButtonBox>
@@ -352,7 +353,7 @@ void MainWindow::setLesionToolArmed(bool on)
     statusBar()->showMessage(QStringLiteral("Medição de lesão: clique no centro da lesão (botão direito cancela)."), 8000);
 }
 
-void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed, double edgeFraction, quint64 replaceSeq)
+void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed, double edgeFraction, quint64 replaceSeq, double reference)
 {
     const SeriesPtr series = v ? v->series() : nullptr;
     if (!series) {
@@ -361,7 +362,7 @@ void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed, double edgeFract
     }
     QPointer<Viewport> vp(v);
     const double maxDiam = m_lesionMaxDiameter;
-    auto run = [this, vp, seed, maxDiam, edgeFraction, replaceSeq](VolumePtr vol) {
+    auto run = [this, vp, seed, maxDiam, edgeFraction, replaceSeq, reference](VolumePtr vol) {
         if (!vol) {
             emit lesionMeasured(false, QStringLiteral("Não foi possível montar o volume da série."));
             return;
@@ -369,7 +370,7 @@ void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed, double edgeFract
         statusBar()->showMessage(QStringLiteral("Medindo a lesão..."));
         using Out = lesion::Result;
         auto* watcher = new QFutureWatcher<Out>(this);
-        connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, vol, vp, seed, edgeFraction, replaceSeq]() {
+        connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, vol, vp, seed, edgeFraction, replaceSeq, reference]() {
             const Out r = watcher->result();
             watcher->deleteLater();
             auto fail = [this](const QString& msg) {
@@ -417,11 +418,16 @@ void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed, double edgeFract
             m_lastLesion.seed = seed;
             m_lastLesion.viewport = vp;
             m_lastLesion.edgeFraction = edgeFraction;
+            m_lastLesion.reference = reference;
+            m_lastLesion.center = r.center;
+            m_lastLesion.measuredCenter = r.measuredCenter;
+            m_lastLesion.unit = src->modality == QLatin1String("CT") ? QStringLiteral("HU") : QString();
             m_lastLesion.seq = MeasurementStore::forImage(src->images[refIndex].key()).last().seq;
             if (vp && vp->series() && vp->series()->seriesUid == src->seriesUid)
                 vp->scrollToPosition(vol->origins[r.bestSlice] + vol->row * (vol->nx * vol->sx / 2) +
                                      vol->col * (vol->ny * vol->sy / 2));
             Viewport::updateAll();
+            refreshLesionAdjust();
             const QString text = m.summary.join(QStringLiteral("; "));
             statusBar()->showMessage(QStringLiteral("Lesão: ") + text, 15000);
             emit lesionMeasured(true, text);
@@ -430,6 +436,7 @@ void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed, double edgeFract
         p.seed = seed;
         p.maxDiameterMm = maxDiam;
         p.edgeFraction = edgeFraction;
+        p.referenceValue = reference;
         watcher->setFuture(QtConcurrent::run([vol, p]() { return lesion::measure(*vol, p); }));
     };
     mpr::Spec spec;
@@ -440,13 +447,40 @@ void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed, double edgeFract
     withVolume(series, [run](int id) { run(mpr::volume(id)); });
 }
 
-bool MainWindow::remeasureLastLesion(double edgeFraction, double maxDiameterMm)
+bool MainWindow::remeasureLastLesion(double edgeFraction, double maxDiameterMm, double reference)
 {
     if (!m_lastLesion.seq || !m_lastLesion.viewport || !m_lastLesion.viewport->series())
         return false;
     m_lesionMaxDiameter = maxDiameterMm;
-    measureLesionAt(m_lastLesion.viewport, m_lastLesion.seed, edgeFraction, m_lastLesion.seq);
+    measureLesionAt(m_lastLesion.viewport, m_lastLesion.seed, edgeFraction, m_lastLesion.seq, reference);
     return true;
+}
+
+double MainWindow::lastLesionCenter(bool* manual) const
+{
+    if (manual)
+        *manual = std::isfinite(m_lastLesion.reference);
+    return m_lastLesion.center;
+}
+
+void MainWindow::refreshLesionAdjust()
+{
+    if (!m_lesionAdjust)
+        return;
+    const bool manual = std::isfinite(m_lastLesion.reference);
+    const QString unit = m_lastLesion.unit.isEmpty() ? QString() : QStringLiteral(" ") + m_lastLesion.unit;
+    if (auto* ref = m_lesionAdjust->findChild<QDoubleSpinBox*>(QStringLiteral("referenciaLesao"))) {
+        ref->setSuffix(unit);
+        ref->setValue(m_lastLesion.center);
+        ref->setEnabled(manual);
+    }
+    if (auto* autoRef = m_lesionAdjust->findChild<QCheckBox*>(QStringLiteral("referenciaAutomatica"))) {
+        const QSignalBlocker b(autoRef);
+        autoRef->setChecked(!manual);
+    }
+    if (auto* info = m_lesionAdjust->findChild<QLabel*>(QStringLiteral("referenciaInfo")))
+        info->setText(QStringLiteral("Mediana em volta do ponto: %1%2")
+                          .arg(QLocale(QLocale::Portuguese, QLocale::Brazil).toString(m_lastLesion.measuredCenter, 'f', 0), unit));
 }
 
 void MainWindow::openLesionAdjust()
@@ -480,13 +514,32 @@ void MainWindow::openLesionAdjust()
         diam->setSuffix(QStringLiteral(" mm"));
         form->addRow(QStringLiteral("Borda:"), edge);
         form->addRow(QStringLiteral("Diâmetro máximo:"), diam);
+        // sinal de referência: automático (mediana em ~3 mm do ponto) ou escolhido para ajuste fino
+        auto* autoRef = new QCheckBox(QStringLiteral("Automático"));
+        autoRef->setObjectName(QStringLiteral("referenciaAutomatica"));
+        auto* ref = new QDoubleSpinBox;
+        ref->setObjectName(QStringLiteral("referenciaLesao"));
+        ref->setRange(-3000, 100000);
+        ref->setDecimals(0);
+        ref->setSingleStep(5);
+        ref->setToolTip(QStringLiteral("Média do sinal da lesão usada para separar a lesão do tecido em volta. "
+                                       "Suba ou desça em pequenos passos e clique em Remedir."));
+        auto* refRow = new QHBoxLayout;
+        refRow->addWidget(ref, 1);
+        refRow->addWidget(autoRef);
+        form->addRow(QStringLiteral("Sinal de referência:"), refRow);
+        auto* refInfo = new QLabel;
+        refInfo->setObjectName(QStringLiteral("referenciaInfo"));
+        form->addRow(QString(), refInfo);
+        connect(autoRef, &QCheckBox::toggled, ref, [ref](bool on) { ref->setEnabled(!on); });
         auto* box = new QDialogButtonBox;
         QPushButton* again = box->addButton(QStringLiteral("Remedir"), QDialogButtonBox::ApplyRole);
         box->addButton(QDialogButtonBox::Close);
         form->addRow(box);
         connect(box, &QDialogButtonBox::rejected, dlg, &QDialog::close);
-        connect(again, &QPushButton::clicked, this, [this, edge, diam]() {
-            if (!remeasureLastLesion(edge->value() / 100.0, diam->value()))
+        connect(again, &QPushButton::clicked, this, [this, edge, diam, autoRef, ref]() {
+            const double reference = autoRef->isChecked() ? std::numeric_limits<double>::quiet_NaN() : ref->value();
+            if (!remeasureLastLesion(edge->value() / 100.0, diam->value(), reference))
                 statusBar()->showMessage(QStringLiteral("A lesão medida não está mais aberta."), 6000);
         });
         m_lesionAdjust = dlg;
@@ -495,6 +548,7 @@ void MainWindow::openLesionAdjust()
         edge->setValue(int(std::lround(m_lastLesion.edgeFraction * 100)));
     if (auto* diam = m_lesionAdjust->findChild<QDoubleSpinBox*>(QStringLiteral("diametroMaximo")))
         diam->setValue(m_lesionMaxDiameter);
+    refreshLesionAdjust();
     m_lesionAdjust->show();
     m_lesionAdjust->raise();
 }

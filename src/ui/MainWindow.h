@@ -1,6 +1,7 @@
 #pragma once
 #include "ToolbarDialog.h"
 #include <QPointer>
+#include <limits>
 #include <QMainWindow>
 #include <QHash>
 #include <QSet>
@@ -134,10 +135,15 @@ public:
     bool lesionToolArmed() const;
     // Mede a lesão em torno de 'seed' na série do viewport v (assíncrono: emite lesionMeasured)
     // edgeFraction: borda em fração do contraste (padrão 0,5); replaceSeq: medida anterior a substituir (0 = nenhuma)
-    void measureLesionAt(Viewport* v, const Vec3& seed, double edgeFraction = 0.5, quint64 replaceSeq = 0);
+    // reference: sinal de referência da lesão (NaN = automático)
+    void measureLesionAt(Viewport* v, const Vec3& seed, double edgeFraction = 0.5, quint64 replaceSeq = 0,
+                         double reference = std::numeric_limits<double>::quiet_NaN());
     // Ajuste da última lesão medida: refaz a segmentação com outra borda/diâmetro máximo e troca a medida
-    bool remeasureLastLesion(double edgeFraction, double maxDiameterMm);
-    void openLesionAdjust();   // janela de ajuste (borda e diâmetro máximo)
+    bool remeasureLastLesion(double edgeFraction, double maxDiameterMm,
+                             double reference = std::numeric_limits<double>::quiet_NaN());
+    double lastLesionCenter(bool* manual = nullptr) const;   // referência usada na última lesão
+    void openLesionAdjust();   // janela de ajuste (borda, diâmetro máximo e sinal de referência)
+    void refreshLesionAdjust();
     QDialog* lesionAdjustDialog() const { return m_lesionAdjust; }
     void setLesionMaxDiameter(double mm) { m_lesionMaxDiameter = mm; }
     // Espessura e modo da reconstrução no viewport ativo (converte a série original no "plano original").
@@ -326,6 +332,9 @@ private:   // leitura em andamento já mostrada na tela
         QPointer<Viewport> viewport;
         quint64 seq = 0;   // medida criada
         double edgeFraction = 0.5;
+        double reference = std::numeric_limits<double>::quiet_NaN();   // escolhida pelo usuário (NaN = automática)
+        double center = 0, measuredCenter = 0;
+        QString unit;
     } m_lastLesion;
     QPointer<QDialog> m_lesionAdjust;
     QHash<QString, int> m_volumes;  // série de origem → volume registrado no MPR

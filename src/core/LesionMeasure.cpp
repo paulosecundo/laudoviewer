@@ -164,9 +164,12 @@ Result measure(const Volume& vol, const Params& p)
             }
     }
     std::sort(core.begin(), core.end());
-    const double med = core[core.size() / 2];
+    const bool manualRef = std::isfinite(p.referenceValue);
+    r.measuredCenter = core[core.size() / 2];
+    const double med = manualRef ? p.referenceValue : r.measuredCenter;
     const double sd = core.size() >= 8 ? (core[core.size() * 3 / 4] - core[core.size() / 4]) / 1.349 : 0;
     r.center = med;
+    r.manualReference = manualRef;
 
     // contraste: raios em 3D a partir da semente; em cada um, o primeiro trecho que se afasta do centro
     const double noise = std::max({2.5 * sd, 0.05 * std::abs(med), 8.0});
@@ -222,8 +225,11 @@ Result measure(const Volume& vol, const Params& p)
         auto ok = [&](int k, int y, int x) {
             return std::abs(val[idx(k, y, x)] - med) <= tol && inSphere(k, y, x, 0);
         };
-        for (int y = std::max(y0, cy - 1); y <= std::min(y1, cy + 1); ++y)
-            for (int x = std::max(x0, cx - 1); x <= std::min(x1, cx + 1); ++x)
+        // sementes: 3 × 3 pixels no ponto (com referência manual, a vizinhança de ~3 mm, já que o ponto clicado
+        // pode não ter o valor escolhido)
+        const int gy = manualRef ? ry : 1, gx = manualRef ? rx : 1;
+        for (int y = std::max(y0, cy - gy); y <= std::min(y1, cy + gy); ++y)
+            for (int x = std::max(x0, cx - gx); x <= std::min(x1, cx + gx); ++x)
                 if (ok(k0, y, x)) {
                     mask[idx(k0, y, x)] = 1;
                     q.push_back({k0, y, x});
@@ -426,6 +432,9 @@ QStringList describe(const Result& r, const QString& unit)
     out << QStringLiteral("Craniocaudal: %1 mm").arg(mm(r.ccMm));
     out << QStringLiteral("Média: %1%2").arg(br.toString(r.meanValue, 'f', 0),
                                               unit.isEmpty() ? QString() : QStringLiteral(" ") + unit);
+    if (r.manualReference)
+        out << QStringLiteral("Referência ajustada: %1%2").arg(br.toString(r.center, 'f', 0),
+                                                              unit.isEmpty() ? QString() : QStringLiteral(" ") + unit);
     if (r.touchesLimit)
         out << QStringLiteral("Atenção: a região atingiu o limite; confira a borda");
     return out;

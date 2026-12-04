@@ -1,6 +1,8 @@
 // Medição automática de lesões: elipsoide sintético de dimensões conhecidas num parênquima com ruído.
 #include <QDialog>
 #include <QSpinBox>
+#include <QCheckBox>
+#include <QDoubleSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -239,8 +241,52 @@ private slots:
         QVERIFY(again.first().seq != oldSeq);
         QVERIFY(!again.first().extra.contains(QStringLiteral("Eixos ajustados à mão")));
         QVERIFY(std::abs(again.first().diametersMm[0] - 2 * kA) < 2.5);
+        // sinal de referência escolhido à mão (ajuste fino): aparece no texto e volta na janela
+        auto* autoRef = dlg->findChild<QCheckBox*>(QStringLiteral("referenciaAutomatica"));
+        auto* ref = dlg->findChild<QDoubleSpinBox*>(QStringLiteral("referenciaLesao"));
+        QVERIFY(autoRef && ref);
+        QVERIFY(autoRef->isChecked() && !ref->isEnabled());
+        QVERIFY2(std::abs(ref->value() - 1040) < 15, qPrintable(QString::number(ref->value())));   // valor bruto (+1000)
+        measured.clear();
+        QVERIFY(w.remeasureLastLesion(0.5, 60, 1045));
+        QVERIFY(measured.wait(20000));
+        QVERIFY2(measured.first().at(0).toBool(), qPrintable(measured.first().at(1).toString()));
+        const Measurement manual = MeasurementStore::all().first();
+        QCOMPARE(MeasurementStore::all().size(), 1);
+        QVERIFY2(manual.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Referência ajustada: 1.045")),
+                 qPrintable(manual.summary.join(QLatin1Char('|'))));
+        QVERIFY(std::abs(manual.diametersMm[0] - 2 * kA) < 2.5);
+        bool isManual = false;
+        QCOMPARE(w.lastLesionCenter(&isManual), 1045.0);
+        QVERIFY(isManual);
+        QVERIFY(!autoRef->isChecked() && ref->isEnabled());
+        QCOMPARE(ref->value(), 1045.0);
         dlg->close();
         MeasurementStore::clearAll();
+    }
+
+    void referenceValue()
+    {
+        lesion::Params p;
+        p.seed = Vec3(52.3, 48.7, 40);
+        const lesion::Result automatic = lesion::measure(*m_vol, p);
+        QVERIFY(automatic.ok && !automatic.manualReference);
+        QCOMPARE(automatic.center, automatic.measuredCenter);
+        // a mesma referência dada à mão reproduz a medida automática
+        p.referenceValue = automatic.measuredCenter;
+        const lesion::Result same = lesion::measure(*m_vol, p);
+        QVERIFY(same.ok && same.manualReference);
+        QVERIFY(std::abs(same.volumeMl - automatic.volumeMl) < 1e-9);
+        QVERIFY(lesion::describe(same, QStringLiteral("HU")).join(QLatin1Char(' ')).contains(QStringLiteral("Referência ajustada")));
+        // referência um pouco abaixo: borda mais justa (lesão não maior)
+        p.referenceValue = automatic.measuredCenter - 8;
+        const lesion::Result lower = lesion::measure(*m_vol, p);
+        QVERIFY(lower.ok);
+        QVERIFY(lower.volumeMl <= automatic.volumeMl * 1.02);
+        QVERIFY(std::abs(lower.volumeMl - expectedMl()) / expectedMl() < 0.2);
+        // referência absurda (osso): sem lesão
+        p.referenceValue = 900;
+        QVERIFY(!lesion::measure(*m_vol, p).ok);
     }
 
     void edgeFraction()

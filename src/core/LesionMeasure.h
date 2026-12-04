@@ -3,6 +3,7 @@
 #include <QPointF>
 #include <QString>
 #include <QStringList>
+#include <limits>
 #include <vector>
 #include "Mpr.h"
 
@@ -17,6 +18,9 @@ struct Params {
     double maxDiameterMm = 80;   // a lesão precisa caber nesta esfera
     double tolerance = 0;        // 0 = automático (edgeFraction do contraste); senão |valor − centro| ≤ tolerance
     double edgeFraction = 0.5;   // borda automática: fração do contraste (maior = lesão maior; 0,2 a 0,8)
+    // Sinal de referência da lesão (média esperada, ex. HU): NaN = automático (mediana em ~3 mm do ponto). Ajuste fino
+    // quando o centro clicado não representa bem a lesão (necrose, calcificação, realce heterogêneo).
+    double referenceValue = std::numeric_limits<double>::quiet_NaN();
 };
 
 struct Result {
@@ -24,7 +28,9 @@ struct Result {
     QString error;
     double volumeMl = 0;
     double meanValue = 0;              // valor médio dentro da lesão (HU na TC)
-    double center = 0, tolerance = 0;  // valor no centro e tolerância usada
+    double center = 0, tolerance = 0;  // sinal de referência usado e tolerância
+    double measuredCenter = 0;         // mediana medida em volta do ponto (referência automática)
+    bool manualReference = false;      // a referência foi escolhida pelo usuário
     double contrast = 0;               // diferença estimada entre a lesão e o tecido em volta
     int bestSlice = -1;                // corte do volume com o maior eixo longo
     int firstSlice = -1, lastSlice = -1;
