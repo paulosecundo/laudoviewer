@@ -351,6 +351,47 @@ private slots:
         w.setTool(Tool::WindowLevel);
     }
 
+    void rightClickSeriesMenu()
+    {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("multi"))});
+        QVERIFY(loaded.wait(20000));
+        Viewport* v = w.activeViewport();
+        QTRY_VERIFY(v->currentImage());
+        const QString first = v->series()->seriesUid;
+        // menu montado com as 5 séries, a atual marcada
+        QMenu* menu = w.buildSeriesMenu(v);
+        QCOMPARE(menu->actions().size(), 5);
+        int checked = 0;
+        for (QAction* a : menu->actions())
+            checked += a->isChecked() && a->data().toString() == first;
+        QCOMPARE(checked, 1);
+        QVERIFY(menu->actions().at(2)->text().contains(QStringLiteral("SERIE 3")));
+        QVERIFY(menu->actions().at(2)->text().contains(QStringLiteral("3 imagens")));
+        delete menu;
+        // clique simples com o botão direito abre o menu; escolher troca a série do quadro
+        QTest::mouseClick(v, Qt::RightButton, {}, v->rect().center());
+        QMenu* popup = nullptr;
+        QTRY_VERIFY((popup = w.findChild<QMenu*>(QStringLiteral("menuSeries"))) && popup->isVisible());
+        QAction* target = popup->actions().at(3);
+        const QString uid = target->data().toString();
+        QVERIFY(uid != first);
+        target->trigger();
+        popup->close();
+        QTRY_COMPARE(v->series()->seriesUid, uid);
+        // arrastar com o botão direito (zoom) não abre o menu
+        QTRY_VERIFY(!w.findChild<QMenu*>(QStringLiteral("menuSeries")));
+        QTest::mousePress(v, Qt::RightButton, {}, v->rect().center());
+        QTest::mouseMove(v, v->rect().center() + QPoint(0, 30));
+        QTest::mouseRelease(v, Qt::RightButton, {}, v->rect().center() + QPoint(0, 30));
+        QTest::qWait(50);
+        QVERIFY(!w.findChild<QMenu*>(QStringLiteral("menuSeries")));
+    }
+
     void aboutBox()
     {
         MainWindow w;

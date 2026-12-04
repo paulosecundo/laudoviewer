@@ -100,7 +100,10 @@ public:
     void showAbout();
     static QString aboutText();
     static QString buildDate();
-    bool isMaximizedViewport() const;   // série em tela inteira (duplo clique)
+    bool isMaximizedViewport() const;
+    // Clique simples com o botão direito num quadro: menu com as séries para trocar
+    void showSeriesMenu(Viewport* v, const QPoint& globalPos);
+    QMenu* buildSeriesMenu(Viewport* v);   // série em tela inteira (duplo clique)
     // Medição automática de lesão: arma a ferramenta (o próximo clique numa imagem marca o centro da lesão)
     void setLesionToolArmed(bool on);
     bool lesionToolArmed() const;

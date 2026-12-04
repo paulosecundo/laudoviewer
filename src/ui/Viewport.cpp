@@ -5,6 +5,7 @@
 #include "core/Settings.h"
 #include "Icons.h"
 
+#include <QDateTime>
 #include <QDragEnterEvent>
 #include <QLocale>
 #include <QMimeData>
@@ -1204,6 +1205,7 @@ void Viewport::mousePressEvent(QMouseEvent* e)
         }
     }
     m_lastPos = m_pressPos = e->pos();
+    m_pressTime = QDateTime::currentMSecsSinceEpoch();
     m_dragButton = e->button();
     m_scrollAccum = 0;
     if (e->button() == Qt::LeftButton)
@@ -1395,6 +1397,16 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
         else
             m_hasDraft = false;
         update();
+    }
+    // clique simples com o botão direito, quando ele faz uma ferramenta de arrastar: lista de séries
+    if (e->button() == Qt::RightButton && m_dragButton == Qt::RightButton && !isMeasurementTool(m_rightTool) &&
+        m_rightTool != Tool::Magnifier && !m_hasDraft) {
+        const QPoint d = e->pos() - m_pressPos;
+        if (std::abs(d.x()) + std::abs(d.y()) <= 3 && QDateTime::currentMSecsSinceEpoch() - m_pressTime < 500) {
+            m_dragButton = Qt::NoButton;
+            emit seriesMenuRequested(this, e->globalPosition().toPoint());
+            return;
+        }
     }
     if (e->button() == m_dragButton)
         m_dragButton = Qt::NoButton;

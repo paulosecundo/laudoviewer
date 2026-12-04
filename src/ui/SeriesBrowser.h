@@ -9,6 +9,7 @@ class SeriesBrowser : public QTreeWidget {
 public:
     explicit SeriesBrowser(QWidget* parent = nullptr);
     void setStudies(const std::vector<StudyPtr>& studies);
+    QIcon thumbnail(const QString& seriesUid) const { return m_icons.value(seriesUid); }
 
 signals:
     void seriesActivated(const QString& seriesUid);

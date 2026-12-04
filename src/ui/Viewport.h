@@ -112,6 +112,8 @@ signals:
     void crosshairMoved(Viewport* self, const Vec3& point);
     // Ctrl + arrastar com a cruz: girar os outros planos (radianos, de u para v da imagem)
     void planeRotated(Viewport* self, double angle);
+    // Clique simples com o botão direito (sem arrastar): pedir a lista de séries para trocar neste quadro
+    void seriesMenuRequested(Viewport* self, const QPoint& globalPos);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -181,6 +183,7 @@ private:
     // Interação do mouse
     Qt::MouseButton m_dragButton = Qt::NoButton;
     QPoint m_lastPos, m_pressPos;
+    qint64 m_pressTime = 0;   // ms, para reconhecer o clique simples do botão direito
     double m_scrollAccum = 0;
     Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;   // ferramenta Rolar: pixels arrastados ainda sem trocar de imagem
     Tool m_dragTool = Tool::WindowLevel;

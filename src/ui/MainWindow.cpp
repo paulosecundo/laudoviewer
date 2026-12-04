@@ -1090,6 +1090,7 @@ void MainWindow::buildUi()
         connect(v, &Viewport::activated, this, &MainWindow::setActive);
         connect(v, &Viewport::imageChanged, this, &MainWindow::onImageChanged);
         connect(v, &Viewport::maximizeRequested, this, &MainWindow::toggleMaximize);
+        connect(v, &Viewport::seriesMenuRequested, this, &MainWindow::showSeriesMenu);
         connect(v, &Viewport::windowChanged, this, &MainWindow::onWindowChanged);
         connect(v, &Viewport::viewChanged, this, &MainWindow::onViewChanged);
         connect(v, &Viewport::crosshairMoved, this, &MainWindow::onCrosshair);
@@ -1816,6 +1817,59 @@ void MainWindow::updateReconControls()
     m_thickSpin->setEnabled(can);
     m_thickSlider->setEnabled(can);
     m_updatingRecon = false;
+}
+
+QMenu* MainWindow::buildSeriesMenu(Viewport* v)
+{
+    auto* menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("menuSeries"));
+    const QString current = v && v->series() ? v->series()->seriesUid : QString();
+    const QLocale br(QLocale::Portuguese, QLocale::Brazil);
+    auto addStudy = [&](QMenu* target, const StudyPtr& st) {
+        for (const SeriesPtr& se : st->series) {
+            const QString desc = se->description.isEmpty() ? se->modality : se->description;
+            const int n = int(se->images.size());
+            QAction* a = target->addAction(QStringLiteral("%1 · %2  (%3 %4)")
+                                               .arg(se->seriesNumber)
+                                               .arg(desc)
+                                               .arg(br.toString(n))
+                                               .arg(n == 1 ? QStringLiteral("imagem") : QStringLiteral("imagens")));
+            a->setIcon(m_browser ? m_browser->thumbnail(se->seriesUid) : QIcon());
+            a->setCheckable(true);
+            a->setChecked(se->seriesUid == current);
+            a->setData(se->seriesUid);
+            QPointer<Viewport> vp(v);
+            connect(a, &QAction::triggered, this, [this, vp, st, se]() {
+                if (!vp)
+                    return;
+                vp->setSeries(st, se);
+                setActive(vp);
+                rebuildLinks();
+            });
+        }
+    };
+    if (m_studies.size() == 1) {
+        addStudy(menu, m_studies.front());
+    } else {
+        for (const StudyPtr& st : m_studies) {
+            const QString date = QDate::fromString(st->studyDate, QStringLiteral("yyyyMMdd")).toString(QStringLiteral("dd/MM/yyyy"));
+            QMenu* sub = menu->addMenu(QStringLiteral("%1 %2").arg(date, st->studyDescription));
+            addStudy(sub, st);
+        }
+    }
+    if (menu->isEmpty())
+        menu->addAction(QStringLiteral("Nenhuma série aberta"))->setEnabled(false);
+    return menu;
+}
+
+void MainWindow::showSeriesMenu(Viewport* v, const QPoint& globalPos)
+{
+    if (!v)
+        return;
+    setActive(v);
+    QMenu* menu = buildSeriesMenu(v);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->popup(globalPos);
 }
 
 bool MainWindow::isMaximizedViewport() const
