@@ -13,6 +13,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QSlider>
+#include <QToolButton>
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
 #include "ui/Viewport.h"
@@ -257,6 +258,8 @@ private slots:
                 const vr::Camera cam = vr::standardView(view, *grid, w, h);
                 vr::RenderOptions o;
                 o.cropMax = Vec3(1, 0.8, 1);
+                o.widthScale = view == vr::View::Right ? 1.7 : 1;   // janelamento também igual na GPU
+                o.shift = view == vr::View::Right ? -40 : 0;
                 const QImage cpu = vr::render(*grid, cam, p, w, h, o);
                 const QImage gpu = vr::gpu::render(grid, cam, p, w, h, o);
                 QVERIFY(!gpu.isNull());
@@ -612,6 +615,25 @@ private slots:
         QTest::mouseMove(canvas, canvas->rect().center() + QPoint(0, 30));
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::ShiftModifier, canvas->rect().center() + QPoint(0, 30));
         QVERIFY(canvas->shift() > 0);                                    // limiar deslocado
+        QCOMPARE(win->levelSlider()->value(), int(std::lround(canvas->shift())));   // controle acompanha
+        // Janela: arrastar para a direita alarga; os controles mudam a imagem (CPU e GPU usam a mesma tabela)
+        win->windowTool()->setChecked(true);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, canvas->rect().center());
+        QTest::mouseMove(canvas, canvas->rect().center() + QPoint(50, 0));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, canvas->rect().center() + QPoint(50, 0));
+        QVERIFY(canvas->widthScale() > 1.4);
+        QVERIFY(win->widthSlider()->value() > 140);
+        win->windowTool()->setChecked(false);
+        const QImage before = canvas->renderFull();
+        win->widthSlider()->setValue(300);
+        QVERIFY(std::abs(canvas->widthScale() - 3.0) < 1e-9);
+        QVERIFY(canvas->renderFull() != before);
+        win->levelSlider()->setValue(-200);
+        QCOMPARE(canvas->shift(), -200.0);
+        canvas->setWidthScale(1);
+        canvas->setShift(0);
+        QCOMPARE(win->widthSlider()->value(), 100);
+        QCOMPARE(win->levelSlider()->value(), 0);
         // Recorte pela interface
         QVERIFY(win->removeTableBox()->isEnabled());              // TC
         win->removeTableBox()->setChecked(true);

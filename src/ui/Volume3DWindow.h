@@ -7,6 +7,7 @@ class QComboBox;
 class QSlider;
 class QLabel;
 class QTimer;
+class QToolButton;
 
 // Área de desenho do 3D: arrastar gira, botão direito ou roda = zoom, botão do meio = mover,
 // Shift + arrastar (ou Ctrl) = desloca o limiar da função de transferência.
@@ -29,6 +30,9 @@ public:
     void setView(vr::View v);
     void setShift(double s);
     double shift() const { return m_shift; }
+    void setWidthScale(double s);           // largura da janela (1 = do preset)
+    double widthScale() const { return m_scale; }
+    void setWindowMode(bool on);            // arrastar com o botão esquerdo faz janela em vez de girar
     const vr::Camera& camera() const { return m_cam; }
     void setCamera(const vr::Camera& c);
     // Imagem na resolução final (para salvar)
@@ -57,6 +61,8 @@ private:
     vr::Camera m_cam;
     int m_preset = 0;
     double m_shift = 0;
+    double m_scale = 1;
+    bool m_windowMode = false;
     Vec3 m_cropMin{0, 0, 0}, m_cropMax{1, 1, 1};
     bool m_clip = false;
     double m_clipFraction = 0.5;
@@ -77,6 +83,9 @@ public:
     QComboBox* presetBox() const { return m_presets; }
     bool saveImage(const QString& path) const;
     QCheckBox* removeTableBox() const { return m_removeTable; }
+    QSlider* levelSlider() const { return m_level; }
+    QSlider* widthSlider() const { return m_width; }
+    QToolButton* windowTool() const { return m_windowTool; }
     QCheckBox* clipBox() const { return m_clipOn; }
     QSlider* clipSlider() const { return m_clipDepth; }
     // Sliders de recorte: [eixo][0 = mínimo, 1 = máximo], de 0 a 100
@@ -86,6 +95,12 @@ private:
     void updateInfo();
     void applyCrop();
     QCheckBox* m_removeTable;
+    QSlider* m_level = nullptr;
+    QSlider* m_width = nullptr;
+    QLabel* m_levelLabel = nullptr;
+    QLabel* m_widthLabel = nullptr;
+    QToolButton* m_windowTool = nullptr;
+    bool m_syncingWindow = false;
     QCheckBox* m_clipOn;
     QSlider* m_clipDepth;
     QSlider* m_crop[3][2];

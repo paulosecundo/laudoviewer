@@ -289,7 +289,7 @@ QImage vr::gpu::render(const GridPtr& grid, const Camera& cam, const Preset& pre
     }
     const VolumeGrid& g = *grid;
     const double stepMm = g.spacing * 0.5;   // resolução cheia (sem a redução da CPU durante o arrasto)
-    const std::vector<float> lut = vr::transferTable(preset, g, opt.shift, stepMm);
+    const std::vector<float> lut = vr::transferTable(preset, g, opt.shift, stepMm, opt.widthScale);
     f->glActiveTexture(GL_TEXTURE1);
     f->glBindTexture(GL_TEXTURE_2D, s.lutTex);
     f->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 4096, 1, 0, GL_RGBA, GL_FLOAT, lut.data());
@@ -303,7 +303,7 @@ QImage vr::gpu::render(const GridPtr& grid, const Camera& cam, const Preset& pre
     const Vec3 hi(lo0.x + ext.x * frac(opt.cropMax.x), lo0.y + ext.y * frac(opt.cropMax.y),
                   lo0.z + ext.z * frac(opt.cropMax.z));
     double mipLo = 0, mipHi = 1;
-    vr::mipWindow(preset, g, opt.shift, &mipLo, &mipHi);
+    vr::mipWindow(preset, g, opt.shift, &mipLo, &mipHi, opt.widthScale);
     // valores relativos ao centro do volume: precisão de float no shader com coordenadas grandes
     const Vec3 c0 = g.center();
     auto v3 = [](const Vec3& v) { return QVector3D(float(v.x), float(v.y), float(v.z)); };

@@ -1,6 +1,7 @@
 #include "Volume3DWindow.h"
 #include "core/GpuVolumeRender.h"
 #include "core/Settings.h"
+#include "Icons.h"
 #include <QThread>
 
 #include <QApplication>
@@ -66,6 +67,7 @@ vr::RenderOptions Volume3DCanvas::options() const
 {
     vr::RenderOptions o;
     o.shift = m_shift;
+    o.widthScale = m_scale;
     o.cropMin = m_cropMin;
     o.cropMax = m_cropMax;
     if (m_clip && m_grid) {
@@ -83,6 +85,7 @@ void Volume3DCanvas::setPreset(int index)
         return;
     m_preset = index;
     m_shift = 0;
+    m_scale = 1;
     emit shiftChanged(m_shift);
     rerender(false);
 }
@@ -100,6 +103,19 @@ void Volume3DCanvas::setView(vr::View v)
     m_cam = vr::standardView(v, *m_grid, std::max(1, width()), std::max(1, height()));
     m_hasView = true;
     rerender(false);
+}
+
+void Volume3DCanvas::setWidthScale(double s)
+{
+    m_scale = std::clamp(s, 0.1, 5.0);
+    emit shiftChanged(m_shift);
+    rerender(false);
+}
+
+void Volume3DCanvas::setWindowMode(bool on)
+{
+    m_windowMode = on;
+    setCursor(on ? Qt::SizeAllCursor : Qt::ArrowCursor);
 }
 
 void Volume3DCanvas::setShift(double s)
@@ -220,7 +236,7 @@ void Volume3DCanvas::mousePressEvent(QMouseEvent* e)
 {
     m_last = e->pos();
     m_button = e->button();
-    m_shiftDrag = e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
+    m_shiftDrag = m_windowMode || (e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier));
 }
 
 void Volume3DCanvas::mouseMoveEvent(QMouseEvent* e)
@@ -230,9 +246,10 @@ void Volume3DCanvas::mouseMoveEvent(QMouseEvent* e)
     const QPoint d = e->pos() - m_last;
     m_last = e->pos();
     if (m_button == Qt::LeftButton && m_shiftDrag) {
-        // Para cima/direita: limiar mais baixo (mostra mais); faixa relativa nos presets de RM
+        // Janelamento: vertical = nível (para cima mostra mais tecido), horizontal = largura (direita alarga)
         const bool rel = vr::presets()[size_t(m_preset)].relative;
-        m_shift += (d.y() - d.x()) * (rel ? 0.004 : 4.0);
+        m_shift += d.y() * (rel ? 0.004 : 4.0);
+        m_scale = std::clamp(m_scale * std::pow(1.01, d.x()), 0.1, 5.0);
         emit shiftChanged(m_shift);
     } else if (m_button == Qt::LeftButton) {
         m_cam.rotate(d.x() * kPi / 360, d.y() * kPi / 360);
@@ -292,9 +309,17 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
         bar->addWidget(b);
     }
     bar->addSpacing(12);
-    auto* reset = new QPushButton(QStringLiteral("Limiar padrão"), this);
-    connect(reset, &QPushButton::clicked, this, [this]() { m_canvas->setShift(0); });
-    bar->addWidget(reset);
+    m_windowTool = new QToolButton(this);
+    m_windowTool->setText(QStringLiteral("Janela"));
+    m_windowTool->setIcon(icons::get(QStringLiteral("wl")));
+    m_windowTool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_windowTool->setCheckable(true);
+    m_windowTool->setToolTip(QStringLiteral("Arrastar ajusta a janela (W): vertical = nível, horizontal = largura. "
+                                            "Sem o botão, Shift + arrastar faz o mesmo."));
+    auto* winKey = new QShortcut(QKeySequence(QStringLiteral("W")), this);
+    connect(winKey, &QShortcut::activated, m_windowTool, &QToolButton::toggle);
+    connect(m_windowTool, &QToolButton::toggled, m_canvas, &Volume3DCanvas::setWindowMode);
+    bar->addWidget(m_windowTool);
     auto* save = new QPushButton(QStringLiteral("Salvar imagem..."), this);
     connect(save, &QPushButton::clicked, this, [this]() {
         const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Salvar imagem 3D"),
@@ -304,6 +329,48 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
     });
     bar->addWidget(save);
     bar->addStretch();
+
+    // Janelamento: nível e largura da função de transferência
+    auto* barW = new QHBoxLayout;
+    barW->addWidget(new QLabel(QStringLiteral("Nível:"), this));
+    m_level = new QSlider(Qt::Horizontal, this);
+    m_level->setObjectName(QStringLiteral("nivel3d"));
+    m_level->setRange(-1000, 1000);
+    m_level->setMinimumWidth(160);
+    m_level->setToolTip(QStringLiteral("Desloca a função de transferência (HU; nos presets de RM, % da faixa)"));
+    barW->addWidget(m_level);
+    m_levelLabel = new QLabel(this);
+    m_levelLabel->setMinimumWidth(70);
+    barW->addWidget(m_levelLabel);
+    barW->addSpacing(8);
+    barW->addWidget(new QLabel(QStringLiteral("Largura:"), this));
+    m_width = new QSlider(Qt::Horizontal, this);
+    m_width->setObjectName(QStringLiteral("largura3d"));
+    m_width->setRange(10, 500);
+    m_width->setValue(100);
+    m_width->setMinimumWidth(160);
+    m_width->setToolTip(QStringLiteral("Largura da transição: menos = mais contraste; mais = transições suaves"));
+    barW->addWidget(m_width);
+    m_widthLabel = new QLabel(this);
+    m_widthLabel->setMinimumWidth(50);
+    barW->addWidget(m_widthLabel);
+    auto* reset = new QPushButton(QStringLiteral("Janela padrão"), this);
+    connect(reset, &QPushButton::clicked, this, [this]() {
+        m_canvas->setWidthScale(1);
+        m_canvas->setShift(0);
+    });
+    barW->addWidget(reset);
+    barW->addStretch();
+    connect(m_level, &QSlider::valueChanged, this, [this](int v) {
+        if (m_syncingWindow)
+            return;
+        const bool rel = vr::presets()[size_t(m_canvas->preset())].relative;
+        m_canvas->setShift(rel ? v / 1000.0 : v);
+    });
+    connect(m_width, &QSlider::valueChanged, this, [this](int v) {
+        if (!m_syncingWindow)
+            m_canvas->setWidthScale(v / 100.0);
+    });
 
     // Recorte
     auto* bar2 = new QHBoxLayout;
@@ -376,6 +443,7 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(6, 6, 6, 6);
     lay->addLayout(bar);
+    lay->addLayout(barW);
     lay->addLayout(bar2);
     lay->addWidget(m_cropPanel);
     lay->addWidget(m_canvas, 1);
@@ -407,17 +475,22 @@ void Volume3DWindow::updateInfo()
 {
     const QLocale br(QLocale::Portuguese, QLocale::Brazil);
     const vr::Preset& p = vr::presets()[size_t(m_canvas->preset())];
-    QString shift;
-    if (std::abs(m_canvas->shift()) > 1e-9)
-        shift = p.relative ? QStringLiteral(" · limiar %1%2 %")
-                                 .arg(m_canvas->shift() > 0 ? QStringLiteral("+") : QString())
-                                 .arg(br.toString(m_canvas->shift() * 100, 'f', 0))
-                           : QStringLiteral(" · limiar %1%2 HU")
-                                 .arg(m_canvas->shift() > 0 ? QStringLiteral("+") : QString())
-                                 .arg(br.toString(m_canvas->shift(), 'f', 0));
-    m_info->setText(QStringLiteral("Arrastar: girar · Shift+arrastar: limiar · botão direito ou roda: zoom · "
-                                   "meio: mover · 1–6: vistas · voxel %1 mm%2 · %3")
-                        .arg(br.toString(m_grid ? m_grid->spacing : 0, 'f', 2), shift, m_canvas->backend()));
+    const double s = m_canvas->shift();
+    const QString sign = s > 0 ? QStringLiteral("+") : QString();
+    const QString level = p.relative ? QStringLiteral("%1%2 %").arg(sign, br.toString(s * 100, 'f', 0))
+                                     : QStringLiteral("%1%2 HU").arg(sign, br.toString(s, 'f', 0));
+    const QString width = QStringLiteral("%1 %").arg(br.toString(m_canvas->widthScale() * 100, 'f', 0));
+    if (m_level) {   // controles acompanham o arraste com o mouse
+        m_syncingWindow = true;
+        m_level->setValue(int(std::lround(p.relative ? s * 1000 : s)));
+        m_width->setValue(int(std::lround(m_canvas->widthScale() * 100)));
+        m_levelLabel->setText(level);
+        m_widthLabel->setText(width);
+        m_syncingWindow = false;
+    }
+    m_info->setText(QStringLiteral("Arrastar: girar · Shift+arrastar ou W: janela (vertical nível, horizontal largura) · "
+                                   "botão direito ou roda: zoom · meio: mover · 1–6: vistas · voxel %1 mm · %2")
+                        .arg(br.toString(m_grid ? m_grid->spacing : 0, 'f', 2), m_canvas->backend()));
 }
 
 bool Volume3DWindow::saveImage(const QString& path) const

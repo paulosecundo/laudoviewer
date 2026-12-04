@@ -218,12 +218,18 @@ struct LutEntry {
 };
 
 // Valor real de um ponto do preset (com o deslocamento do limiar)
-double pointValue(const vr::Preset& p, const VolumeGrid& g, double v, double shift)
+// Valor real de um ponto do preset com o janelamento: a largura (scale) estica ou encolhe os pontos em torno do
+// centro do preset e o nível (shift) desloca tudo
+double pointValue(const vr::Preset& p, const VolumeGrid& g, double v, double shift, double scale = 1)
 {
+    if (!p.points.empty() && std::abs(scale - 1) > 1e-9) {
+        const double c = (p.points.front().value + p.points.back().value) / 2;
+        v = c + (v - c) * scale;
+    }
     return p.relative ? g.low + (v + shift) * (g.high - g.low) : v + shift;
 }
 
-std::vector<LutEntry> buildLut(const vr::Preset& p, const VolumeGrid& g, double shift, double stepMm)
+std::vector<LutEntry> buildLut(const vr::Preset& p, const VolumeGrid& g, double shift, double stepMm, double scale = 1)
 {
     std::vector<LutEntry> lut(4096);
     const auto& pts = p.points;
@@ -232,7 +238,7 @@ std::vector<LutEntry> buildLut(const vr::Preset& p, const VolumeGrid& g, double 
         double r = 0, gg = 0, b = 0, op = 0;
         if (!pts.empty()) {
             size_t k = 0;
-            while (k < pts.size() && pointValue(p, g, pts[k].value, shift) <= v)
+            while (k < pts.size() && pointValue(p, g, pts[k].value, shift, scale) <= v)
                 ++k;
             auto take = [&](const vr::TfPoint& a, const vr::TfPoint& b2, double t) {
                 r = (qRed(a.color) + (qRed(b2.color) - qRed(a.color)) * t) / 255.0;
@@ -245,8 +251,8 @@ std::vector<LutEntry> buildLut(const vr::Preset& p, const VolumeGrid& g, double 
             else if (k == pts.size())
                 take(pts.back(), pts.back(), 0);
             else {
-                const double v0 = pointValue(p, g, pts[k - 1].value, shift);
-                const double v1 = pointValue(p, g, pts[k].value, shift);
+                const double v0 = pointValue(p, g, pts[k - 1].value, shift, scale);
+                const double v1 = pointValue(p, g, pts[k].value, shift, scale);
                 take(pts[k - 1], pts[k], v1 > v0 ? (v - v0) / (v1 - v0) : 0);
             }
         }
@@ -281,9 +287,10 @@ bool intersectBox(const Vec3& o, const Vec3& d, const Vec3& lo, const Vec3& hi, 
 
 } // namespace
 
-std::vector<float> vr::transferTable(const Preset& preset, const VolumeGrid& grid, double shift, double stepMm)
+std::vector<float> vr::transferTable(const Preset& preset, const VolumeGrid& grid, double shift, double stepMm,
+                                     double scale)
 {
-    const auto lut = buildLut(preset, grid, shift, stepMm);
+    const auto lut = buildLut(preset, grid, shift, stepMm, scale);
     std::vector<float> out;
     out.reserve(lut.size() * 4);
     for (const LutEntry& e : lut)
@@ -291,13 +298,13 @@ std::vector<float> vr::transferTable(const Preset& preset, const VolumeGrid& gri
     return out;
 }
 
-void vr::mipWindow(const Preset& preset, const VolumeGrid& grid, double shift, double* lo, double* hi)
+void vr::mipWindow(const Preset& preset, const VolumeGrid& grid, double shift, double* lo, double* hi, double scale)
 {
     *lo = 0;
     *hi = 1;
     if (preset.points.size() >= 2) {
-        *lo = pointValue(preset, grid, preset.points[0].value, shift);
-        *hi = pointValue(preset, grid, preset.points[1].value, shift);
+        *lo = pointValue(preset, grid, preset.points[0].value, shift, scale);
+        *hi = pointValue(preset, grid, preset.points[1].value, shift, scale);
         if (*hi <= *lo)
             *hi = *lo + 1;
     }
@@ -341,7 +348,7 @@ QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& prese
     const Vec3 right = cam.right.normalized(), up = cam.up.normalized(), dir = cam.dir();
     const double stepMm = grid.spacing * (downscale > 1 ? 1.0 : 0.5);
     const double stepVox = stepMm / grid.spacing;
-    const std::vector<LutEntry> lut = buildLut(preset, grid, shift, stepMm);
+    const std::vector<LutEntry> lut = buildLut(preset, grid, shift, stepMm, opt.widthScale);
     const Vec3 boxLo = grid.boxMin(), boxHi = grid.boxMax(), ext = boxHi - boxLo;
     auto frac = [](double v) { return std::clamp(v, 0.0, 1.0); };
     const Vec3 lo(boxLo.x + ext.x * frac(opt.cropMin.x), boxLo.y + ext.y * frac(opt.cropMin.y),
@@ -355,8 +362,8 @@ QImage vr::render(const VolumeGrid& grid, const Camera& cam, const Preset& prese
     // MIP: janela entre o 1º e o 2º ponto
     double mipLo = 0, mipHi = 1;
     if (preset.mip && preset.points.size() >= 2) {
-        mipLo = pointValue(preset, grid, preset.points[0].value, shift);
-        mipHi = pointValue(preset, grid, preset.points[1].value, shift);
+        mipLo = pointValue(preset, grid, preset.points[0].value, shift, opt.widthScale);
+        mipHi = pointValue(preset, grid, preset.points[1].value, shift, opt.widthScale);
         if (mipHi <= mipLo)
             mipHi = mipLo + 1;
     }
