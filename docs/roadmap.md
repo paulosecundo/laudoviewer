@@ -58,6 +58,7 @@
 - [x] RM: mapas paramétricos do dinâmico (pico, wash-in, washout e tipo de curva em cores) e subtração automática (v0.13)
 - [x] Volumetria hepática: segmentação 3D por clique, pincel, plano de ressecção e fígado remanescente (v0.17)
 - [x] Volumetria hepática por cortes-chave (10 mm) com interpolação e Cavalieri (v0.18)
+- [x] Volumetria hepática: pincel com alcance em mm nos cortes vizinhos (v0.20) e desfazer cálculo (v0.20.1)
 - [x] Medição automática de lesões: volume, eixos RECIST e diâmetros 3D com um clique (v0.18)
 - [x] Barra de reconstrução e atalhos de plano sem abrir o MPR; janelamento no 3D (v0.18)
 - [x] Leitura progressiva do exame (imagens e séries aparecem durante a leitura) (v0.18)

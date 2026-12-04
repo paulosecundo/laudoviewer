@@ -37,6 +37,9 @@ public:
     // Uso programático (testes)
     void setSeed(const VolumePtr& vol, const Vec3& seed);
     void compute();
+    // Volta à segmentação anterior ao último "Calcular" (com as correções do pincel e os parâmetros de então)
+    bool undoCompute();
+    bool canUndoCompute() const { return !m_computeHistory.empty(); }
     bool isBusy() const { return m_busy; }
     liver::SegPtr segmentation() const { return m_seg; }
     bool setPlaneFromLastLine();
@@ -98,6 +101,18 @@ private:
     void refreshKeys();
     int keyIndex(int slice) const;   // posição em m_keys, -1 se não for chave
     std::vector<Undo> m_undo;
+    // Estados anteriores a cada "Calcular", para "Desfazer cálculo"
+    struct ComputeState {
+        liver::SegPtr seg;
+        std::vector<Undo> undo;
+        Vec3 seed;
+        int limitTop, limitBottom;
+        int lo, hi;
+        double separation;
+        bool vessels;
+    };
+    std::vector<ComputeState> m_computeHistory;
+    void updateLimitsText(bool pending);
 
     struct Cached {
         ImagePtr image;
@@ -131,6 +146,7 @@ private:
     QPushButton* m_pick = nullptr;
     QPushButton* m_compute = nullptr;
     QPushButton* m_undoButton = nullptr;
+    QPushButton* m_undoCompute = nullptr;
     QButtonGroup* m_modes = nullptr;
     QTimer* m_timer = nullptr;
 };

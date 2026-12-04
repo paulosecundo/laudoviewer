@@ -75,6 +75,8 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
         s->setRange(-1000, 3000);
         s->setSuffix(QStringLiteral(" HU"));
     }
+    m_lo->setObjectName(QStringLiteral("densidadeMin"));
+    m_hi->setObjectName(QStringLiteral("densidadeMax"));
     m_lo->setValue(60);
     m_hi->setValue(200);
     range->addWidget(m_lo);
@@ -110,6 +112,12 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
     m_progress->setVisible(false);
     auto* run = new QHBoxLayout;
     run->addWidget(m_compute);
+    m_undoCompute = new QPushButton(QStringLiteral("Desfazer cálculo"));
+    m_undoCompute->setObjectName(QStringLiteral("desfazerCalculo"));
+    m_undoCompute->setToolTip(QStringLiteral("Volta à segmentação anterior ao último \"Calcular\", com as correções "
+                                             "manuais e os parâmetros que ela tinha"));
+    m_undoCompute->setEnabled(false);
+    run->addWidget(m_undoCompute);
     run->addWidget(m_progress, 1);
     form->addRow(run);
     root->addWidget(segBox);
@@ -266,11 +274,12 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
     });
     connect(m_modes, &QButtonGroup::idClicked, this, [this](int id) { setMode(Mode(id)); });
     connect(m_compute, &QPushButton::clicked, this, &LiverVolumetryDialog::compute);
+    connect(m_undoCompute, &QPushButton::clicked, this, &LiverVolumetryDialog::undoCompute);
     connect(top, &QPushButton::clicked, this, [this]() { setLimit(true); });
     connect(bottom, &QPushButton::clicked, this, [this]() { setLimit(false); });
     connect(clearLim, &QPushButton::clicked, this, [this]() {
         m_limitTop = m_limitBottom = -1;
-        m_limits->setText(QStringLiteral("todos os cortes"));
+        updateLimitsText(false);
     });
     connect(m_undoButton, &QPushButton::clicked, this, &LiverVolumetryDialog::undo);
     connect(m_showMask, &QCheckBox::toggled, this, []() { Viewport::updateAll(); });
@@ -631,6 +640,8 @@ void LiverVolumetryDialog::setSeed(const VolumePtr& vol, const Vec3& seed)
         m_seg.reset();
         m_undo.clear();
         m_undoButton->setEnabled(false);
+        m_computeHistory.clear();
+        m_undoCompute->setEnabled(false);
         m_plane = {};
         m_remnant->setEnabled(false);
         if (vol && vol->source && !vol->source->images.empty()) {
@@ -674,8 +685,19 @@ void LiverVolumetryDialog::compute()
         p.firstSlice = std::min(a, b);
         p.lastSlice = std::max(a, b);
     }
+    // estado atual, guardado só se o cálculo der certo
+    ComputeState prev{m_seg, m_undo, m_seed, m_limitTop, m_limitBottom, m_lo->value(), m_hi->value(),
+                      m_separation->value(), m_vessels->isChecked()};
+    if (m_seg) {   // parâmetros com que a segmentação atual foi feita (os campos podem ter mudado depois)
+        prev.seed = m_seg->params.seed;
+        prev.lo = int(std::lround(m_seg->params.lo));
+        prev.hi = int(std::lround(m_seg->params.hi));
+        prev.separation = m_seg->params.separationMm;
+        prev.vessels = m_seg->params.fillVessels;
+    }
     m_busy = true;
     m_compute->setEnabled(false);
+    m_undoCompute->setEnabled(false);
     m_progress->setValue(0);
     m_progress->setVisible(true);
     m_progressValue = std::make_shared<std::atomic<int>>(0);
@@ -683,21 +705,29 @@ void LiverVolumetryDialog::compute()
     m_status->setText(QStringLiteral("Segmentando..."));
     using Out = std::pair<liver::SegPtr, QString>;
     auto* watcher = new QFutureWatcher<Out>(this);
-    connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher]() {
+    connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, prev]() {
         const Out r = watcher->result();
         watcher->deleteLater();
         m_busy = false;
         m_timer->stop();
         m_progress->setVisible(false);
         m_compute->setEnabled(true);
+        m_undoCompute->setEnabled(!m_computeHistory.empty());
         if (!r.first) {
             m_status->setText(r.second);
             emit computed(false, r.second);
             return;
         }
+        if (prev.seg) {
+            m_computeHistory.push_back(prev);
+            if (m_computeHistory.size() > 10)
+                m_computeHistory.erase(m_computeHistory.begin());
+        }
+        m_undoCompute->setEnabled(!m_computeHistory.empty());
         m_seg = r.first;
         m_undo.clear();
         m_undoButton->setEnabled(false);
+        updateLimitsText(false);
         m_status->clear();
         refreshKeys();
         invalidateOverlay();
@@ -724,9 +754,45 @@ void LiverVolumetryDialog::setLimit(bool top)
         return;
     }
     (top ? m_limitTop : m_limitBottom) = k;
-    auto describe = [](int kk) { return kk < 0 ? QStringLiteral("—") : QStringLiteral("corte %1").arg(kk + 1); };
-    m_limits->setText(QStringLiteral("topo: %1 · base: %2 (recalcule)").arg(describe(m_limitTop), describe(m_limitBottom)));
+    updateLimitsText(true);
     m_status->clear();
+}
+
+void LiverVolumetryDialog::updateLimitsText(bool pending)
+{
+    if (m_limitTop < 0 && m_limitBottom < 0) {
+        m_limits->setText(QStringLiteral("todos os cortes"));
+        return;
+    }
+    auto describe = [](int kk) { return kk < 0 ? QStringLiteral("—") : QStringLiteral("corte %1").arg(kk + 1); };
+    m_limits->setText(QStringLiteral("topo: %1 · base: %2%3")
+                          .arg(describe(m_limitTop), describe(m_limitBottom),
+                               pending ? QStringLiteral(" (recalcule)") : QString()));
+}
+
+bool LiverVolumetryDialog::undoCompute()
+{
+    if (m_busy || m_computeHistory.empty())
+        return false;
+    ComputeState st = std::move(m_computeHistory.back());
+    m_computeHistory.pop_back();
+    m_seg = st.seg;
+    m_undo = std::move(st.undo);
+    m_undoButton->setEnabled(!m_undo.empty());
+    m_seed = st.seed;
+    m_hasSeed = true;
+    m_limitTop = st.limitTop;
+    m_limitBottom = st.limitBottom;
+    m_lo->setValue(st.lo);
+    m_hi->setValue(st.hi);
+    m_separation->setValue(st.separation);
+    m_vessels->setChecked(st.vessels);
+    updateLimitsText(false);
+    m_undoCompute->setEnabled(!m_computeHistory.empty());
+    m_cache.clear();
+    refreshKeys();   // redesenha e atualiza os resultados
+    m_status->setText(QStringLiteral("Cálculo desfeito: segmentação anterior restaurada."));
+    return true;
 }
 
 bool LiverVolumetryDialog::setPlaneFromLastLine()

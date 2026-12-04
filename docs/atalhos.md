@@ -240,6 +240,8 @@ na fase portal.
    ou numa reconstrução. O volume é montado e segmentado automaticamente; a máscara aparece em verde.
 2. Se vazar para órgãos vizinhos, aumente a **Separação de órgãos** (mm) ou ajuste a **Densidade** e clique em
    **Calcular**. **Topo/Base = imagem atual** limitam os cortes (por exemplo, para excluir o coração).
+   **Desfazer cálculo** volta à segmentação anterior ao último **Calcular**, com as correções do pincel e os
+   parâmetros que ela tinha (até 10 cálculos para trás). Útil quando o recálculo ficou pior que o anterior.
 3. **Pincel: incluir / apagar** corrige nos cortes originais (arrastar com o botão esquerdo; o botão direito e a
    roda continuam funcionando). `Ctrl+Z` desfaz. **Cortes acima / abaixo** (mm): o mesmo traço inclui ou apaga
    também nos cortes até essa distância para a cabeça e para os pés (0 = só o corte atual). No ajuste por

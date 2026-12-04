@@ -1,4 +1,6 @@
 // Volumetria hepática: segmentação de um "fígado" sintético de volume conhecido ligado a um "baço" por uma ponte fina.
+#include <QPushButton>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -340,6 +342,30 @@ private slots:
         QCOMPARE(MeasurementStore::all().size(), before);
         dlg->undo();
         dlg->setMode(LiverVolumetryDialog::Mode::Navigate);
+
+        // desfazer cálculo: corrige com o pincel, recalcula com outra faixa e volta à segmentação corrigida
+        auto* undoCompute = dlg->findChild<QPushButton*>(QStringLiteral("desfazerCalculo"));
+        QVERIFY(undoCompute && !undoCompute->isEnabled() && !dlg->canUndoCompute());
+        QVERIFY(dlg->brushAt(*v, seedPos, false, true));
+        const auto corrected = dlg->segmentation();
+        const double correctedMl = corrected->volumeMl();
+        auto* lo = dlg->findChild<QSpinBox*>(QStringLiteral("densidadeMin"));
+        QVERIFY(lo);
+        const int lo0 = lo->value();
+        lo->setValue(lo0 - 5);
+        QSignalSpy computedSpy(dlg, &LiverVolumetryDialog::computed);
+        dlg->compute();
+        QVERIFY(computedSpy.wait(20000));
+        QVERIFY(dlg->segmentation() != corrected);
+        QVERIFY(std::abs(dlg->segmentation()->volumeMl() - vol0) / vol0 < 0.05);
+        QVERIFY(undoCompute->isEnabled() && dlg->canUndoCompute());
+        QVERIFY(dlg->undoCompute());
+        QCOMPARE(dlg->segmentation(), corrected);
+        QVERIFY(std::abs(dlg->segmentation()->volumeMl() - correctedMl) < 1e-9);
+        QCOMPARE(lo->value(), lo0);   // parâmetros de então
+        QVERIFY(!undoCompute->isEnabled() && !dlg->undoCompute());
+        dlg->undo();   // o desfazer do pincel continua valendo na segmentação restaurada
+        QVERIFY(std::abs(dlg->segmentation()->volumeMl() - vol0) < 1e-9);
 
         // plano de ressecção pela linha de distância (vertical, passando pelo centro do fígado)
         QVERIFY(!dlg->setPlaneFromLastLine());

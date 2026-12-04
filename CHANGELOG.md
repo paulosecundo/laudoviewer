@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.20.1] — 2026-12-04
+
+- **Volumetria hepática: Desfazer cálculo.** Ao lado de **Calcular**, volta à segmentação anterior ao último
+  cálculo, com as correções feitas pelo pincel (e o `Ctrl+Z` delas), a faixa de densidade, a separação de órgãos, os
+  limites e o ponto marcado de então. Guarda até 10 cálculos.
+
 ## [0.20.0] — 2026-12-04
 
 - **MPR oblíquo em 3 planos** (`Ctrl+Shift+M`): arrastar uma linha de referência pelas alças gira os outros dois
