@@ -176,6 +176,41 @@ private slots:
         QVERIFY2(std::abs(c.volumeA - cap) / cap < 0.1, qPrintable(QString::number(c.volumeA)));
     }
 
+    void keySlicesAndCavalieri()
+    {
+        liver::Params p;
+        p.seed = Vec3(30, 40, 60);
+        p.lo = 60;
+        p.hi = 180;
+        auto seg = liver::segment(m_vol, p);
+        QVERIFY(seg);
+        const double full = seg->volumeMl();
+        const auto keys = liver::keySlices(*seg, 10);
+        QVERIFY(keys.size() >= 4 && keys.size() <= 6);   // fígado de ~48 mm, cortes a cada 10 mm
+        for (size_t i = 1; i < keys.size(); ++i)
+            QCOMPARE(keys[i] - keys[i - 1], 5);            // 10 mm com cortes de 2 mm
+        const double cav = liver::cavalieriMl(*seg, keys, 10);
+        QVERIFY2(std::abs(cav - full) / full < 0.06, qPrintable(QString("%1 x %2").arg(cav).arg(full)));
+        // corte intermediário estragado é refeito pela interpolação entre as chaves
+        const int mid = keys[1] + 2;
+        std::fill(seg->mask[mid].begin(), seg->mask[mid].end(), uint8_t(0));
+        const int v0 = seg->version;
+        liver::interpolateBetweenKeys(*seg, keys);
+        QVERIFY(seg->version > v0);
+        QVERIFY2(std::abs(seg->volumeMl() - full) / full < 0.07, qPrintable(QString("%1 x %2").arg(seg->volumeMl()).arg(full)));
+        QVERIFY(liver::areaMm2(*seg, mid) > 0.9 * liver::areaMm2(*seg, keys[1]));
+        // apagar metade de um corte-chave reduz os vizinhos interpolados, de forma gradual
+        const int k = keys[2];
+        const double before = liver::areaMm2(*seg, k + 1);
+        for (int y = 0; y < kN; ++y)
+            for (int x = 0; x < kLiver.x; ++x)
+                seg->mask[k][size_t(y) * kN + x] = 0;
+        liver::interpolateBetweenKeys(*seg, keys, 2, 2);
+        const double after1 = liver::areaMm2(*seg, k + 1), after4 = liver::areaMm2(*seg, k + 4);
+        QVERIFY(after1 < before * 0.8);
+        QVERIFY(after4 > after1);   // mais longe do corte editado, mais parecido com a chave seguinte
+    }
+
     void labelsOnImages()
     {
         liver::Params p;
@@ -304,6 +339,45 @@ private slots:
         }());
         dlg->setRemnantSideA(false);
         QVERIFY(dlg->reportText().contains(QStringLiteral("(lado direito)")));
+
+        // ajuste por cortes-chave a cada 10 mm: navegação, pincel só nas chaves, interpolação e Cavalieri
+        dlg->clearPlane();
+        dlg->setKeyMode(true, 10);
+        QVERIFY(dlg->keyMode());
+        const std::vector<int> keys = dlg->keySlices();
+        QVERIFY2(keys.size() >= 4 && keys.size() <= 6, qPrintable(QString::number(keys.size())));
+        QCOMPARE(keys[1] - keys[0], 5);   // 10 mm / 2 mm
+        QVERIFY2(std::abs(dlg->cavalieriMl() - expected) / expected < 0.08, qPrintable(QString::number(dlg->cavalieriMl())));
+        QVERIFY(dlg->reportText().contains(QStringLiteral("cortes-chave a cada 10 mm")));
+        auto curSlice = [&]() { return dlg->segmentation()->sliceFor(*v->currentImage()); };
+        QTRY_VERIFY(std::find(keys.begin(), keys.end(), curSlice()) != keys.end());
+        const int k0 = curSlice();
+        QVERIFY(dlg->goToKey(+1));
+        QTRY_VERIFY(curSlice() > k0 && std::find(keys.begin(), keys.end(), curSlice()) != keys.end());
+        // fora de uma chave o pincel é recusado
+        const int keyNow = curSlice();
+        v->scrollToPosition(dlg->segmentation()->world(keyNow + 1, 50, 50));
+        QTRY_VERIFY(curSlice() == keyNow + 1);
+        QVERIFY(!dlg->brushAt(*v, seedPos, false, true));
+        QVERIFY(dlg->goToKey(-1));
+        QTRY_VERIFY(curSlice() == keyNow);
+        while (curSlice() > 30 && dlg->goToKey(-1))   // volta para uma chave no meio do fígado
+            QTest::qWait(1);
+        QTRY_VERIFY(curSlice() <= 30 && curSlice() >= 25);
+        // apagar na chave muda também os cortes interpolados vizinhos; desfazer restaura tudo
+        auto sliceCount = [&](int k) {
+            const auto& m = dlg->segmentation()->mask[k];
+            return std::count_if(m.begin(), m.end(), [](uint8_t b) { return b != 0; });
+        };
+        const int mid = curSlice() + 2;
+        const auto nb0 = sliceCount(mid);
+        dlg->setBrushRadius(15);
+        QVERIFY(dlg->brushAt(*v, v->imageToScreen().map(QPointF(38.5, 50.5)).toPoint(), false, true));
+        QVERIFY2(sliceCount(mid) < nb0, qPrintable(QStringLiteral("%1 %2").arg(nb0).arg(sliceCount(mid))));
+        dlg->undo();
+        QCOMPARE(sliceCount(mid), nb0);
+        dlg->setKeyMode(false);
+        QVERIFY(dlg->keySlices().empty());
 
         dlg->close();
         QTRY_VERIFY(!w.liverDialog());

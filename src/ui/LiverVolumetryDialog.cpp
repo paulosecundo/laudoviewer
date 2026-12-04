@@ -144,7 +144,38 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
     m_showMask->setChecked(true);
     brushRow->addWidget(m_showMask);
     fix->addLayout(brushRow);
+    auto* keyRow = new QHBoxLayout;
+    m_keyMode = new QCheckBox(QStringLiteral("Ajustar só nos cortes-chave a cada"));
+    m_keyMode->setToolTip(QStringLiteral("Corrija poucos cortes (ex.: a cada 10 mm); os intermediários são "
+                                         "interpolados e o volume também é calculado por Cavalieri"));
+    m_keySpacing = new QDoubleSpinBox;
+    m_keySpacing->setRange(3, 30);
+    m_keySpacing->setDecimals(0);
+    m_keySpacing->setValue(10);
+    m_keySpacing->setSuffix(QStringLiteral(" mm"));
+    auto* prevKey = new QPushButton(QStringLiteral("◀ Anterior"));
+    auto* nextKey = new QPushButton(QStringLiteral("Próximo ▶"));
+    prevKey->setToolTip(QStringLiteral("Corte-chave anterior no quadro ativo (Page Up)"));
+    nextKey->setToolTip(QStringLiteral("Próximo corte-chave no quadro ativo (Page Down)"));
+    prevKey->setShortcut(QKeySequence(Qt::Key_PageUp));
+    nextKey->setShortcut(QKeySequence(Qt::Key_PageDown));
+    keyRow->addWidget(m_keyMode);
+    keyRow->addWidget(m_keySpacing);
+    keyRow->addWidget(prevKey);
+    keyRow->addWidget(nextKey);
+    keyRow->addStretch();
+    fix->addLayout(keyRow);
+    m_keyInfo = new QLabel;
+    m_keyInfo->setStyleSheet(QStringLiteral("color: #aaa"));
+    fix->addWidget(m_keyInfo);
     root->addWidget(fixBox);
+    connect(m_keyMode, &QCheckBox::toggled, this, [this](bool on) { setKeyMode(on, m_keySpacing->value()); });
+    connect(m_keySpacing, &QDoubleSpinBox::valueChanged, this, [this]() {
+        if (keyMode())
+            refreshKeys();
+    });
+    connect(prevKey, &QPushButton::clicked, this, [this]() { goToKey(-1); });
+    connect(nextKey, &QPushButton::clicked, this, [this]() { goToKey(+1); });
 
     // Ressecção e paciente
     auto* resBox = new QGroupBox(QStringLiteral("Ressecção e fígado remanescente"));
@@ -328,6 +359,13 @@ bool LiverVolumetryDialog::onMouse(Viewport& v, QMouseEvent* e)
         return false;
     if (e->type() == QEvent::MouseButtonRelease) {
         m_painting = false;
+        if (keyMode() && v.currentImage()) {   // refaz os cortes entre esta chave e as vizinhas
+            const int ki = keyIndex(m_seg->sliceFor(*v.currentImage()));
+            if (ki >= 0) {
+                liver::interpolateBetweenKeys(*m_seg, m_keys, ki, ki);
+                invalidateOverlay();
+            }
+        }
         updateResults();
         return true;
     }
@@ -347,21 +385,126 @@ bool LiverVolumetryDialog::brushAt(Viewport& v, const QPointF& screenPos, bool a
         m_status->setText(QStringLiteral("O pincel funciona nos cortes originais da série segmentada."));
         return false;
     }
+    const int ki = keyIndex(k);
+    if (keyMode() && ki < 0) {
+        m_status->setText(QStringLiteral("No ajuste por cortes-chave, corrija só os cortes-chave "
+                                         "(botões ◀ ▶ ou Page Up / Page Down)."));
+        return false;
+    }
     if (newStroke) {
-        m_undo.push_back({k, m_seg->mask[k]});
-        if (m_undo.size() > 50)
-            m_undo.erase(m_undo.begin());
-        m_undoButton->setEnabled(true);
+        pushUndo(k);
         m_status->clear();
-    } else if (m_undo.empty() || m_undo.back().slice != k) {
-        m_undo.push_back({k, m_seg->mask[k]});
+    } else if (m_undo.empty() || k < m_undo.back().first || k >= m_undo.back().first + int(m_undo.back().masks.size())) {
+        pushUndo(k);
     }
     const QPointF ip = v.screenToImage(screenPos);
     if (liver::paint(*m_seg, k, ip, m_brush->value(), add) > 0)
         invalidateOverlay();
-    if (!m_painting)   // chamada avulsa (fora de um arraste com o mouse)
+    if (!m_painting) {   // chamada avulsa (fora de um arraste com o mouse)
+        if (ki >= 0 && keyMode())
+            liver::interpolateBetweenKeys(*m_seg, m_keys, ki, ki);
         updateResults();
+    }
     return true;
+}
+
+void LiverVolumetryDialog::pushUndo(int k)
+{
+    // no ajuste por cortes-chave a edição muda também os cortes interpolados entre as chaves vizinhas
+    int a = k, b = k;
+    const int ki = keyMode() ? keyIndex(k) : -1;
+    if (ki >= 0) {
+        a = ki > 0 ? m_keys[ki - 1] : k;
+        b = ki + 1 < int(m_keys.size()) ? m_keys[ki + 1] : k;
+    }
+    Undo u;
+    u.first = a;
+    for (int i = a; i <= b; ++i)
+        u.masks.push_back(m_seg->mask[i]);
+    m_undo.push_back(std::move(u));
+    if (m_undo.size() > 30)
+        m_undo.erase(m_undo.begin());
+    m_undoButton->setEnabled(true);
+}
+
+void LiverVolumetryDialog::setBrushRadius(double mm)
+{
+    m_brush->setValue(mm);
+}
+
+int LiverVolumetryDialog::keyIndex(int slice) const
+{
+    for (size_t i = 0; i < m_keys.size(); ++i)
+        if (m_keys[i] == slice)
+            return int(i);
+    return -1;
+}
+
+bool LiverVolumetryDialog::keyMode() const
+{
+    return m_keyMode->isChecked();
+}
+
+void LiverVolumetryDialog::setKeyMode(bool on, double spacingMm)
+{
+    {
+        const QSignalBlocker b1(m_keyMode), b2(m_keySpacing);
+        m_keyMode->setChecked(on);
+        m_keySpacing->setValue(spacingMm);
+    }
+    if (on && !m_seg) {
+        m_status->setText(QStringLiteral("Calcule a segmentação antes de ajustar por cortes-chave."));
+    }
+    refreshKeys();
+    if (on && !m_keys.empty()) {
+        if (m_mode == Mode::Navigate)
+            setMode(Mode::BrushErase);
+        goToKey(+1);
+    }
+}
+
+void LiverVolumetryDialog::refreshKeys()
+{
+    m_keys = keyMode() && m_seg ? liver::keySlices(*m_seg, m_keySpacing->value()) : std::vector<int>{};
+    m_keyInfo->setText(m_keys.empty() ? QString()
+                                      : QStringLiteral("%1 cortes-chave; os demais (cor apagada) são interpolados")
+                                            .arg(m_keys.size()));
+    invalidateOverlay();
+    updateResults();
+}
+
+bool LiverVolumetryDialog::goToKey(int direction)
+{
+    Viewport* v = m_active ? m_active() : nullptr;
+    if (!v || !m_seg || m_keys.empty())
+        return false;
+    const int k = v->currentImage() ? m_seg->sliceFor(*v->currentImage()) : -1;
+    int target = -1;
+    if (k < 0) {
+        target = m_keys.front();
+    } else if (direction > 0) {
+        for (int key : m_keys)
+            if (key > k) {
+                target = key;
+                break;
+            }
+    } else {
+        for (int key : m_keys)
+            if (key < k)
+                target = key;
+    }
+    if (target < 0)
+        return false;
+    v->scrollToPosition(m_seg->world(target, m_seg->vol->nx / 2.0, m_seg->vol->ny / 2.0));
+    m_keyInfo->setText(QStringLiteral("Corte-chave %1 de %2 · os demais (cor apagada) são interpolados")
+                           .arg(keyIndex(target) + 1)
+                           .arg(m_keys.size()));
+    return true;
+}
+
+double LiverVolumetryDialog::cavalieriMl() const
+{
+    return m_seg && !m_keys.empty() ? liver::cavalieriMl(*m_seg, m_keys, m_keySpacing->value()) : 0;
 }
 
 void LiverVolumetryDialog::undo()
@@ -370,8 +513,9 @@ void LiverVolumetryDialog::undo()
         return;
     const Undo u = m_undo.back();
     m_undo.pop_back();
-    if (u.slice < int(m_seg->mask.size()))
-        m_seg->mask[u.slice] = u.mask;
+    for (size_t i = 0; i < u.masks.size(); ++i)
+        if (u.first + int(i) < int(m_seg->mask.size()))
+            m_seg->mask[u.first + i] = u.masks[i];
     ++m_seg->version;
     m_undoButton->setEnabled(!m_undo.empty());
     invalidateOverlay();
@@ -399,6 +543,9 @@ void LiverVolumetryDialog::paintOverlay(QPainter& p, const Viewport& v)
             const auto lab = liver::labelsForImage(*m_seg, *img, m_plane);
             if (!lab.empty() && std::find_if(lab.begin(), lab.end(), [](uint8_t l) { return l != 0; }) != lab.end()) {
                 const int w = img->width, h = img->height;
+                // no ajuste por cortes-chave, os cortes interpolados aparecem mais apagados
+                const int sk = m_keys.empty() ? -1 : m_seg->sliceFor(*img);
+                const bool faint = sk >= 0 && keyIndex(sk) < 0;
                 c.overlay = QImage(w, h, QImage::Format_ARGB32_Premultiplied);
                 c.overlay.fill(Qt::transparent);
                 for (int y = 0; y < h; ++y) {
@@ -413,7 +560,7 @@ void LiverVolumetryDialog::paintOverlay(QPainter& p, const Viewport& v)
                         const bool edge = at(x - 1, y) != l || at(x + 1, y) != l || at(x, y - 1) != l ||
                                           at(x, y + 1) != l;
                         const QRgb c0 = !m_plane.valid ? kLiverColor : l == 1 ? kSideAColor : kSideBColor;
-                        const int a = edge ? 235 : 70;
+                        const int a = faint ? (edge ? 120 : 30) : (edge ? 235 : 70);
                         line[x] = qPremultiply(qRgba(qRed(c0), qGreen(c0), qBlue(c0), a));
                     }
                 }
@@ -520,6 +667,7 @@ void LiverVolumetryDialog::compute()
         m_undo.clear();
         m_undoButton->setEnabled(false);
         m_status->clear();
+        refreshKeys();
         invalidateOverlay();
         updateResults();
         emit computed(true, QString());
@@ -640,6 +788,10 @@ QString LiverVolumetryDialog::reportText() const
     QStringList out;
     const double total = m_seg->volumeMl();
     out << QStringLiteral("Volumetria hepática (TC): volume total %1 mL").arg(num(total));
+    if (!m_keys.empty())
+        out << QStringLiteral("Cavalieri (%1 cortes-chave a cada %2 mm): %3 mL")
+                   .arg(m_keys.size())
+                   .arg(num(m_keySpacing->value()), num(cavalieriMl()));
     out << QStringLiteral("Densidade média %1 HU; extensão craniocaudal %2 cm")
                .arg(num(m_seg->meanValue()), num(m_seg->heightMm() / 10, 1));
     const double bsa = liver::bodySurfaceArea(m_weight->value(), m_height->value());

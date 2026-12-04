@@ -46,6 +46,16 @@ SegPtr segment(const VolumePtr& vol, const Params& p, QString* error = nullptr, 
 // Pincel circular no corte k (raio em mm): add = incluir, senão apagar. Devolve o número de pixels alterados.
 int paint(Segmentation& seg, int k, const QPointF& centerPx, double radiusMm, bool add);
 
+// Cortes-chave para ajuste rápido: cortes regularmente espaçados (spacingMm, ex. 10 mm) ao longo do fígado.
+// Corrige-se só neles; os intermediários são interpolados pela forma e o volume sai também por Cavalieri.
+std::vector<int> keySlices(const Segmentation& seg, double spacingMm);
+// Refaz os cortes entre chaves consecutivas (de keys[i] a keys[i+1]) por interpolação da distância com sinal.
+// Só os pares que tocam o intervalo [fromKey, toKey] de índices em keys (padrão: todos).
+void interpolateBetweenKeys(Segmentation& seg, const std::vector<int>& keys, int fromKey = 0, int toKey = -1);
+// Volume pelo princípio de Cavalieri: soma das áreas nos cortes-chave × espaçamento (mL)
+double cavalieriMl(const Segmentation& seg, const std::vector<int>& keys, double spacingMm);
+double areaMm2(const Segmentation& seg, int k);
+
 // Divide a máscara por um plano (ponto e normal): A = lado para onde a normal aponta
 struct Split {
     double volumeA = 0, volumeB = 0;

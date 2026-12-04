@@ -580,6 +580,84 @@ QString sideName(const Vec3& normal)
     return n.z > 0 ? QStringLiteral("cranial") : QStringLiteral("caudal");
 }
 
+double areaMm2(const Segmentation& seg, int k)
+{
+    if (k < 0 || k >= int(seg.mask.size()))
+        return 0;
+    return double(std::count(seg.mask[k].begin(), seg.mask[k].end(), uint8_t(1))) * seg.vol->sx * seg.vol->sy;
+}
+
+std::vector<int> keySlices(const Segmentation& seg, double spacingMm)
+{
+    std::vector<int> keys;
+    const int a = seg.firstSlice(), b = seg.lastSlice();
+    if (a < 0 || spacingMm <= 0)
+        return keys;
+    const auto& z = seg.vol->z;
+    // posições regulares centradas na extensão do fígado (amostragem sistemática de Cavalieri)
+    const double extent = z[b] - z[a];
+    const int n = int(std::floor(extent / spacingMm)) + 1;
+    const double start = z[a] + (extent - (n - 1) * spacingMm) / 2;
+    for (int i = 0; i < n; ++i) {
+        const double target = start + i * spacingMm;
+        int best = a;
+        for (int k = a; k <= b; ++k)
+            if (std::abs(z[k] - target) < std::abs(z[best] - target))
+                best = k;
+        if (keys.empty() || keys.back() != best)
+            keys.push_back(best);
+    }
+    return keys;
+}
+
+namespace {
+// Distância com sinal (mm) de um corte: negativa dentro da máscara, positiva fora
+std::vector<float> signedDistance(const Segmentation& seg, int k)
+{
+    const auto& vol = *seg.vol;
+    Box b{0, 0, 0, vol.nx, vol.ny, 1};
+    const std::vector<double> z{0};
+    const auto& m = seg.mask[k];
+    const auto out = distanceSquared(b, vol.sx, vol.sy, z, [&](size_t i) { return m[i] != 0; });   // até o fígado
+    const auto in = distanceSquared(b, vol.sx, vol.sy, z, [&](size_t i) { return m[i] == 0; });   // até o fundo
+    std::vector<float> d(m.size());
+    for (size_t i = 0; i < d.size(); ++i)
+        d[i] = m[i] ? -std::sqrt(std::min(in[i], 1e12f)) : std::sqrt(std::min(out[i], 1e12f));
+    return d;
+}
+} // namespace
+
+void interpolateBetweenKeys(Segmentation& seg, const std::vector<int>& keys, int fromKey, int toKey)
+{
+    if (keys.size() < 2)
+        return;
+    if (toKey < 0 || toKey >= int(keys.size()))
+        toKey = int(keys.size()) - 1;
+    const int p0 = std::max(0, fromKey - 1), p1 = std::min(int(keys.size()) - 2, toKey);
+    const auto& z = seg.vol->z;
+    for (int p = p0; p <= p1; ++p) {
+        const int ka = keys[p], kb = keys[p + 1];
+        if (kb - ka < 2)
+            continue;
+        const auto da = signedDistance(seg, ka), db = signedDistance(seg, kb);
+        for (int k = ka + 1; k < kb; ++k) {
+            const float t = float((z[k] - z[ka]) / std::max(1e-6, z[kb] - z[ka]));
+            auto& m = seg.mask[k];
+            for (size_t i = 0; i < m.size(); ++i)
+                m[i] = (1 - t) * da[i] + t * db[i] <= 0 ? 1 : 0;
+        }
+    }
+    ++seg.version;
+}
+
+double cavalieriMl(const Segmentation& seg, const std::vector<int>& keys, double spacingMm)
+{
+    double sum = 0;
+    for (int k : keys)
+        sum += areaMm2(seg, k);
+    return sum * spacingMm / 1000;
+}
+
 double bodySurfaceArea(double weightKg, double heightCm)
 {
     if (weightKg <= 0 || heightCm <= 0)

@@ -46,7 +46,14 @@ public:
     void setRemnantSideA(bool sideA);
     bool brushAt(Viewport& v, const QPointF& screenPos, bool add, bool newStroke);
     void undo();
+    void setBrushRadius(double mm);
     QString reportText() const;
+    // Ajuste por cortes-chave (ex.: a cada 10 mm): corrige-se só neles; o resto é interpolado
+    void setKeyMode(bool on, double spacingMm = 10);
+    bool keyMode() const;
+    const std::vector<int>& keySlices() const { return m_keys; }
+    bool goToKey(int direction);     // +1 próximo, -1 anterior, no viewport ativo
+    double cavalieriMl() const;
     double rangeLow() const;
     double rangeHigh() const;
 
@@ -80,9 +87,14 @@ private:
     std::shared_ptr<std::atomic<int>> m_progressValue;
 
     struct Undo {
-        int slice;
-        std::vector<uint8_t> mask;
+        int first;                                // primeiro corte guardado
+        std::vector<std::vector<uint8_t>> masks;  // cortes first, first+1, ...
     };
+    void pushUndo(int k);
+    // Ajuste por cortes-chave
+    std::vector<int> m_keys;
+    void refreshKeys();
+    int keyIndex(int slice) const;   // posição em m_keys, -1 se não for chave
     std::vector<Undo> m_undo;
 
     struct Cached {
@@ -108,6 +120,9 @@ private:
     QDoubleSpinBox* m_height = nullptr;
     QComboBox* m_remnant = nullptr;
     QCheckBox* m_showMask = nullptr;
+    QCheckBox* m_keyMode = nullptr;
+    QDoubleSpinBox* m_keySpacing = nullptr;
+    QLabel* m_keyInfo = nullptr;
     QProgressBar* m_progress = nullptr;
     QPushButton* m_pick = nullptr;
     QPushButton* m_compute = nullptr;
