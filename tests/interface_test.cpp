@@ -592,10 +592,11 @@ private slots:
         QCOMPARE(recent::load()[0].paths, QStringList{QStringLiteral("/x/18")});
         QVERIFY(!recent::available(recent::load()[0]));
         // muitos arquivos: guarda a pasta comum
+        const QString base = m_dir.filePath(QStringLiteral("biblioteca/PAC/estudo"));   // absoluto (com unidade no Windows)
         QStringList files;
         for (int i = 0; i < 30; ++i)
-            files << QStringLiteral("/biblioteca/PAC/estudo/s%1/im%2.dcm").arg(i % 3).arg(i);
-        QCOMPARE(recent::compactPaths(files), QStringList{QStringLiteral("/biblioteca/PAC/estudo")});
+            files << base + QStringLiteral("/s%1/im%2.dcm").arg(i % 3).arg(i);
+        QCOMPARE(recent::compactPaths(files), QStringList{base});
         QCOMPARE(recent::compactPaths(files.mid(0, 3)), files.mid(0, 3));
         recent::clear();
     }
