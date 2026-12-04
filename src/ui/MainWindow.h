@@ -96,6 +96,7 @@ public:
     class LiverVolumetryDialog* liverDialog() const;
     // Apaga a posição gravada da janela e das barras (usado quando a inicialização anterior falhou)
     static void forgetWindowState();
+    bool isMaximizedViewport() const;   // série em tela inteira (duplo clique)
     // Medição automática de lesão: arma a ferramenta (o próximo clique numa imagem marca o centro da lesão)
     void setLesionToolArmed(bool on);
     bool lesionToolArmed() const;
@@ -221,6 +222,11 @@ private:
     int m_rows = 1, m_cols = 1;
     int m_savedRows = 1, m_savedCols = 1;
     bool m_maximized = false;
+    QList<QPointer<QWidget>> m_chromeHidden;   // painéis e barras escondidos na tela inteira
+    bool m_wasFullScreen = true;
+    Qt::WindowStates m_savedWindowState;
+    void hideChrome();
+    void restoreChrome();
     Tool m_tool = Tool::WindowLevel;
     bool m_sync = true;
     static inline bool m_syncing = false;   // comum a todas as janelas (evita eco na sincronização)

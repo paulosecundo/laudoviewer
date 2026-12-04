@@ -15,6 +15,7 @@
 #include "ui/Icons.h"
 #include "ui/LayoutPicker.h"
 #include <QDir>
+#include <QDockWidget>
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
 #include "ui/Viewport.h"
@@ -323,14 +324,93 @@ private slots:
         QTest::mouseDClick(v, Qt::LeftButton, {}, c);
         QTRY_COMPARE([&]() { int n = 0; for (Viewport* x : w.findChildren<Viewport*>()) n += x->isVisible(); return n; }(), 1);
         QVERIFY(v->isVisible());
+        // ocupa toda a tela: painéis e barras escondidos, janela em tela cheia
+        auto* dock = w.findChild<QDockWidget*>(QStringLiteral("seriesDock"));
+        QVERIFY(dock && !dock->isVisible());
+        QVERIFY(!w.findChild<QToolBar*>(QStringLiteral("reconToolbar"))->isVisible());
+        QVERIFY(w.isFullScreen());
+        QVERIFY(w.isMaximizedViewport());
         QTest::mouseDClick(v, Qt::LeftButton, {}, c);
         QTRY_COMPARE([&]() { int n = 0; for (Viewport* x : w.findChildren<Viewport*>()) n += x->isVisible(); return n; }(), 2);
+        QTRY_VERIFY(dock->isVisible());
+        QVERIFY(w.findChild<QToolBar*>(QStringLiteral("reconToolbar"))->isVisible());
+        QTRY_VERIFY(!w.isFullScreen());
+        // também com um quadro só (1 × 1)
+        w.chooseLayout(1, 1);
+        QTest::mouseDClick(v, Qt::LeftButton, {}, c);
+        QVERIFY(w.isFullScreen() && !dock->isVisible());
+        QTest::mouseDClick(v, Qt::LeftButton, {}, c);
+        QTRY_VERIFY(!w.isFullScreen() && dock->isVisible());
+        w.chooseLayout(1, 2);
         // a sonda do primeiro clique não fica
         w.setTool(Tool::Probe);
         const int before = MeasurementStore::all().size();
         QTest::mouseDClick(v, Qt::LeftButton, {}, c);
         QCOMPARE(MeasurementStore::all().size(), before);
         QTest::mouseDClick(v, Qt::LeftButton, {}, c);
+        w.setTool(Tool::WindowLevel);
+    }
+
+    void polygonsAndCursors()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        MeasurementStore::clearAll();
+        auto at = [&](double x, double y) { return v->imageToScreen().map(QPointF(x, y)).toPoint(); };
+        // cursor com a figura da ferramenta (bitmap), diferente para cada ferramenta
+        w.setTool(Tool::WindowLevel);
+        QCOMPARE(v->cursor().shape(), Qt::BitmapCursor);
+        const qint64 wl = v->cursor().pixmap().cacheKey();
+        w.setTool(Tool::Polygon);
+        QCOMPARE(v->cursor().shape(), Qt::BitmapCursor);
+        QVERIFY(v->cursor().pixmap().cacheKey() != wl);
+        QCOMPARE(v->cursor().hotSpot(), QPoint(7, 7));
+
+        // polígono fechado: 4 cliques e clique no 1º ponto (quadrado de 10 × 10 px = 5 × 5 mm)
+        for (const QPointF& q : {QPointF(10, 10), QPointF(20, 10), QPointF(20, 20), QPointF(10, 20)}) {
+            QTest::mouseClick(v, Qt::LeftButton, {}, at(q.x(), q.y()));
+            QTest::qWait(300);   // sem virar duplo clique
+        }
+        QCOMPARE(MeasurementStore::all().size(), 0);
+        QTest::mouseClick(v, Qt::LeftButton, {}, at(10, 10));
+        QCOMPARE(MeasurementStore::all().size(), 1);
+        Measurement m = MeasurementStore::all().last();
+        QCOMPARE(m.type, Tool::Polygon);
+        QCOMPARE(m.pts.size(), 4);
+        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Área: 0,25 cm²")), qPrintable(m.summary.join(QLatin1Char('|'))));
+        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QRegularExpression(QStringLiteral("Perímetro: (19,[89]|20,[0-2]) mm"))),
+                 qPrintable(m.summary.join(QLatin1Char('|'))));
+        QVERIFY(m.summary.join(QLatin1Char(' ')).contains(QStringLiteral("Média:")));
+
+        // polígono fechado terminado com duplo clique (triângulo)
+        QTest::qWait(300);
+        QTest::mouseClick(v, Qt::LeftButton, {}, at(40, 10));
+        QTest::qWait(300);
+        QTest::mouseClick(v, Qt::LeftButton, {}, at(60, 10));
+        QTest::qWait(300);
+        QTest::mouseClick(v, Qt::LeftButton, {}, at(60, 30));
+        QTest::mouseDClick(v, Qt::LeftButton, {}, at(60, 30));
+        QCOMPARE(MeasurementStore::all().size(), 2);
+        QCOMPARE(MeasurementStore::all().last().pts.size(), 3);
+        QVERIFY(MeasurementStore::all().last().summary.join(QLatin1Char(' ')).contains(QStringLiteral("Área: 0,50 cm²")));
+        QVERIFY(!w.isMaximizedViewport());   // o duplo clique terminou o polígono, não maximizou
+
+        // polígono aberto terminado com Enter: 15 + 20 mm
+        QTest::qWait(300);
+        w.setTool(Tool::Polyline);
+        QTest::mouseClick(v, Qt::LeftButton, {}, at(10, 50));
+        QTest::qWait(300);
+        QTest::mouseClick(v, Qt::LeftButton, {}, at(40, 50));
+        QTest::qWait(300);
+        QTest::mouseClick(v, Qt::LeftButton, {}, at(40, 90));
+        QTest::keyClick(v, Qt::Key_Return);
+        QCOMPARE(MeasurementStore::all().size(), 3);
+        m = MeasurementStore::all().last();
+        QCOMPARE(m.type, Tool::Polyline);
+        QVERIFY2(m.summary.join(QLatin1Char(' ')).contains(QRegularExpression(QStringLiteral("Comprimento: (34,[89]|35,[0-2]) mm"))),
+                 qPrintable(m.summary.join(QLatin1Char('|'))));
+        MeasurementStore::clearAll();
         w.setTool(Tool::WindowLevel);
     }
 

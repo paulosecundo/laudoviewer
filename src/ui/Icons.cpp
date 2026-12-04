@@ -155,6 +155,24 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(10, 5), QPointF(14, 5));
              p.drawLine(QPointF(10, 19), QPointF(14, 19));
          }},
+        {QStringLiteral("polygon"), [](QPainter& p, const QColor&, const QColor& a) {
+             const QPointF v[] = {{4, 9}, {11, 3.5}, {20, 7}, {18.5, 18}, {8, 20}};
+             QColor fill = a;
+             fill.setAlpha(70);
+             p.setBrush(fill);
+             p.setPen(QPen(a, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+             p.drawPolygon(v, 5);
+             p.setBrush(Qt::NoBrush);
+             for (const QPointF& q : v)
+                 p.drawEllipse(q, 1.2, 1.2);
+         }},
+        {QStringLiteral("polyline"), [](QPainter& p, const QColor&, const QColor& a) {
+             const QPointF v[] = {{3, 19}, {8, 8}, {14, 15}, {21, 4}};
+             p.setPen(QPen(a, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+             p.drawPolyline(v, 4);
+             for (const QPointF& q : v)
+                 p.drawEllipse(q, 1.2, 1.2);
+         }},
         {QStringLiteral("magnifier"), [](QPainter& p, const QColor&, const QColor& a) {
              p.drawRect(QRectF(3, 3, 18, 18));
              p.setPen(QPen(a, 1.8));

@@ -306,7 +306,7 @@ void MainWindow::setLesionToolArmed(bool on)
     if (!on) {
         Viewport::setMouseHook(nullptr);
         for (Viewport* v : Viewport::all())
-            v->unsetCursor();
+            v->refreshCursor();
         return;
     }
     for (Viewport* v : Viewport::all())
@@ -1190,6 +1190,7 @@ void MainWindow::buildActions()
         {Tool::Length, "Distância", "D", "length", "distancia"}, {Tool::Angle, "Ângulo", "A", "angle", "angulo"},
         {Tool::Cobb, "Cobb", "C", "cobb", "cobb"},             {Tool::Ellipse, "Elipse", "E", "ellipse", "elipse"},
         {Tool::Rectangle, "Retângulo", "B", "rectangle", "retangulo"}, {Tool::Probe, "Sonda", "X", "probe", "sonda"},
+        {Tool::Polygon, "Polígono", "Y", "polygon", "poligono"}, {Tool::Polyline, "Polilinha", "U", "polyline", "polilinha"},
         {Tool::Arrow, "Seta", "S", "arrow", "seta"},           {Tool::Bidimensional, "Bidimensional", "Q", "bidim", "bidimensional"},
         {Tool::Magnifier, "Lupa", "L", "magnifier", "lupa"},   {Tool::Crosshair, "Cruz (MPR)", "J", "crosshair", "cruz"},
     };
@@ -1215,8 +1216,8 @@ void MainWindow::buildActions()
     }
     tools->addSeparator();
     // Ferramentas dos botões direito e do meio
-    m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Scroll)));
-    m_middleTool = Tool(std::clamp(appSettings().middleButtonTool, 0, int(Tool::Scroll)));
+    m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Polyline)));
+    m_middleTool = Tool(std::clamp(appSettings().middleButtonTool, 0, int(Tool::Polyline)));
     for (int which = 0; which < 2; ++which) {
         const Qt::MouseButton button = which == 0 ? Qt::RightButton : Qt::MiddleButton;
         QMenu* sub = tools->addMenu(which == 0 ? QStringLiteral("Botão direito do mouse") : QStringLiteral("Botão do meio do mouse"));
@@ -1729,6 +1730,8 @@ void MainWindow::openShortcutDialog()
 
 void MainWindow::chooseLayout(int rows, int cols)
 {
+    if (m_maximized)
+        restoreChrome();
     m_maximized = false;
     setLayoutGrid(rows, cols);
     // Quadros novos vazios recebem as séries do exame ativo que ainda não estão na tela, na ordem da lista
@@ -1808,17 +1811,56 @@ void MainWindow::updateReconControls()
     m_updatingRecon = false;
 }
 
+bool MainWindow::isMaximizedViewport() const
+{
+    return m_maximized;
+}
+
+// Série em tela inteira: esconde os painéis e as barras e põe a janela em tela cheia; restoreChrome() desfaz.
+void MainWindow::hideChrome()
+{
+    m_chromeHidden.clear();
+    for (QWidget* w : findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly))
+        if (w->isVisible())
+            m_chromeHidden << w;
+    for (QWidget* w : findChildren<QToolBar*>(QString(), Qt::FindDirectChildrenOnly))
+        if (w->isVisible())
+            m_chromeHidden << w;
+    if (statusBar()->isVisible())
+        m_chromeHidden << statusBar();
+    for (QWidget* w : m_chromeHidden)
+        w->hide();
+    m_wasFullScreen = isFullScreen();
+    m_savedWindowState = windowState();
+    if (!m_wasFullScreen)
+        showFullScreen();
+}
+
+void MainWindow::restoreChrome()
+{
+    for (QWidget* w : m_chromeHidden)
+        if (w)
+            w->show();
+    m_chromeHidden.clear();
+    if (!m_wasFullScreen && isFullScreen()) {
+        setWindowState(m_savedWindowState & ~Qt::WindowFullScreen);
+        if (!(m_savedWindowState & Qt::WindowMaximized))
+            showNormal();
+    }
+    m_wasFullScreen = true;   // nada a desfazer até o próximo hideChrome()
+}
+
 void MainWindow::toggleMaximize(Viewport* v)
 {
     if (!v)
         return;
     if (m_maximized) {
         m_maximized = false;
+        restoreChrome();
         setLayoutGrid(m_savedRows, m_savedCols);
+        setActive(v);
         return;
     }
-    if (m_rows * m_cols == 1)
-        return;
     m_savedRows = m_rows;
     m_savedCols = m_cols;
     m_maximized = true;
@@ -1829,6 +1871,7 @@ void MainWindow::toggleMaximize(Viewport* v)
     m_grid->addWidget(v, 0, 0);
     v->show();
     setActive(v);
+    hideChrome();
 }
 
 void MainWindow::setTool(Tool t)
@@ -2272,6 +2315,8 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
 void MainWindow::applyPage(const HangingPage& page)
 {
     m_links.clear();
+    if (m_maximized)
+        restoreChrome();
     m_maximized = false;
     setLayoutGrid(page.rows, page.cols);
     const auto vps = visibleViewports();

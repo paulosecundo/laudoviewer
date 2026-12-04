@@ -8,11 +8,12 @@
 #include <QVector>
 #include "core/ImageLoader.h"
 
-enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair, Scroll };
+enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair, Scroll, Polygon, Polyline };
 
 QString toolName(Tool t);
 bool isMeasurementTool(Tool t);
-bool isClickTool(Tool t);      // criada por cliques sucessivos (ângulo, Cobb)
+bool isClickTool(Tool t);      // criada por cliques sucessivos (ângulo, Cobb, polígonos)
+bool isPolyTool(Tool t);       // polígono fechado ou aberto: número livre de pontos
 int requiredPoints(Tool t);
 
 // Medida/anotação em coordenadas de pixel da imagem.
@@ -36,6 +37,9 @@ namespace measure {
 // Linhas de texto do rótulo (comprimento, ângulo, estatísticas da ROI...).
 QStringList describe(const Measurement& m, const LoadedImage& img);
 double lengthMm(const QPointF& a, const QPointF& b, const LoadedImage& img);
+// Polígono: área (mm²) pela fórmula do cadarço e perímetro/comprimento (mm; fechado inclui o último lado)
+double polygonAreaMm2(const QVector<QPointF>& pts, const LoadedImage& img);
+double pathLengthMm(const QVector<QPointF>& pts, bool closed, const LoadedImage& img);
 double angleDeg(const QPointF& a, const QPointF& vertex, const QPointF& b, const LoadedImage& img);
 double cobbDeg(const QPointF& a1, const QPointF& a2, const QPointF& b1, const QPointF& b2, const LoadedImage& img);
 

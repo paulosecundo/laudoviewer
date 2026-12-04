@@ -3,6 +3,7 @@
 #include "core/ImageCache.h"
 #include "core/Render.h"
 #include "core/Settings.h"
+#include "Icons.h"
 
 #include <QDragEnterEvent>
 #include <QLocale>
@@ -33,6 +34,7 @@ Viewport::Viewport(QWidget* parent) : QWidget(parent)
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAcceptDrops(true);
+    refreshCursor();
     setMinimumSize(120, 120);
     connect(&m_cine, &QTimer::timeout, this, [this]() {
         if (imageCount() > 1)
@@ -184,13 +186,70 @@ void Viewport::loadCurrent()
 
 // ---------------------------------------------------------------- estado de exibição
 
+// Cursor de cada ferramenta: mira fina no ponto ativo e, ao lado, a figura da ferramenta (a mesma da barra) sobre um
+// fundo escuro, para aparecer em imagens claras e escuras.
+QCursor Viewport::toolCursor(Tool t)
+{
+    static QHash<int, QCursor> cache;
+    const auto it = cache.find(int(t));
+    if (it != cache.end())
+        return *it;
+    QString name;
+    switch (t) {
+    case Tool::WindowLevel: name = QStringLiteral("wl"); break;
+    case Tool::Pan: name = QStringLiteral("pan"); break;
+    case Tool::Zoom: name = QStringLiteral("zoom"); break;
+    case Tool::Length: name = QStringLiteral("length"); break;
+    case Tool::Angle: name = QStringLiteral("angle"); break;
+    case Tool::Cobb: name = QStringLiteral("cobb"); break;
+    case Tool::Ellipse: name = QStringLiteral("ellipse"); break;
+    case Tool::Rectangle: name = QStringLiteral("rectangle"); break;
+    case Tool::Probe: name = QStringLiteral("probe"); break;
+    case Tool::Arrow: name = QStringLiteral("arrow"); break;
+    case Tool::Magnifier: name = QStringLiteral("magnifier"); break;
+    case Tool::Bidimensional: name = QStringLiteral("bidim"); break;
+    case Tool::Crosshair: name = QStringLiteral("crosshair"); break;
+    case Tool::Scroll: name = QStringLiteral("scroll"); break;
+    case Tool::Polygon: name = QStringLiteral("polygon"); break;
+    case Tool::Polyline: name = QStringLiteral("polyline"); break;
+    }
+    const int size = 32;
+    const QPoint hot(7, 7);
+    QPixmap pm(size, size);
+    pm.fill(Qt::transparent);
+    {
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        // mira: contorno preto e traço branco
+        for (int pass = 0; pass < 2; ++pass) {
+            p.setPen(QPen(pass == 0 ? QColor(0, 0, 0, 200) : QColor(255, 255, 255), pass == 0 ? 3 : 1, Qt::SolidLine,
+                          Qt::FlatCap));
+            p.drawLine(QPointF(hot.x() + 0.5, 0), QPointF(hot.x() + 0.5, hot.y() - 2));
+            p.drawLine(QPointF(hot.x() + 0.5, hot.y() + 3), QPointF(hot.x() + 0.5, 2 * hot.y() + 1));
+            p.drawLine(QPointF(0, hot.y() + 0.5), QPointF(hot.x() - 2, hot.y() + 0.5));
+            p.drawLine(QPointF(hot.x() + 3, hot.y() + 0.5), QPointF(2 * hot.x() + 1, hot.y() + 0.5));
+        }
+        const QRectF badge(12, 12, 20, 20);
+        p.setPen(QPen(QColor(255, 255, 255, 90), 1));
+        p.setBrush(QColor(20, 20, 22, 215));
+        p.drawRoundedRect(badge.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        p.drawPixmap(badge.adjusted(2, 2, -2, -2).toRect(), icons::get(name).pixmap(32, 32));
+    }
+    const QCursor c(pm, hot.x(), hot.y());
+    cache.insert(int(t), c);
+    return c;
+}
+
+void Viewport::refreshCursor()
+{
+    setCursor(toolCursor(m_tool));
+}
+
 void Viewport::setTool(Tool t)
 {
     m_tool = t;
     m_hasDraft = false;
-    setCursor(isMeasurementTool(t) || t == Tool::Crosshair ? Qt::CrossCursor
-              : t == Tool::Scroll                         ? Qt::SizeVerCursor
-                                                          : Qt::ArrowCursor);
+    refreshCursor();
     update();
 }
 
@@ -935,6 +994,28 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         if (s.size() > 3)
             labelPos = (s[2] + s[3]) / 2 + QPointF(10, 14);
         break;
+    case Tool::Polygon:
+    case Tool::Polyline: {
+        p.drawPolyline(QPolygonF(s));
+        if (m.type == Tool::Polygon && s.size() > 2) {
+            if (draft) {   // lado de fechamento tracejado enquanto desenha
+                QPen dash = pen;
+                dash.setStyle(Qt::DashLine);
+                p.setPen(dash);
+            }
+            p.drawLine(s.last(), s.first());
+            p.setPen(pen);
+        }
+        if (draft)
+            for (const QPointF& q : s)
+                handle(q);
+        QPointF right = s.first();
+        for (const QPointF& q : s)
+            if (q.x() > right.x())
+                right = q;
+        labelPos = right + QPointF(10, 0);
+        break;
+    }
     case Tool::Ellipse:
     case Tool::Rectangle: {
         p.save();
@@ -1077,6 +1158,24 @@ void Viewport::updateCursorInfo(const QPoint& pos)
     emit cursorInfo(QStringLiteral("X: %1  Y: %2   Valor: %3").arg(x).arg(y).arg(v));
 }
 
+void Viewport::finishPolygon()
+{
+    if (!m_hasDraft || !isPolyTool(m_draft.type))
+        return;
+    m_draft.pts.resize(std::max(0, m_draftFixed));   // tira o ponto que segue o mouse
+    // pontos repetidos (2º clique do duplo clique)
+    QVector<QPointF> pts;
+    for (const QPointF& q : m_draft.pts)
+        if (pts.isEmpty() || QLineF(pts.last(), q).length() > 0.25)
+            pts << q;
+    m_draft.pts = pts;
+    if (pts.size() >= requiredPoints(m_draft.type))
+        finishDraft();
+    else
+        m_hasDraft = false;
+    update();
+}
+
 void Viewport::finishDraft()
 {
     const bool had = m_hasDraft;
@@ -1093,6 +1192,16 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     if (s_mouseHook && m_image && s_mouseHook(*this, e)) {
         m_dragButton = Qt::NoButton;
         return;
+    }
+    // polígono em andamento: clique com outro botão termina o desenho
+    if (m_hasDraft && isPolyTool(m_draft.type) && e->button() != Qt::LeftButton && m_draftFixed >= 1) {
+        const Qt::MouseButton polyButton = m_tool == m_draft.type ? Qt::LeftButton
+                                         : m_rightTool == m_draft.type ? Qt::RightButton : Qt::MiddleButton;
+        if (e->button() != polyButton) {
+            finishPolygon();
+            m_dragButton = Qt::NoButton;
+            return;
+        }
     }
     m_lastPos = m_pressPos = e->pos();
     m_dragButton = e->button();
@@ -1142,6 +1251,16 @@ void Viewport::mousePressEvent(QMouseEvent* e)
             m_draft = {m_dragTool, {ip, ip}};
             m_draftFixed = 1;
             m_hasDraft = true;
+        } else if (isPolyTool(m_draft.type)) {
+            // clicar perto do 1º ponto fecha o polígono
+            const QPointF first = imageToScreen().map(m_draft.pts.first());
+            if (m_draft.type == Tool::Polygon && m_draftFixed >= 3 && QLineF(first, e->position()).length() <= 7) {
+                finishPolygon();
+                return;
+            }
+            m_draft.pts.last() = ip;
+            ++m_draftFixed;
+            m_draft.pts << ip;
         } else {
             m_draft.pts.last() = ip;
             if (++m_draftFixed >= requiredPoints(m_draft.type))
@@ -1255,7 +1374,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
         m_rotating = false;
     if (m_magnifying && e->button() == m_dragButton) {
         m_magnifying = false;
-        setCursor(isMeasurementTool(m_tool) || m_tool == Tool::Crosshair ? Qt::CrossCursor : Qt::ArrowCursor);
+        refreshCursor();
         update();
     }
     if (e->button() == m_dragButton && m_hasDraft && m_draft.type == Tool::Bidimensional) {
@@ -1287,6 +1406,11 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent* e)
     // não deve deixar medida: desfaz a sonda criada por ele e cancela uma medida de cliques recém-iniciada.
     if (e->button() != Qt::LeftButton || (e->modifiers() & Qt::ShiftModifier))
         return;
+    if (m_hasDraft && isPolyTool(m_draft.type) && m_draftFixed > 1) {
+        finishPolygon();   // duplo clique termina o polígono
+        m_dragButton = Qt::NoButton;
+        return;
+    }
     if (m_hasDraft) {
         if (!isClickTool(m_draft.type) || m_draftFixed > 1)
             return;   // medida em andamento (ex.: 2º ponto do ângulo): o duplo clique faz parte dela
@@ -1358,6 +1482,10 @@ void Viewport::keyPressEvent(QKeyEvent* e)
         update();
         break;
     case Qt::Key_Escape: m_hasDraft = false; update(); break;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        finishPolygon();
+        break;
     case Qt::Key_Delete:
         if (e->modifiers() & Qt::ControlModifier)
             deleteAllMeasurements();

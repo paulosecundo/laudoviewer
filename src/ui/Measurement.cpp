@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QLocale>
+#include <QPolygonF>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,8 @@ QString toolName(Tool t)
     case Tool::Bidimensional: return QStringLiteral("Bidimensional");
     case Tool::Crosshair: return QStringLiteral("Cruz (MPR)");
     case Tool::Scroll: return QStringLiteral("Rolar imagens");
+    case Tool::Polygon: return QStringLiteral("Polígono fechado");
+    case Tool::Polyline: return QStringLiteral("Polígono aberto");
     }
     return {};
 }
@@ -34,7 +37,12 @@ bool isMeasurementTool(Tool t)
 
 bool isClickTool(Tool t)
 {
-    return t == Tool::Angle || t == Tool::Cobb;
+    return t == Tool::Angle || t == Tool::Cobb || isPolyTool(t);
+}
+
+bool isPolyTool(Tool t)
+{
+    return t == Tool::Polygon || t == Tool::Polyline;
 }
 
 int requiredPoints(Tool t)
@@ -44,6 +52,7 @@ int requiredPoints(Tool t)
     case Tool::Bidimensional: return 4;
     case Tool::Angle: return 3;
     case Tool::Cobb: return 4;
+    case Tool::Polygon: return 3;
     default: return 2;
     }
 }
@@ -59,6 +68,26 @@ double lengthMm(const QPointF& a, const QPointF& b, const LoadedImage& img)
 {
     const QPointF d = toMm(b, img) - toMm(a, img);
     return std::hypot(d.x(), d.y());
+}
+
+double polygonAreaMm2(const QVector<QPointF>& pts, const LoadedImage& img)
+{
+    double a = 0;
+    for (int i = 0; i < pts.size(); ++i) {
+        const QPointF p = toMm(pts[i], img), q = toMm(pts[(i + 1) % pts.size()], img);
+        a += p.x() * q.y() - q.x() * p.y();
+    }
+    return std::abs(a) / 2;
+}
+
+double pathLengthMm(const QVector<QPointF>& pts, bool closed, const LoadedImage& img)
+{
+    double len = 0;
+    for (int i = 1; i < pts.size(); ++i)
+        len += lengthMm(pts[i - 1], pts[i], img);
+    if (closed && pts.size() > 2)
+        len += lengthMm(pts.last(), pts.first(), img);
+    return len;
 }
 
 static double vecAngle(const QPointF& u, const QPointF& v)
@@ -87,11 +116,14 @@ RoiStats roiStats(const Measurement& m, const LoadedImage& img)
     RoiStats s;
     if (m.pts.size() < 2)
         return s;
-    const QRectF r = QRectF(m.pts[0], m.pts[1]).normalized();
+    const QPolygonF poly(m.pts);
+    const bool isPoly = m.type == Tool::Polygon;
+    const QRectF r = isPoly ? poly.boundingRect() : QRectF(m.pts[0], m.pts[1]).normalized();
     const double cx = r.center().x(), cy = r.center().y();
     const double ax = r.width() / 2, ay = r.height() / 2;
     const double sx = img.hasSpacing ? img.spacingX : 1, sy = img.hasSpacing ? img.spacingY : 1;
-    s.areaMm2 = (m.type == Tool::Ellipse ? M_PI * ax * ay : r.width() * r.height()) * sx * sy;
+    s.areaMm2 = isPoly ? polygonAreaMm2(m.pts, img)
+                       : (m.type == Tool::Ellipse ? M_PI * ax * ay : r.width() * r.height()) * sx * sy;
     if (img.isColor || ax <= 0 || ay <= 0)
         return s;
 
@@ -101,7 +133,10 @@ RoiStats roiStats(const Measurement& m, const LoadedImage& img)
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             const double px = x + 0.5, py = y + 0.5; // centro do pixel
-            if (m.type == Tool::Ellipse) {
+            if (isPoly) {
+                if (!poly.containsPoint(QPointF(px, py), Qt::OddEvenFill))
+                    continue;
+            } else if (m.type == Tool::Ellipse) {
                 const double dx = (px - cx) / ax, dy = (py - cy) / ay;
                 if (dx * dx + dy * dy > 1.0)
                     continue;
@@ -169,6 +204,21 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
         }
         break;
     }
+    case Tool::Polygon:
+        if (m.pts.size() >= 3) {
+            const RoiStats s = roiStats(m, img);
+            out << QStringLiteral("Área: ") + num(s.areaMm2 / areaDiv, 2) + unitArea;
+            out << QStringLiteral("Perímetro: ") + num(pathLengthMm(m.pts, true, img)) + unitLen;
+            if (s.count > 0) {
+                out << QStringLiteral("Média: ") + num(s.mean) + u + QStringLiteral("  DP: ") + num(s.sd);
+                out << QStringLiteral("Mín: ") + num(s.min, 0) + QStringLiteral("  Máx: ") + num(s.max, 0);
+            }
+        }
+        break;
+    case Tool::Polyline:
+        if (m.pts.size() >= 2)
+            out << QStringLiteral("Comprimento: ") + num(pathLengthMm(m.pts, false, img)) + unitLen;
+        break;
     case Tool::Bidimensional:
         if (m.pts.size() >= 4) {
             const double a = lengthMm(m.pts[0], m.pts[1], img), b = lengthMm(m.pts[2], m.pts[3], img);

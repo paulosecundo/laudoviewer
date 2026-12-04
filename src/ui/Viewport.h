@@ -31,6 +31,10 @@ public:
     void setButtonTool(Qt::MouseButton button, Tool t);
     Tool buttonTool(Qt::MouseButton button) const;
     void setTool(Tool t);
+    // Cursor do mouse com a figura da ferramenta
+    static QCursor toolCursor(Tool t);
+    void refreshCursor();
+    void finishPolygon();   // termina o polígono em andamento (Enter, duplo clique, outro botão)
     void setActive(bool a);
     bool isActive() const { return m_active; }
     void setPeers(const QList<Viewport*>& peers) { m_peers = peers; }
