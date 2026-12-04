@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.20.1 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.21.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,6 +52,7 @@ set(CORE_SOURCES
     src/ui/LiverVolumetryDialog.h src/ui/LiverVolumetryDialog.cpp
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
     src/ui/KeyImages.h src/ui/KeyImages.cpp
+    src/ui/LicenseDialog.h src/ui/LicenseDialog.cpp
     src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
@@ -61,10 +62,20 @@ set(CORE_SOURCES
     src/ui/MainWindow.h          src/ui/MainWindow.cpp
 )
 
+# Licenças: assinatura EdDSA (Monocypher) e verificação; só QtCore (usada também pelo gerenciador de licenças)
+add_library(laudo_license STATIC
+    third_party/monocypher/monocypher.c third_party/monocypher/monocypher.h
+    src/core/License.h src/core/License.cpp src/core/LicensePublicKey.h)
+target_include_directories(laudo_license PUBLIC src PRIVATE third_party/monocypher)
+target_link_libraries(laudo_license PUBLIC Qt6::Core)
+if(MSVC)
+    target_compile_options(laudo_license PRIVATE /utf-8)
+endif()
+
 # Biblioteca interna: usada pelo executável e pelos testes
 add_library(laudo_core STATIC ${CORE_SOURCES})
 target_include_directories(laudo_core PUBLIC src)
-target_link_libraries(laudo_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Sql Qt6::OpenGL DCMTK::DCMTK openjp2 ZLIB::ZLIB)
+target_link_libraries(laudo_core PUBLIC laudo_license Qt6::Widgets Qt6::Concurrent Qt6::Sql Qt6::OpenGL DCMTK::DCMTK openjp2 ZLIB::ZLIB)
 target_include_directories(laudo_core PRIVATE ${OPENJPEG_INCLUDE_DIRS})
 if(MSVC)
     target_compile_options(laudo_core PUBLIC /utf-8 /W3)
@@ -90,6 +101,19 @@ if(MSVC)
     target_compile_options(laudo_core PUBLIC $<$<CONFIG:Release>:/Zi>)
     target_link_options(LaudoViewer PRIVATE $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>)
     target_link_libraries(LaudoViewer PRIVATE dbghelp)
+endif()
+
+# Gerenciador de licenças (ferramenta do autor; não vai no instalador)
+add_library(laudo_license_manager STATIC src/licenses/LicenseManagerWindow.h src/licenses/LicenseManagerWindow.cpp)
+target_link_libraries(laudo_license_manager PUBLIC laudo_license Qt6::Widgets)
+add_executable(LaudoViewerLicencas WIN32 src/licenses/main.cpp)
+target_link_libraries(LaudoViewerLicencas PRIVATE laudo_license_manager)
+if(MSVC)
+    target_compile_options(laudo_license_manager PUBLIC /utf-8)
+endif()
+if(WIN32)
+    configure_file(resources/licencas.rc.in ${CMAKE_CURRENT_BINARY_DIR}/licencas.rc @ONLY)
+    target_sources(LaudoViewerLicencas PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/licencas.rc)
 endif()
 
 if(LAUDO_BUILD_TESTS)
@@ -134,6 +158,11 @@ if(LAUDO_BUILD_TESTS)
     add_executable(vertebra_test tests/vertebra_test.cpp tests/TestDicom.h)
     target_link_libraries(vertebra_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME vertebra_test COMMAND vertebra_test)
+    add_executable(license_test tests/license_test.cpp)
+    target_link_libraries(license_test PRIVATE laudo_core laudo_license_manager Qt6::Test)
+    target_include_directories(license_test PRIVATE third_party/monocypher)
+    target_compile_definitions(license_test PRIVATE LV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME license_test COMMAND license_test)
     add_executable(interface_test tests/interface_test.cpp tests/TestDicom.h)
     target_link_libraries(interface_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME interface_test COMMAND interface_test)

@@ -68,6 +68,14 @@
 - [x] MPR oblíquo em 3 planos pelas linhas de referência e oblíquo orbital no quadro (v0.20)
 - [ ] Segmentação de outros órgãos (baço, rins)
 
+## Distribuição
+
+- [x] Instalador para Windows (Inno Setup) com aviso de uso não médico e chave de licença (v0.21)
+- [x] Licenças assinadas com validade, opcionalmente presas ao computador, e Gerenciador de licenças (v0.21)
+- [x] Instalador publicado na página Releases do GitHub a cada versão marcada (v0.21)
+- [ ] Assinatura de código do instalador (evita o aviso do SmartScreen; exige certificado pago)
+- [ ] Atualização automática (avisar quando houver versão nova)
+
 ## Fase 5: laudo e inteligência
 
 - [ ] Modelos de laudo com macros

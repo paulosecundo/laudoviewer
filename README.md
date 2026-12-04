@@ -3,8 +3,11 @@
 Visualizador DICOM **offline** para laudo radiológico, feito em C++17 com Qt 6 e DCMTK. É inspirado no fluxo de
 trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom e mamografia**.
 
-> **Uso pessoal.** O programa não é dispositivo médico registrado na ANVISA. Valide medidas e valores de HU comparando
-> com um visualizador certificado e use monitor calibrado (DICOM GSDF) para laudar.
+> **Uso não médico.** O programa é para estudo, ensino e pesquisa. Não é dispositivo médico, não tem registro na
+> ANVISA e não deve ser usado para diagnóstico ou laudo. Medidas e valores podem conter erros.
+
+**Instalar:** baixe o instalador em *Releases* e cole a chave de licença recebida do autor. Veja
+[docs/licencas.md](docs/licencas.md).
 
 ![Tela do LaudoViewer](docs/img/tela-principal.png)
 
@@ -54,6 +57,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 | [docs/compilar.md](docs/compilar.md) | Como compilar no Windows (e no Linux) e gerar o instalável |
 | [docs/atalhos.md](docs/atalhos.md) | Mouse, teclado e ferramentas |
 | [docs/rede-pacs.md](docs/rede-pacs.md) | Como ligar o LaudoViewer ao PACS do trabalho |
+| [docs/licencas.md](docs/licencas.md) | Instalador, licenças com validade e Gerenciador de licenças |
 | [docs/arquitetura.md](docs/arquitetura.md) | Organização do código e decisões técnicas |
 | [docs/roadmap.md](docs/roadmap.md) | Próximas etapas, com checklist |
 | [CHANGELOG.md](CHANGELOG.md) | Histórico de versões |

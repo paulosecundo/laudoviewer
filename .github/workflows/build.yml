@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -24,8 +25,10 @@ jobs:
         run: xvfb-run -a build/linux/mpr_test gpuRendering
 
   windows:
-    name: Windows (executável)
+    name: Windows (executável e instalador)
     runs-on: windows-2022
+    permissions:
+      contents: write   # publicar o instalador na página de versões (tags v*)
     steps:
       - uses: actions/checkout@v4
 
@@ -115,7 +118,71 @@ jobs:
           if (Test-Path (Join-Path $data "log.txt")) { Write-Host "===== log.txt"; Get-Content (Join-Path $data "log.txt") }
           if (-not $ok) { exit 1 }
 
+      - name: Empacotar o gerenciador de licenças (ferramenta do autor, fora do instalador)
+        shell: pwsh
+        run: |
+          $d = "dist/GerenciadorLicencas"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item build/Release/LaudoViewerLicencas.exe $d
+          windeployqt --release --no-translations "$d/LaudoViewerLicencas.exe"
+          Copy-Item docs/licencas.md $d
+
+      - name: Gerar o instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(LaudoViewer VERSION ([\d.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$ver" "/DDistDir=$((Resolve-Path dist/LaudoViewer).Path)" installer/LaudoViewer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem installer/Output
+
+      - name: Testar o instalador (instalação silenciosa, abrir e desinstalar)
+        shell: pwsh
+        env:
+          LAUDO_SEM_AVISO: "1"
+        run: |
+          $setup = (Get-ChildItem installer/Output/*.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "LaudoViewerInstalado"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/DIR=`"$dir`"", "/CHAVE=LV1-chave-de-teste-invalida" -Wait -PassThru
+          Write-Host "instalador: código $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          foreach ($f in "LaudoViewer.exe", "aviso-de-uso.txt", "unins000.exe") {
+            if (-not (Test-Path (Join-Path $dir $f))) { Write-Host "faltando: $f"; exit 1 }
+          }
+          if (Test-Path (Join-Path $dir "LaudoViewerLicencas.exe")) { Write-Host "o gerenciador não pode ir no instalador"; exit 1 }
+          $reg = Get-ItemProperty -Path "HKCU:\Software\LaudoViewer\LaudoViewer\licenca" -ErrorAction SilentlyContinue
+          Write-Host "aviso aceito: $($reg.avisoAceito); chave gravada: $([bool]$reg.chave)"
+          if ($reg.avisoAceito -ne "true") { exit 1 }
+          if ($reg.chave) { Write-Host "chave inválida não deveria ser gravada"; exit 1 }
+          $r = Start-Process (Join-Path $dir "LaudoViewer.exe") -ArgumentList "--teste-inicio", "6000" -Wait -PassThru
+          Write-Host "programa instalado: código $($r.ExitCode)"
+          if ($r.ExitCode -ne 0) { exit 1 }
+          $u = Start-Process (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait -PassThru
+          Write-Host "desinstalador: código $($u.ExitCode)"
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $dir "LaudoViewer.exe")) { Write-Host "desinstalação incompleta"; exit 1 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: LaudoViewer-windows
           path: dist/LaudoViewer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaudoViewer-instalador
+          path: installer/Output/*.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaudoViewer-gerenciador-licencas
+          path: dist/GerenciadorLicencas
+
+      - name: Publicar o instalador na página de versões
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/Output/*.exe
+          body: |
+            Instalador do LaudoViewer para Windows (64 bits). Uso não médico: não é dispositivo médico e não tem registro na ANVISA.
+            Para usar, é preciso uma chave de licença emitida pelo autor.

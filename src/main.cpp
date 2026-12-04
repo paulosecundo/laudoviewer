@@ -9,8 +9,11 @@
 
 #include "app/CrashLog.h"
 #include "core/DicomUtils.h"
+#include "core/License.h"
 #include "core/Settings.h"
+#include "ui/LicenseDialog.h"
 #include "ui/MainWindow.h"
+#include <QMessageBox>
 #include "ui/Volume3DWindow.h"
 #include <QComboBox>
 #include "ui/StudyBrowser.h"
@@ -85,9 +88,56 @@ int main(int argc, char* argv[])
     QCommandLineOption resetOpt(QStringLiteral("redefinir-janela"),
                                 QStringLiteral("Esquece a posição das barras e da janela gravadas (se não abrir)"));
     QCommandLineOption viewOpt(QStringLiteral("vista"), QStringLiteral("Vista do 3D: A, P, D, E, S ou I"), QStringLiteral("letra"));
+    QCommandLineOption activateOpt(QStringLiteral("ativar"),
+                                   QStringLiteral("Ativa a chave de licença e sai (código 0 = ativada; usado pelo instalador)"),
+                                   QStringLiteral("chave"));
+    QCommandLineOption acceptOpt(QStringLiteral("aceitar-aviso"),
+                                 QStringLiteral("Registra que o aviso de uso não médico foi aceito (no instalador) e sai"));
     parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt, noDbOpt, mprOpt, slabOpt,
-                       vrOpt, viewOpt, quitOpt, resetOpt});
+                       vrOpt, viewOpt, quitOpt, resetOpt, activateOpt, acceptOpt});
     parser.process(app);
+
+    // --- licença e aviso de uso não médico ---
+    if (parser.isSet(activateOpt) || parser.isSet(acceptOpt)) {
+        logging::startupFinished();   // não é uma abertura da janela
+        if (parser.isSet(acceptOpt))
+            license::setNoticeAccepted(true);
+        if (!parser.isSet(activateOpt))
+            return 0;
+        const QString key = parser.value(activateOpt);
+        const license::Check c = license::verify(key, license::productionPublicKey(), QDate::currentDate(),
+                                                 license::machineId(), license::lastSeen());
+        if (c.ok()) {
+            license::store(key);
+            license::touch(QDate::currentDate());
+        }
+        switch (c.status) {
+        case license::Status::Valid: return 0;
+        case license::Status::BadSignature: return 2;
+        case license::Status::Expired: return 3;
+        case license::Status::OtherMachine: return 4;
+        case license::Status::ClockBack: return 5;
+        default: return 1;
+        }
+    }
+    // o teste de inicialização do CI (fecha sozinho em poucos segundos) roda sem licença
+    const bool startupTest = parser.isSet(quitOpt) && parser.value(quitOpt).toInt() > 0 &&
+                             parser.value(quitOpt).toInt() <= 20000;
+    auto ensureLicense = []() {
+        const license::Check c = license::current();
+        if (c.ok() && license::noticeAccepted())
+            return true;
+        LicenseDialog dlg(LicenseDialog::Mode::Required);
+        return dlg.exec() == QDialog::Accepted;
+    };
+    if (!startupTest) {
+        logging::step("licença");
+        if (!ensureLicense()) {
+            logging::startupFinished();   // "Sair" na ativação não é falha de inicialização
+            return 1;
+        }
+        license::touch(QDate::currentDate());
+    }
     if (parser.isSet(noDbOpt))
         appSettings().databaseEnabled = false;
     if (parser.isSet(libOpt))
@@ -114,6 +164,26 @@ int main(int argc, char* argv[])
     w.show();
     if (parser.isSet(quitOpt))
         QTimer::singleShot(parser.value(quitOpt).toInt(), &app, []() { QApplication::quit(); });
+    if (!startupTest) {
+        // aviso de vencimento próximo
+        const license::Check c = license::current();
+        if (c.ok() && c.daysLeft <= 15 && !parser.isSet(shotOpt))
+            QTimer::singleShot(1200, &w, [&w, c]() {
+                QMessageBox::information(&w, QStringLiteral("Licença"),
+                                         QStringLiteral("%1\nPeça a renovação ao autor e ative a nova chave em Ajuda › "
+                                                        "Licença.").arg(c.message()));
+            });
+        // com o programa aberto por dias, confere de hora em hora (vencimento à meia-noite)
+        auto* timer = new QTimer(&w);
+        timer->setInterval(60 * 60 * 1000);
+        QObject::connect(timer, &QTimer::timeout, &w, [ensureLicense]() {
+            if (license::current().ok())
+                return license::touch(QDate::currentDate());
+            if (!ensureLicense())
+                QApplication::quit();
+        });
+        timer->start();
+    }
     QTimer::singleShot(1500, &app, []() {
         logging::step("em uso");
         logging::startupFinished();

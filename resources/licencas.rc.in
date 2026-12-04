@@ -1,0 +1,2 @@
+// Gerado pelo CMake: ícone do Gerenciador de licenças (Windows)
+IDI_ICON1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/resources/laudoviewer.ico"

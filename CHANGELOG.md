@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.21.0] — 2026-12-04
+
+- **Instalador para Windows** (Inno Setup), gerado no CI: instala por usuário, sem pedir administrador, com atalhos
+  no menu Iniciar e, se escolhido, na área de trabalho. Mostra o **aviso de uso não médico**, que é preciso aceitar,
+  e pede a **chave de licença**. Também pode ser usado em instalação silenciosa (`/VERYSILENT /CHAVE=...`).
+- **Licenças com validade:** o programa só abre com uma chave assinada pelo autor. Cada chave tem nome, data de
+  emissão, data de vencimento e, se o autor quiser, o computador em que vale.
+  - **Ativação:** pelo instalador ou na janela de ativação, que mostra o identificador do computador.
+  - **Vencimento:** o programa avisa 15 dias antes e confere de hora em hora quando fica aberto por dias.
+  - **Relógio atrasado:** a licença é recusada se a data do computador for anterior à emissão ou ao último uso.
+  - Ver ou trocar a chave: *Ajuda › Licença e aviso de uso*.
+- **Gerenciador de licenças** (ferramenta do autor, fora do instalador): abre ou cria a chave privada; emite
+  licenças de 30 dias, 90 dias, 6 meses, 1 ano, 2 anos ou até uma data escolhida; mantém o registro com a situação de
+  cada uma. Também renova, copia a mensagem pronta para enviar e exporta CSV.
+- **Aviso de uso não médico** no instalador, na ativação e em *Sobre*.
+- Tags `v*` publicam o instalador na página *Releases* do GitHub.
+
 ## [0.20.1] — 2026-12-04
 
 - **Volumetria hepática: Desfazer cálculo.** Ao lado de **Calcular**, volta à segmentação anterior ao último

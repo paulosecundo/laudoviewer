@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "LicenseDialog.h"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -2120,6 +2121,11 @@ void MainWindow::buildActions()
     QMenu* help = menuBar()->addMenu(QStringLiteral("Aj&uda"));
     help->addAction(QStringLiteral("Atalhos e mouse"), QKeySequence(Qt::Key_F1), this, &MainWindow::showShortcuts);
     help->addSeparator();
+    QAction* aLicense = help->addAction(QStringLiteral("Licença e aviso de uso..."), this, [this]() {
+        LicenseDialog dlg(LicenseDialog::Mode::Manage, this);
+        dlg.exec();
+    });
+    aLicense->setObjectName(QStringLiteral("licenca"));
     QAction* aAbout = help->addAction(QStringLiteral("Sobre o LaudoViewer..."), this, &MainWindow::showAbout);
     aAbout->setObjectName(QStringLiteral("sobre"));
     aAbout->setMenuRole(QAction::AboutRole);
@@ -3378,9 +3384,11 @@ QString MainWindow::aboutText()
                "<p><b>Desenvolvedor:</b> %3<br>"
                "<b>Código-fonte:</b> <a href='https://github.com/paulosecundo/laudoviewer'>github.com/paulosecundo/laudoviewer</a></p>"
                "<p>Feito com Qt %4, DCMTK e OpenJPEG.</p>"
-               "<p style='color:#e0a040'>Uso auxiliar: o programa não é dispositivo médico registrado na ANVISA. "
-               "Valide medidas e valores antes de usar no laudo.</p>")
-        .arg(version, buildDate(), QString::fromUtf8(kDeveloperCredit), QString::fromLatin1(qVersion()));
+               "<p><b>Licença:</b> %5</p>"
+               "<p style='color:#e0a040'>Uso não médico: o programa não é dispositivo médico e não tem registro na "
+               "ANVISA. Não use para diagnóstico ou laudo; confira medidas e valores.</p>")
+        .arg(version, buildDate(), QString::fromUtf8(kDeveloperCredit), QString::fromLatin1(qVersion()),
+             license::current().message().toHtmlEscaped());
 }
 
 void MainWindow::showAbout()

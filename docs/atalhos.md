@@ -374,4 +374,18 @@ outra pasta de biblioteca nesta execução. Veja também [rede-pacs.md](rede-pac
 
 ## Ajuda
 
-*Ajuda › Sobre o LaudoViewer* mostra a versão, a data da compilação e os créditos de desenvolvimento.
+*Ajuda › Sobre o LaudoViewer* mostra a versão, a data da compilação, os créditos de desenvolvimento e a validade da
+licença.
+
+## Licença e aviso de uso
+
+O programa abre só com uma chave de licença válida (começa por `LV1-`), emitida pelo autor e com data de vencimento.
+Na primeira abertura, ou se a licença vencer, aparece a janela de ativação com o **aviso de uso não médico**:
+
+- marque *Li e concordo com o aviso de uso não médico*;
+- cole a chave e clique em **Ativar**.
+
+A mesma janela mostra o **identificador do computador**, para licenças presas a um computador. Para ver a validade
+ou trocar a chave: *Ajuda › Licença e aviso de uso*. Faltando 15 dias ou menos, o programa avisa ao abrir.
+
+Detalhes, instalador e Gerenciador de licenças: [licencas.md](licencas.md).
