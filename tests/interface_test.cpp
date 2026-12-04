@@ -1,6 +1,7 @@
 // Testes da interface: ícones da barra, ferramenta Rolar e atalhos personalizáveis.
 #include <QKeySequenceEdit>
 #include <QSettings>
+#include <QSlider>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTableWidget>
@@ -245,6 +246,92 @@ private slots:
         QCOMPARE(spec.thickness, 0.0);
         w.setReconPlane(int(mpr::Plane::Original));
         QCOMPARE(v->series()->seriesUid, source);   // volta aos cortes adquiridos
+    }
+
+    void reconToolbar()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        QToolBar* bar = w.reconToolbar();
+        QVERIFY(bar && bar->isVisible());
+        auto action = [&w](const char* id) { return w.findChild<QAction*>(QString::fromLatin1(id)); };
+        QAction* axial = action("plano_axial");
+        QAction* coronal = action("plano_coronal");
+        QVERIFY(axial && coronal && action("plano_sagital") && action("plano_original"));
+        QCOMPARE(coronal->shortcut(), QKeySequence(QStringLiteral("Shift+C")));
+        QVERIFY(action("plano_original")->isChecked());
+        QSignalSpy ready(&w, &MainWindow::mprReady);
+        coronal->trigger();   // reconstrução coronal sem abrir o MPR
+        QTRY_VERIFY_WITH_TIMEOUT(ready.count() >= 1, 20000);
+        mpr::Spec spec;
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.plane, mpr::Plane::Coronal);
+        QTRY_VERIFY(coronal->isChecked());
+        // espessura pela caixa da barra: as setas seguem os passos usuais
+        auto* spin = w.findChild<SlabSpinBox*>(QStringLiteral("espessura"));
+        QVERIFY(spin);
+        QCOMPARE(spin->value(), 0.0);
+        QCOMPARE(spin->text(), QStringLiteral("fino"));
+        spin->stepBy(3);   // 1, 2, 3
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.thickness, 3.0);
+        spin->stepBy(1);
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.thickness, 5.0);
+        QCOMPARE(spec.plane, mpr::Plane::Coronal);
+        QAction* minip = action("modo_recon_3");
+        QVERIFY(minip);
+        minip->trigger();
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.mode, mpr::Mode::MinIp);
+        QCOMPARE(spec.thickness, 5.0);
+        auto* slider = w.findChild<QSlider*>(QStringLiteral("espessuraSlider"));
+        QVERIFY(slider);
+        QCOMPARE(slider->value(), 5);
+        slider->setValue(20);
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.thickness, 20.0);
+        QCOMPARE(spin->value(), 20.0);
+        action("modo_recon_0")->trigger();   // fino
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.thickness, 0.0);
+        QCOMPARE(spin->value(), 0.0);
+        axial->trigger();
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
+        QCOMPARE(spec.plane, mpr::Plane::Axial);
+        // ocultar dados fica no início da barra principal
+        QToolBar* tb = w.toolbar();
+        const QList<QAction*> acts = tb->actions();
+        const int hide = acts.indexOf(action("ocultar_paciente"));
+        QVERIFY(hide >= 0 && hide < 5);
+    }
+
+    void doubleClickMaximize()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        w.chooseLayout(1, 2);
+        QTRY_VERIFY(v->isVisible());
+        int visible = 0;
+        for (Viewport* x : w.findChildren<Viewport*>())
+            visible += x->isVisible();
+        QCOMPARE(visible, 2);
+        w.setTool(Tool::Length);   // também com uma ferramenta de medida
+        const QPoint c = v->rect().center();
+        QTest::mouseDClick(v, Qt::LeftButton, {}, c);
+        QTRY_COMPARE([&]() { int n = 0; for (Viewport* x : w.findChildren<Viewport*>()) n += x->isVisible(); return n; }(), 1);
+        QVERIFY(v->isVisible());
+        QTest::mouseDClick(v, Qt::LeftButton, {}, c);
+        QTRY_COMPARE([&]() { int n = 0; for (Viewport* x : w.findChildren<Viewport*>()) n += x->isVisible(); return n; }(), 2);
+        // a sonda do primeiro clique não fica
+        w.setTool(Tool::Probe);
+        const int before = MeasurementStore::all().size();
+        QTest::mouseDClick(v, Qt::LeftButton, {}, c);
+        QCOMPARE(MeasurementStore::all().size(), before);
+        QTest::mouseDClick(v, Qt::LeftButton, {}, c);
+        w.setTool(Tool::WindowLevel);
     }
 
     void secondWindow()

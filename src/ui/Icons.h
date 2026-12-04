@@ -5,7 +5,8 @@
 
 // Ícones da barra de ferramentas, desenhados em código (vetoriais: nítidos em qualquer tamanho e escala de tela).
 // Nomes: open, database, pacs, wl, pan, zoom, length, angle, cobb, ellipse, rectangle, probe, arrow, bidim,
-// magnifier, crosshair, scroll, layout, sync, tags, presets, mammo, prior, mpr, slab, privacy, volume3d, liver,
+// magnifier, crosshair, scroll, layout, sync, tags, presets, mammo, prior, mpr, slab, privacy, volume3d, liver, plane_axial, plane_coronal,
+// plane_sagittal, plane_original,
 // settings.
 namespace icons {
 

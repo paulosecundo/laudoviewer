@@ -31,6 +31,16 @@ class Viewport;
 class Volume3DWindow;
 class EnhancementCurveDialog;
 
+#include <QDoubleSpinBox>
+class QSlider;
+
+class SlabSpinBox : public QDoubleSpinBox {
+    Q_OBJECT
+public:
+    explicit SlabSpinBox(QWidget* parent = nullptr);
+    void stepBy(int steps) override;
+};
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -51,6 +61,7 @@ public:
     void setButtonTool(Qt::MouseButton button, Tool t);
     Tool buttonTool(Qt::MouseButton button) const;
     // Reconstrução do quadro ativo (botão da barra): plano, modo (fino, média, MIP, MinIP) e espessura
+    QToolBar* reconToolbar() const { return m_reconBar; }
     void setReconPlane(int plane);          // mpr::Plane; Original volta à série adquirida quando fino
     void setReconMode(int mode);            // -1 = corte fino; senão mpr::Mode
     void setReconThickness(double mm);      // 0 = corte fino
@@ -145,6 +156,14 @@ private:
     QActionGroup* m_middleGroup = nullptr;
     QLabel* m_mouseLabel = nullptr;
     QMenu* m_reconMenu = nullptr;
+    QToolBar* m_reconBar = nullptr;
+    QActionGroup* m_planeGroup = nullptr;
+    QActionGroup* m_modeGroup = nullptr;
+    QSlider* m_thickSlider = nullptr;
+    SlabSpinBox* m_thickSpin = nullptr;
+    bool m_updatingRecon = false;
+    const void* m_reconSeries = nullptr;
+    void updateReconControls();
     QAction* m_hideAction = nullptr;
     void updateWindowTitle();
     int m_slabMode = 1;   // último modo de placa escolhido (MIP)

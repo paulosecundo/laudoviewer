@@ -82,6 +82,24 @@ public:
         p->fillRect(img, Qt::black);
         if (!opt.icon.isNull())
             opt.icon.paint(p, img, Qt::AlignCenter);
+        // Número de imagens da série no canto inferior direito da miniatura
+        const int count = idx.data(Qt::UserRole + 1).toInt();
+        if (count > 0) {
+            QFont bf = opt.font;
+            bf.setBold(true);
+            bf.setPointSizeF(std::max(7.0, opt.font.pointSizeF() * 0.9));
+            p->setFont(bf);
+            const QFontMetrics bm(bf);
+            const QString label = QString::number(count);
+            const QRect badge(img.right() - bm.horizontalAdvance(label) - 9, img.bottom() - bm.height() - 3,
+                              bm.horizontalAdvance(label) + 8, bm.height() + 2);
+            p->setRenderHint(QPainter::Antialiasing, true);
+            p->setPen(Qt::NoPen);
+            p->setBrush(QColor(0, 0, 0, 170));
+            p->drawRoundedRect(badge, 4, 4);
+            p->setPen(QColor(255, 200, 80));
+            p->drawText(badge, Qt::AlignCenter, label);
+        }
         p->restore();
     }
 };
@@ -130,12 +148,13 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
             // Só a descrição da série (Series Description); sem ela, o número da série
             const QString desc = s->description.trimmed();
             it->setText(0, desc.isEmpty() ? QStringLiteral("Série %1").arg(s->seriesNumber) : desc);
-            it->setToolTip(0, QStringLiteral("%1\nSérie %2 · %3 · %4 imagem(ns)")
+            it->setToolTip(0, QStringLiteral("%1\nSérie %2 · %3 · %4 imagem(ns) (número no canto da miniatura)")
                                   .arg(desc.isEmpty() ? QStringLiteral("(sem descrição)") : desc)
                                   .arg(s->seriesNumber)
                                   .arg(s->modality)
                                   .arg(s->images.size()));
             it->setData(0, Qt::UserRole, s->seriesUid);
+            it->setData(0, Qt::UserRole + 1, int(s->images.size()));
             it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
             if (m_icons.contains(s->seriesUid))
                 it->setIcon(0, m_icons.value(s->seriesUid));

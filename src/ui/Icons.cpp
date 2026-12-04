@@ -10,6 +10,35 @@
 
 namespace {
 
+// Cubo (paciente) em perspectiva oblíqua com um plano destacado: 0 axial, 1 coronal, 2 sagital
+void planeIcon(QPainter& p, const QColor& fg, const QColor& accent, int which)
+{
+    const QPointF f0(3, 9), f1(15, 9), f2(15, 21), f3(3, 21);      // face da frente
+    const QPointF o(6, -6);                                          // profundidade
+    QPolygonF plane;
+    if (which == 0)
+        plane << QPointF(3, 15) << QPointF(15, 15) << QPointF(15, 15) + o << QPointF(3, 15) + o;
+    else if (which == 1)
+        plane << f0 + o * 0.5 << f1 + o * 0.5 << f2 + o * 0.5 << f3 + o * 0.5;
+    else
+        plane << QPointF(9, 9) << QPointF(9, 21) << QPointF(9, 21) + o << QPointF(9, 9) + o;
+    QColor fill = accent;
+    fill.setAlpha(200);
+    p.save();
+    QPen thin(fg, 1.1);
+    p.setPen(thin);
+    p.setBrush(Qt::NoBrush);
+    p.drawPolygon(QPolygonF({f0, f1, f2, f3}));
+    p.drawPolyline(QPolygonF({f0, f0 + o, f1 + o, f1}));
+    p.drawLine(f1 + o, f2 + o);
+    p.drawLine(f2 + o, f2);
+    p.setPen(QPen(accent, 1.4));
+    p.setBrush(fill);
+    p.drawPolygon(plane);
+    p.restore();
+}
+
+
 using Draw = std::function<void(QPainter&, const QColor& fg, const QColor& accent)>;
 
 // Seta com ponta, de a para b
@@ -269,6 +298,21 @@ const std::map<QString, Draw>& table()
              p.drawPath(liver);
              p.setPen(QPen(a, 1.8, Qt::DashLine, Qt::RoundCap));
              p.drawLine(QPointF(13, 3), QPointF(9.5, 20));
+         }},
+        {QStringLiteral("plane_axial"), [](QPainter& p, const QColor& f, const QColor& a) { planeIcon(p, f, a, 0); }},
+        {QStringLiteral("plane_coronal"), [](QPainter& p, const QColor& f, const QColor& a) { planeIcon(p, f, a, 1); }},
+        {QStringLiteral("plane_sagittal"), [](QPainter& p, const QColor& f, const QColor& a) { planeIcon(p, f, a, 2); }},
+        {QStringLiteral("plane_original"), [](QPainter& p, const QColor&, const QColor& a) {
+             // pilha de cortes adquiridos
+             for (int i = 0; i < 3; ++i) {
+                 QPolygonF s;
+                 const double y = 6 + i * 5;
+                 s << QPointF(3, y + 4) << QPointF(15, y + 4) << QPointF(21, y) << QPointF(9, y);
+                 QColor fill = a;
+                 fill.setAlpha(i == 1 ? 230 : 90);
+                 p.setBrush(fill);
+                 p.drawPolygon(s);
+             }
          }},
         {QStringLiteral("settings"), [](QPainter& p, const QColor&, const QColor&) {
              for (int i = 0; i < 8; ++i) {

@@ -29,6 +29,7 @@
 #include <QFutureWatcher>
 #include <QGridLayout>
 #include <QLabel>
+#include <QSlider>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
@@ -78,6 +79,15 @@ MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m
     if (!restoreGeometry(s.value(QStringLiteral("geometry")).toByteArray()))
         resize(1400, 900);
     restoreState(s.value(QStringLiteral("windowState")).toByteArray());
+    // Estado salvo por versões antigas não conhece a barra de reconstrução: ela fica sempre na 2ª linha, visível
+    if (m_reconBar) {
+        if (!toolBarBreak(m_reconBar)) {
+            removeToolBar(m_reconBar);
+            addToolBarBreak();
+            addToolBar(Qt::TopToolBarArea, m_reconBar);
+        }
+        m_reconBar->show();
+    }
     openDatabase();
 }
 
@@ -178,6 +188,39 @@ void MainWindow::updateServerIndicator()
 
 static const double kSlabSteps[] = {0, 1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60};
 
+// Espessura na barra: as setas e a roda andam pelos passos usuais (1, 2, 3, 5, 8, 10...); 0 aparece como "fino"
+SlabSpinBox::SlabSpinBox(QWidget* parent) : QDoubleSpinBox(parent)
+{
+    setRange(0, 200);
+    setDecimals(1);
+    setSuffix(QStringLiteral(" mm"));
+    setSpecialValueText(QStringLiteral("fino"));
+    setKeyboardTracking(false);
+    setLocale(QLocale(QLocale::Portuguese, QLocale::Brazil));
+    setToolTip(QStringLiteral("Espessura da reconstrução: setas ou roda mudam o passo; digite outro valor se quiser"));
+}
+
+void SlabSpinBox::stepBy(int steps)
+{
+    double v = value();
+    for (int i = 0; i < std::abs(steps); ++i) {
+        double next = v;
+        if (steps > 0) {
+            for (double t : kSlabSteps)
+                if (t > v + 1e-6) {
+                    next = t;
+                    break;
+                }
+        } else {
+            for (double t : kSlabSteps)
+                if (t < v - 1e-6)
+                    next = t;
+        }
+        v = next;
+    }
+    setValue(v);
+}
+
 void MainWindow::withVolume(const SeriesPtr& series, const std::function<void(int)>& then)
 {
     if (!series)
@@ -265,6 +308,8 @@ void MainWindow::replaceSeries(Viewport* v, const SeriesPtr& series)
         v->scrollToPosition(origin);
     if (hadImage)
         v->setWindow(c, w);
+    if (v == m_active)
+        updateReconControls();
 }
 
 void MainWindow::openMpr()
@@ -999,7 +1044,7 @@ void MainWindow::buildActions()
     tb->addAction(aOpen);
     tb->addAction(aDb);
     tb->addAction(aPacs);
-    tb->addSeparator();
+    QAction* afterFiles = tb->addSeparator();
 
     // Ferramentas (exclusivas)
     QMenu* tools = menuBar()->addMenu(QStringLiteral("&Ferramentas"));
@@ -1160,7 +1205,7 @@ void MainWindow::buildActions()
     aTags->setIcon(icons::get(QStringLiteral("tags")));
     aTags->setIconText(QStringLiteral("Tags"));
     tb->addAction(aSync);
-    tb->addAction(m_hideAction);
+    tb->insertAction(afterFiles, m_hideAction);   // no começo da barra: nunca fica escondido no ">>"
     tb->addAction(aTags);
 
     // Janela (presets de TC)
@@ -1209,6 +1254,28 @@ void MainWindow::buildActions()
     QAction* aMpr = recon->addAction(QStringLiteral("MPR: axial, coronal e sagital"), QKeySequence(QStringLiteral("Ctrl+M")),
                                      this, &MainWindow::openMpr);
     aMpr->setIconText(QStringLiteral("MPR"));
+    recon->addSeparator();
+    // Planos do quadro ativo sem abrir o MPR (atalhos personalizáveis)
+    m_planeGroup = new QActionGroup(this);
+    {
+        struct PlaneDef { const char* label; const char* id; const char* key; const char* icon; mpr::Plane plane; };
+        const PlaneDef planes[] = {
+            {"Plano original (aquisição)", "plano_original", "Shift+O", "plane_original", mpr::Plane::Original},
+            {"Plano axial", "plano_axial", "Shift+A", "plane_axial", mpr::Plane::Axial},
+            {"Plano coronal", "plano_coronal", "Shift+C", "plane_coronal", mpr::Plane::Coronal},
+            {"Plano sagital", "plano_sagital", "Shift+S", "plane_sagittal", mpr::Plane::Sagittal}};
+        for (const PlaneDef& d : planes) {
+            QAction* a = recon->addAction(QString::fromUtf8(d.label));
+            a->setObjectName(QString::fromLatin1(d.id));
+            a->setShortcut(QKeySequence(QString::fromLatin1(d.key)));
+            a->setIcon(icons::get(QString::fromLatin1(d.icon)));
+            a->setCheckable(true);
+            a->setData(int(d.plane));
+            m_planeGroup->addAction(a);
+            const int plane = int(d.plane);
+            connect(a, &QAction::triggered, this, [this, plane]() { setReconPlane(plane); });
+        }
+    }
     recon->addSeparator();
     struct ModeDef { const char* label; int mode; const char* key; };
     const ModeDef modes[] = {{"Corte fino (MPR)", 0, "Alt+1"}, {"MIP (máxima intensidade)", 1, "Alt+2"},
@@ -1322,11 +1389,79 @@ void MainWindow::buildActions()
                 setReconThickness(t);
         });
     }
-    tb->addWidget(reconBtn);
+    // (o menu completo continua em reconMenu(); na barra, os botões ficam na linha "Reconstrução")
+    reconBtn->hide();
     tb->addAction(a3d);
     tb->addAction(aLiver);
     tb->addSeparator();
     tb->addAction(aSettings);
+
+    // Segunda linha: reconstrução do quadro ativo distribuída em botões (plano, modo, espessura)
+    addToolBarBreak();
+    m_reconBar = addToolBar(QStringLiteral("Reconstrução"));
+    m_reconBar->setObjectName(QStringLiteral("reconToolbar"));
+    m_reconBar->setMovable(false);
+    m_reconBar->setIconSize(QSize(22, 22));
+    m_reconBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    {
+        auto* title = new QLabel(QStringLiteral(" Reconstrução: "));
+        title->setStyleSheet(QStringLiteral("color: #aaa"));
+        m_reconBar->addWidget(title);
+        const char* shortNames[] = {"Original", "Axial", "Coronal", "Sagital"};
+        int i = 0;
+        for (QAction* a : m_planeGroup->actions()) {
+            a->setIconText(QString::fromLatin1(shortNames[i++]));
+            m_reconBar->addAction(a);
+        }
+        m_reconBar->addSeparator();
+        m_modeGroup = new QActionGroup(this);
+        const std::pair<const char*, int> modes[] = {{"Fino", -1}, {"Média", int(mpr::Mode::Average)},
+                                                     {"MIP", int(mpr::Mode::Mip)}, {"MinIP", int(mpr::Mode::MinIp)}};
+        const char* tips[] = {"Corte fino (sem espessura)", "Média (average) na espessura escolhida",
+                              "MIP: máxima intensidade (vasos, nódulos)", "MinIP: mínima intensidade (vias aéreas)"};
+        for (int i = 0; i < 4; ++i) {
+            QAction* a = m_reconBar->addAction(QString::fromUtf8(modes[i].first));
+            a->setObjectName(QStringLiteral("modo_recon_%1").arg(i));
+            a->setToolTip(QString::fromUtf8(tips[i]));
+            a->setCheckable(true);
+            a->setData(modes[i].second);
+            m_modeGroup->addAction(a);
+            const int mode = modes[i].second;
+            connect(a, &QAction::triggered, this, [this, mode]() { setReconMode(mode); });
+            if (QWidget* w = m_reconBar->widgetForAction(a))
+                static_cast<QToolButton*>(w)->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        }
+        m_reconBar->addSeparator();
+        m_reconBar->addWidget(new QLabel(QStringLiteral(" Espessura ")));
+        m_thickSlider = new QSlider(Qt::Horizontal);
+        m_thickSlider->setObjectName(QStringLiteral("espessuraSlider"));
+        m_thickSlider->setRange(0, 60);
+        m_thickSlider->setFixedWidth(130);
+        m_thickSlider->setToolTip(QStringLiteral("Espessura da reconstrução (0 = corte fino). Solte para aplicar."));
+        m_reconBar->addWidget(m_thickSlider);
+        m_thickSpin = new SlabSpinBox;
+        m_thickSpin->setObjectName(QStringLiteral("espessura"));
+        m_reconBar->addWidget(m_thickSpin);
+        connect(m_thickSlider, &QSlider::valueChanged, this, [this](int v) {
+            if (m_updatingRecon)
+                return;
+            const QSignalBlocker b(m_thickSpin);
+            m_thickSpin->setValue(v);
+            if (!m_thickSlider->isSliderDown())
+                setReconThickness(v);
+        });
+        connect(m_thickSlider, &QSlider::sliderReleased, this, [this]() { setReconThickness(m_thickSlider->value()); });
+        connect(m_thickSpin, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+            if (m_updatingRecon)
+                return;
+            {
+                const QSignalBlocker b(m_thickSlider);
+                m_thickSlider->setValue(int(std::lround(std::min(60.0, v))));
+            }
+            setReconThickness(v);
+        });
+    }
+    connect(this, &MainWindow::mprReady, this, [this]() { updateReconControls(); });
 
     // Botões com menu acompanham o estilo da barra (só ícone ou ícone com nome)
     for (QToolButton* b : {layoutBtn, presetBtn, reconBtn}) {
@@ -1519,6 +1654,35 @@ void MainWindow::setActive(Viewport* v)
         x->setActive(x == v);
     for (Viewport* x : m_viewports)
         x->update(); // cor da linha de referência muda
+    updateReconControls();
+}
+
+void MainWindow::updateReconControls()
+{
+    if (!m_reconBar)
+        return;
+    mpr::Spec spec;
+    const bool isMpr = m_active && mpr::parseSeries(m_active->series(), &spec);
+    const int plane = isMpr ? (int(spec.plane) >= mpr::kCustomPlaneBase ? -1 : int(spec.plane)) : int(mpr::Plane::Original);
+    const double thick = isMpr ? spec.thickness : 0;
+    const int mode = thick > 0 ? int(spec.mode) : -1;
+    const bool can = m_active && m_active->series() && (isMpr || m_active->series()->hasOrientation);
+    m_updatingRecon = true;
+    m_planeGroup->setExclusive(false);
+    for (QAction* a : m_planeGroup->actions()) {
+        a->setChecked(a->data().toInt() == plane);
+        a->setEnabled(can);
+    }
+    m_planeGroup->setExclusive(true);
+    for (QAction* a : m_modeGroup->actions()) {
+        a->setChecked(a->data().toInt() == mode);
+        a->setEnabled(can);
+    }
+    m_thickSpin->setValue(thick);
+    m_thickSlider->setValue(int(std::lround(std::min(60.0, thick))));
+    m_thickSpin->setEnabled(can);
+    m_thickSlider->setEnabled(can);
+    m_updatingRecon = false;
 }
 
 void MainWindow::toggleMaximize(Viewport* v)
@@ -1635,6 +1799,10 @@ bool MainWindow::eventFilter(QObject* o, QEvent* e)
 
 void MainWindow::onImageChanged(Viewport* v)
 {
+    if (v == m_active && m_reconBar && m_reconSeries != v->series().get()) {
+        m_reconSeries = v->series().get();   // série nova no quadro ativo: atualiza a barra de reconstrução
+        updateReconControls();
+    }
     if (m_syncing)
         return;
     m_syncing = true;

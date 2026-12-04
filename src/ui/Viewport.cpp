@@ -1248,8 +1248,22 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
 
 void Viewport::mouseDoubleClickEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && !isMeasurementTool(m_tool))
-        emit maximizeRequested(this);
+    // Duplo clique (botão esquerdo) maximiza ou restaura o quadro com qualquer ferramenta. O primeiro clique do par
+    // não deve deixar medida: desfaz a sonda criada por ele e cancela uma medida de cliques recém-iniciada.
+    if (e->button() != Qt::LeftButton || (e->modifiers() & Qt::ShiftModifier))
+        return;
+    if (m_hasDraft) {
+        if (!isClickTool(m_draft.type) || m_draftFixed > 1)
+            return;   // medida em andamento (ex.: 2º ponto do ângulo): o duplo clique faz parte dela
+        m_hasDraft = false;
+    } else if (m_tool == Tool::Probe && !imageKey().isEmpty()) {
+        const QVector<Measurement>& list = MeasurementStore::forImage(imageKey());
+        if (!list.isEmpty() && list.last().type == Tool::Probe)
+            MeasurementStore::removeAt(imageKey(), list.size() - 1);
+    }
+    m_dragButton = Qt::NoButton;
+    update();
+    emit maximizeRequested(this);
 }
 
 void Viewport::wheelEvent(QWheelEvent* e)
