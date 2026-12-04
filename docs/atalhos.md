@@ -293,5 +293,8 @@ miniatura mostra no canto o número de imagens da série.
 Ao abrir um exame, o anterior do mesmo paciente é baixado do PACS em segundo plano (se ligado nas configurações):
 a barra de status avisa, e `K` compara.
 
+Se o programa fechar ao abrir: veja `erro.txt` em `%LOCALAPPDATA%\LaudoViewer\LaudoViewer` (envie ao suporte).
+`LaudoViewer.exe --redefinir-janela` abre sem a posição gravada da janela e das barras.
+
 Linha de comando: `LaudoViewer.exe --importar E:\` importa o CD da unidade E:, e `--biblioteca D:\Exames` usa
 outra pasta de biblioteca nesta execução. Veja também [rede-pacs.md](rede-pacs.md).

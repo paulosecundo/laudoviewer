@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1] — 2026-12-04
+
+- **Registro de erros**: se o programa travar, uma mensagem indica o arquivo `erro.txt` (etapa e pilha de chamadas)
+  em `%LOCALAPPDATA%\LaudoViewer\LaudoViewer`; avisos ficam em `log.txt` na mesma pasta.
+- Se uma abertura falhar, a seguinte esquece a posição gravada da janela e das barras. Também à mão:
+  `LaudoViewer.exe --redefinir-janela`.
+- O build do Windows abre o executável empacotado de verdade (duas vezes e com um exame) antes de publicar.
+
 ## [0.18.0] — 2026-12-04
 
 - **Medição automática de lesões** (`Shift+L`, ícone **Lesão**): um clique no centro da lesão segmenta em 3D e
