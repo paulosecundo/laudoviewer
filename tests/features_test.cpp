@@ -123,6 +123,7 @@ private slots:
 
     void interface()
     {
+        appSettings().autoViewProtocol = false;   // este teste confere a distribuição padrão
         MainWindow w;
         w.resize(1400, 800);
         w.setLayoutGrid(1, 3);

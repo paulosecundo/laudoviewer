@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.19.0] — 2026-12-04
+
+- **Protocolos de visualização** (*Protocolos › Protocolos de visualização...*): para cada tipo de exame
+  (modalidade + termos da descrição/região), o layout e a série de cada quadro (termos da descrição e plano).
+  Aplicados automaticamente ao abrir o exame, ou à mão em *Aplicar protocolo ao exame*; "Criar a partir da tela"
+  grava o arranjo atual. Exemplos: RM de crânio, TC de abdome (fases), TC de tórax.
+- **Polígono fechado** (`Y`: perímetro, área e estatística da região) e **polilinha** (`U`: comprimento total).
+- **Cursor do mouse** conforme a ferramenta ativa.
+- **Oblíquo no quadro** (`Shift+B`): arraste uma linha e o quadro mostra o plano que a contém; ajuste com
+  `Alt+setas` (inclinar) e `Alt+PgUp/PgDn` (girar no plano), passo em graus na barra.
+- **Duplo clique** deixa a série em tela inteira (sem lista, painéis e barras) e restaura.
+- **Clique simples com o botão direito** abre a lista de séries para trocar a série do quadro.
+- **Barra de ferramentas personalizável** (botões, ordem e separadores; botão direito na barra).
+- **Girar** no Volume 3D (`R`): rotação contínua.
+- **Ajuda › Sobre** com versão, data e créditos; **ícone** do programa no executável e na janela.
+- Teste novo `protocol_test`.
+
 ## [0.18.1] — 2026-12-04
 
 - **Registro de erros**: se o programa travar, uma mensagem indica o arquivo `erro.txt` (etapa e pilha de chamadas)

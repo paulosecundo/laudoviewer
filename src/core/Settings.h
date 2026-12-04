@@ -4,6 +4,7 @@
 #include <map>
 #include <vector>
 #include "WindowPresets.h"
+#include "ViewProtocol.h"
 
 // Estação DICOM remota (PACS, servidor do hospital, outra estação).
 struct DicomNode {
@@ -32,7 +33,10 @@ struct AppSettings {
     // Atalhos trocados pelo usuário: id do comando → tecla (QKeySequence::PortableText; vazio = sem atalho).
     // Comandos ausentes usam o atalho padrão.
     std::map<QString, QString> shortcuts;
-    QStringList toolbarItems;        // barra personalizada: ids dos comandos na ordem ("|" = separador); vazio = padrão
+    QStringList toolbarItems;
+    // Protocolos de visualização por tipo de exame (aplicados ao abrir, se autoViewProtocol)
+    std::vector<ViewProtocol> viewProtocols = protocol::examples();
+    bool autoViewProtocol = true;        // barra personalizada: ids dos comandos na ordem ("|" = separador); vazio = padrão
 
     // Banco de exames e rede DICOM
     QString libraryDir;              // vazio = Documentos/LaudoViewer/Biblioteca

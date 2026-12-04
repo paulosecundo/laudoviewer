@@ -17,13 +17,14 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
   girar e espelhar.
 - **Janela/nível:** pelo mouse, janela do DICOM ou automática, 9 presets de TC nas teclas `1`–`9`.
 - **Medidas:** distância, bidimensional, ângulo, Cobb, ROI elíptica e retangular (área, média, DP, mín/máx em HU),
-  sonda de pixel, seta. Painel de medidas com volume por elipsoide e cópia do texto para o laudo.
+  sonda de pixel, seta, polígono fechado e aberto. Painel de medidas com volume por elipsoide e cópia do texto para o laudo.
 - **Lupa** e **sincronização** de rolagem, janela/nível e zoom entre viewports.
 - **Calibração:** TC/RM, detector de RX/MG (sinalizada na tela) e regiões de ultrassom.
 - **Laudo:** `Ctrl+C` copia a imagem com as medidas para colar no laudo, e há exportação PNG/JPEG e visualizador de tags.
 - **Interface:** barra de ferramentas com ícones, ferramenta de rolar imagens (`G`), atalhos de teclado
   personalizáveis, ferramenta escolhida para cada botão do mouse e várias janelas sincronizadas (duas telas).
 - **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
+- **Protocolos de visualização:** layout e série de cada quadro por tipo de exame, configuráveis e aplicados ao abrir.
 - **Hanging protocols:** mamografia em 4 incidências costas com costas (automático), mamografia atual × anterior,
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.
 - **RM:** mapa ADC da difusão; no dinâmico, curva de realce da ROI (tipo I, II ou III), subtração automática e mapas

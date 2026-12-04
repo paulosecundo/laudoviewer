@@ -103,6 +103,10 @@ public:
     static QString aboutText();
     static QString buildDate();
     bool isMaximizedViewport() const;
+    // Protocolos de visualização (configuráveis por tipo de exame)
+    void editViewProtocols();
+    bool applyViewProtocol(int index, StudyPtr study = nullptr);   // índice em appSettings().viewProtocols
+    QString appliedProtocolStudy() const { return m_protocolStudy; }
     // Plano oblíquo no quadro: arma a ferramenta (arrastar uma linha) / cria a partir de uma linha em pixels de tela
     void setObliqueToolArmed(bool on);
     bool obliqueToolArmed() const;
@@ -288,6 +292,11 @@ private:   // leitura em andamento já mostrada na tela
     bool m_loadingPrior = false;
     QPointer<class LiverVolumetryDialog> m_liverDialog;
     QAction* m_lesionAction = nullptr;
+    QMenu* m_applyProtocolMenu = nullptr;
+    QString m_protocolStudy;          // estudo ao qual o protocolo foi aplicado automaticamente
+    int m_protocolIndex = -1;
+    QStringList m_protocolUids;       // série que o protocolo pôs em cada quadro
+    void refreshViewProtocol();
     QAction* m_obliqueAction = nullptr;
     QList<QAction*> m_tiltActions;
     class QSpinBox* m_tiltStep = nullptr;

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.18.1 LANGUAGES CXX)
+project(LaudoViewer VERSION 0.19.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +40,7 @@ set(CORE_SOURCES
     src/core/ZipArchive.h        src/core/ZipArchive.cpp
     src/core/LiverVolumetry.h    src/core/LiverVolumetry.cpp
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
+    src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -49,6 +50,7 @@ set(CORE_SOURCES
     src/ui/EnhancementCurveDialog.h src/ui/EnhancementCurveDialog.cpp
     src/ui/LiverVolumetryDialog.h src/ui/LiverVolumetryDialog.cpp
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
+    src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
     src/ui/Viewport.h            src/ui/Viewport.cpp
@@ -124,6 +126,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(lesion_test tests/lesion_test.cpp tests/TestDicom.h)
     target_link_libraries(lesion_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME lesion_test COMMAND lesion_test)
+    add_executable(protocol_test tests/protocol_test.cpp tests/TestDicom.h)
+    target_link_libraries(protocol_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME protocol_test COMMAND protocol_test)
     add_executable(interface_test tests/interface_test.cpp tests/TestDicom.h)
     target_link_libraries(interface_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME interface_test COMMAND interface_test)

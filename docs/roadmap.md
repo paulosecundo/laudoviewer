@@ -20,7 +20,7 @@
 - [x] Hanging protocol de mamografia: 4 incidências costas com costas, aplicado automaticamente
 - [x] Mamografia atual × anterior (páginas CC e MLO)
 - [x] Comparação com exame anterior para TC/RM/RX (série correspondente + sincronismo por deslocamento)
-- [ ] Protocolos configuráveis pelo usuário (por modalidade/descrição)
+- [x] Protocolos de visualização configuráveis pelo usuário (layout e séries por tipo de exame, automáticos) (v0.19)
 - [x] Sincronizar janela e zoom entre viewports
 - [x] Lupa
 - [x] Medida bidimensional (eixo maior × menor) e volume por elipsoide
@@ -61,6 +61,8 @@
 - [x] Medição automática de lesões: volume, eixos RECIST e diâmetros 3D com um clique (v0.18)
 - [x] Barra de reconstrução e atalhos de plano sem abrir o MPR; janelamento no 3D (v0.18)
 - [x] Leitura progressiva do exame (imagens e séries aparecem durante a leitura) (v0.18)
+- [x] Medida em polígono fechado e aberto; cursor por ferramenta; oblíquo no quadro com ajuste do plano (v0.19)
+- [x] Barra de ferramentas personalizável, série em tela inteira, troca de série pelo botão direito, Girar no 3D (v0.19)
 - [ ] Segmentação de outros órgãos (baço, rins)
 
 ## Fase 5: laudo e inteligência

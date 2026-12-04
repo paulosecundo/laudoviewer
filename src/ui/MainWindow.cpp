@@ -55,6 +55,7 @@
 #include <QInputDialog>
 #include "ShortcutDialog.h"
 #include "ToolbarDialog.h"
+#include "ProtocolDialog.h"
 #include <QToolButton>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -1582,6 +1583,34 @@ void MainWindow::buildActions()
                      [this]() { showPage(m_pageIndex + 1); });
     proto->addAction(QStringLiteral("Página anterior"), QKeySequence(QStringLiteral("Shift+N")), this,
                      [this]() { showPage(m_pageIndex - 1); });
+    proto->addSeparator();
+    QAction* aProtoEdit = proto->addAction(QStringLiteral("Protocolos de visualização..."), this,
+                                           &MainWindow::editViewProtocols);
+    aProtoEdit->setObjectName(QStringLiteral("protocolos_visualizacao"));
+    aProtoEdit->setIcon(icons::get(QStringLiteral("layout")));
+    m_applyProtocolMenu = proto->addMenu(QStringLiteral("Aplicar protocolo ao exame"));
+    connect(m_applyProtocolMenu, &QMenu::aboutToShow, this, [this]() {
+        m_applyProtocolMenu->clear();
+        const auto& list = appSettings().viewProtocols;
+        const StudyPtr st = m_active ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+        const int best = st ? protocol::bestFor(list, *st) : -1;
+        for (int i = 0; i < int(list.size()); ++i) {
+            QAction* a = m_applyProtocolMenu->addAction(list[size_t(i)].name +
+                                                        (i == best ? QStringLiteral("  (combina com o exame)") : QString()));
+            a->setEnabled(st != nullptr);
+            connect(a, &QAction::triggered, this, [this, i]() { applyViewProtocol(i); });
+        }
+        if (list.empty())
+            m_applyProtocolMenu->addAction(QStringLiteral("Nenhum protocolo: crie em Protocolos de visualização"))->setEnabled(false);
+    });
+    QAction* aProtoAuto = proto->addAction(QStringLiteral("Aplicar automaticamente ao abrir o exame"));
+    aProtoAuto->setObjectName(QStringLiteral("protocolo_automatico"));
+    aProtoAuto->setCheckable(true);
+    aProtoAuto->setChecked(appSettings().autoViewProtocol);
+    connect(aProtoAuto, &QAction::toggled, this, [](bool on) {
+        appSettings().autoViewProtocol = on;
+        appSettings().save();
+    });
     tb->addSeparator();
     aMammo->setIcon(icons::get(QStringLiteral("mammo")));
     aMammo->setIconText(QStringLiteral("Mamo"));
@@ -2517,6 +2546,7 @@ void MainWindow::loadPaths(const QStringList& paths)
                                                                  : QStringLiteral("\n\n") + r.warnings.mid(0, 5).join(QLatin1Char('\n'))));
         else if (shown) {
             mergeStudies(r.studies);   // completa o que já está na tela
+            refreshViewProtocol();     // séries do protocolo que chegaram depois da 1ª parte
             fillEmptyViewports();
         } else
             onIndexed(r.studies);
@@ -2707,6 +2737,17 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
         return;
     }
 
+    // Protocolo de visualização do usuário para este tipo de exame
+    m_protocolStudy.clear();
+    // (só com 2 séries ou mais: uma série única fica melhor no quadro inteiro)
+    const auto primaryCount = std::count_if(first->series.begin(), first->series.end(),
+                                            [](const SeriesPtr& s) { return !s->seriesUid.contains(QLatin1Char(':')); });
+    if (appSettings().autoViewProtocol && primaryCount >= 2) {
+        const int i = protocol::bestFor(appSettings().viewProtocols, *first);
+        if (i >= 0 && applyViewProtocol(i, first))
+            return;
+    }
+
     // Mamografia: aplica o protocolo de 4 incidências automaticamente
     if (appSettings().autoMammoProtocol && first->modalities == QStringList{QStringLiteral("MG")}
         && applyMammoProtocol(first))
@@ -2728,6 +2769,87 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
 
 // ---------------------------------------------------------------- hanging protocols
 
+bool MainWindow::applyViewProtocol(int index, StudyPtr study)
+{
+    const auto& list = appSettings().viewProtocols;
+    if (index < 0 || index >= int(list.size()))
+        return false;
+    if (!study)
+        study = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!study)
+        return false;
+    const ViewProtocol& p = list[size_t(index)];
+    const std::vector<SeriesPtr> chosen = protocol::assign(p, *study);
+    HangingPage page;
+    page.name = QStringLiteral("Protocolo: ") + p.name;
+    page.rows = p.rows;
+    page.cols = p.cols;
+    m_protocolUids.clear();
+    for (const SeriesPtr& s : chosen) {
+        ViewSlot slot;
+        slot.study = study;
+        slot.series = s;
+        page.views.push_back(slot);
+        m_protocolUids << (s ? s->seriesUid : QString());
+    }
+    m_pages = {page};
+    m_pageIndex = 0;
+    applyPage(page);
+    rebuildLinks();
+    m_protocolStudy = study->studyUid;
+    m_protocolIndex = index;
+    return true;
+}
+
+void MainWindow::refreshViewProtocol()
+{
+    if (m_protocolStudy.isEmpty())
+        return;
+    const auto& list = appSettings().viewProtocols;
+    StudyPtr study;
+    for (const StudyPtr& s : m_studies)
+        if (s->studyUid == m_protocolStudy)
+            study = s;
+    if (!study || m_protocolIndex < 0 || m_protocolIndex >= int(list.size()))
+        return;
+    const ViewProtocol& p = list[size_t(m_protocolIndex)];
+    if (m_rows != p.rows || m_cols != p.cols)
+        return;   // o usuário mudou o layout: não mexe
+    const std::vector<SeriesPtr> chosen = protocol::assign(p, *study);
+    const auto vps = visibleViewports();
+    for (int i = 0; i < vps.size() && i < int(chosen.size()); ++i) {
+        if (!chosen[size_t(i)])
+            continue;
+        const QString now = vps[i]->series() ? vps[i]->series()->seriesUid : QString();
+        const QString before = i < m_protocolUids.size() ? m_protocolUids[i] : QString();
+        // só troca o que o próprio protocolo pôs (ou quadro vazio), e se a escolha mudou
+        if ((now.isEmpty() || now == before) && now != chosen[size_t(i)]->seriesUid)
+            vps[i]->setSeries(study, chosen[size_t(i)]);
+        if (i < m_protocolUids.size())
+            m_protocolUids[i] = chosen[size_t(i)]->seriesUid;
+    }
+    rebuildLinks();
+}
+
+void MainWindow::editViewProtocols()
+{
+    auto fromScreen = [this]() {
+        const StudyPtr st = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+        std::vector<SeriesPtr> series;
+        for (Viewport* v : visibleViewports())
+            series.push_back(v->series() && !v->series()->seriesUid.contains(QLatin1Char(':')) ? v->series() : nullptr);
+        StudyInfo empty;
+        return protocol::fromScreen(st && !st->studyDescription.isEmpty() ? st->studyDescription : QStringLiteral("Novo protocolo"),
+                                    st ? *st : empty, m_rows, m_cols, series);
+    };
+    ProtocolDialog dlg(appSettings().viewProtocols, m_studies.empty() ? std::function<ViewProtocol()>() : fromScreen, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    appSettings().viewProtocols = dlg.protocols();
+    appSettings().save();
+    statusBar()->showMessage(QStringLiteral("Protocolos salvos (%1).").arg(appSettings().viewProtocols.size()), 5000);
+}
+
 void MainWindow::applyPage(const HangingPage& page)
 {
     m_links.clear();
@@ -2747,8 +2869,15 @@ void MainWindow::applyPage(const HangingPage& page)
         }
         v->setCaption(slot.caption);
     }
-    if (!vps.isEmpty())
-        setActive(vps[0]);
+    // ativo: o primeiro quadro com série (o protocolo pode deixar quadros vazios)
+    Viewport* first = nullptr;
+    for (Viewport* v : vps)
+        if (v->series()) {
+            first = v;
+            break;
+        }
+    if (first || !vps.isEmpty())
+        setActive(first ? first : vps[0]);
     QString msg = page.name;
     if (m_pages.size() > 1)
         msg = QStringLiteral("Página %1/%2: %3  (N = próxima)").arg(m_pageIndex + 1).arg(m_pages.size()).arg(page.name);

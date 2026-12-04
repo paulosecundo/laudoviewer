@@ -39,6 +39,9 @@ AppSettings AppSettings::load()
     a.autoFetchPrior = s.value(QStringLiteral("buscarAnterior"), a.autoFetchPrior).toBool();
     a.toolbarText = s.value(QStringLiteral("nomesNaBarra"), a.toolbarText).toBool();
     a.toolbarItems = s.value(QStringLiteral("barraFerramentas")).toStringList();
+    if (s.contains(QStringLiteral("protocolosVisualizacao")))
+        a.viewProtocols = protocol::fromJson(s.value(QStringLiteral("protocolosVisualizacao")).toString());
+    a.autoViewProtocol = s.value(QStringLiteral("protocoloAutomatico"), a.autoViewProtocol).toBool();
     a.rightButtonTool = s.value(QStringLiteral("botaoDireito"), a.rightButtonTool).toInt();
     a.middleButtonTool = s.value(QStringLiteral("botaoMeio"), a.middleButtonTool).toInt();
     s.beginGroup(QStringLiteral("atalhos"));
@@ -99,6 +102,8 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("servidorAutomatico"), serverAutoStart);
     s.setValue(QStringLiteral("buscarAnterior"), autoFetchPrior);
     s.setValue(QStringLiteral("nomesNaBarra"), toolbarText);
+    s.setValue(QStringLiteral("protocolosVisualizacao"), protocol::toJson(viewProtocols));
+    s.setValue(QStringLiteral("protocoloAutomatico"), autoViewProtocol);
     if (toolbarItems.isEmpty())
         s.remove(QStringLiteral("barraFerramentas"));
     else

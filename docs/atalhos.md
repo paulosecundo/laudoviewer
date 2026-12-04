@@ -12,8 +12,11 @@ No programa, a tecla `F1` mostra este resumo.
 | Botão direito | zoom, ou a ferramenta escolhida |
 | Roda | rolar cortes |
 | Ctrl + roda | zoom |
-| Duplo clique | maximizar a série (só ela na tela) / restaurar, com qualquer ferramenta |
+| Duplo clique | série em tela inteira (some a lista, os painéis e as barras) / restaurar, com qualquer ferramenta |
+| Clique simples com o direito | lista das séries do exame para trocar a série do quadro (com ferramenta de arrasto no botão direito, como o zoom) |
 | Arrastar série da lista | abrir no viewport onde soltar |
+
+O cursor do mouse muda conforme a ferramenta ativa (cruz com um pequeno ícone da ferramenta).
 
 Na janela/nível, arrastar na horizontal muda a largura (WW) e na vertical muda o nível (WL).
 
@@ -52,11 +55,18 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | `X` | Sonda de pixel | clique: fixa o valor |
 | `S` | Seta | arrastar (a ponta fica onde começou) |
 | `Q` | Bidimensional | arrastar o eixo maior; depois arrastar o eixo menor (fica perpendicular automaticamente) |
+| `Y` | Polígono fechado | clicar os vértices; termina clicando no 1º ponto, com duplo clique ou `Enter`: perímetro, área, média, DP, mín/máx |
+| `U` | Polilinha (polígono aberto) | clicar os pontos; termina com duplo clique, `Enter` ou outro botão: comprimento total |
 | `L` | Lupa | segurar o botão esquerdo; a roda muda a ampliação |
 | `J` | Cruz (MPR) | clicar ou arrastar: os outros planos vão para o ponto |
+| `Shift+L` | Lesão automática | clique no centro da lesão |
 | `Del` | Apagar a medida sob o cursor | |
 | `Ctrl+Del` | Apagar todas as medidas da imagem | |
 | `Esc` | Cancelar medida em andamento | |
+
+**Barra personalizável:** clique com o botão direito numa área vazia da barra (ou *Visualizar › Personalizar barra de
+ferramentas*) para escolher quais botões aparecem, a ordem e os separadores. "Restaurar padrão" volta à barra
+original. A escolha fica gravada.
 
 ## Layout
 
@@ -86,6 +96,16 @@ também podem receber atalho em *Arquivo › Atalhos de teclado*. `F` ou duplo c
 | `M` | Mamografia: 4 incidências (RCC, LCC, RMLO, LMLO costas com costas) |
 | `K` | Comparar com exame anterior do mesmo paciente |
 | `N` / `Shift+N` | próxima / página anterior do protocolo (ex.: CC atual × anterior, MLO atual × anterior) |
+
+**Protocolos de visualização** (*Protocolos › Protocolos de visualização...*): para cada tipo de exame
+(modalidade + termos na descrição do estudo ou na região, ex.: "cranio;encefalo"), o layout e a série de cada
+quadro (termos na descrição da série, ex.: "flair" ou "dwi;difus", e o plano: axial, coronal ou sagital). Com
+**Protocolos › Aplicar automaticamente ao abrir o exame** ligado, ao abrir um exame com duas séries ou mais o protocolo que
+melhor combina é aplicado: o layout muda e as séries vão para os quadros. Quadros sem série encontrada recebem as
+demais séries do exame (localizadores por último), a menos que essa opção esteja desmarcada no protocolo.
+**Criar a partir da tela** grava o layout atual e as séries de cada quadro como novo protocolo. Vêm exemplos de RM de
+crânio, TC de abdome (fases) e TC de tórax, que podem ser editados ou apagados. *Aplicar protocolo ao exame* aplica
+qualquer um à mão.
 
 Ao abrir só mamografia, o protocolo de 4 incidências é aplicado automaticamente. Se o exame anterior da mesma
 paciente também estiver aberto, as páginas 2 e 3 mostram CC e MLO lado a lado com o anterior.
@@ -129,6 +149,18 @@ e a inclinação do gantry é corrigida.
 Cada plano do MPR tem uma cor, e a linha dessa cor nos outros planos mostra onde ele corta. Para um oblíquo,
 segure `Ctrl` e arraste em volta da cruz: a linha acompanha o mouse e os outros planos giram junto. Repetindo em
 outro plano, obtém-se um oblíquo duplo. Ao girar, o zoom do plano girado volta ao ajuste à tela.
+
+**Oblíquo no quadro (sem abrir o MPR):** `Shift+B` (ícone **Plano oblíquo**) e arraste uma linha sobre a imagem: o
+quadro passa a mostrar o plano que contém essa linha, perpendicular ao corte atual. Depois, ajuste o plano:
+
+| Tecla | Ação |
+|---|---|
+| `Alt+↑` / `Alt+↓` | inclinar o plano para cima / para baixo |
+| `Alt+←` / `Alt+→` | inclinar para a esquerda / direita |
+| `Alt+PgUp` / `Alt+PgDn` | girar no próprio plano (anti-horário / horário) |
+
+O passo (em graus) fica no campo ao lado dos botões na barra Reconstrução. Funciona também num plano axial,
+coronal ou sagital reconstruído, e `Shift+O` volta ao original.
 
 ## RM: difusão e dinâmico
 
@@ -175,6 +207,7 @@ anteriores. Os mapas orientam; a classificação da lesão continua sendo a da c
 | Mouse / tecla | Ação |
 |---|---|
 | arrastar | girar |
+| `R` (botão **Girar**) | rotação contínua em torno do eixo vertical; clique de novo para parar |
 | `Shift` ou `Ctrl` + arrastar | deslocar o limiar (para cima/direita mostra mais tecido; para baixo/esquerda, menos) |
 | botão direito arrastando ou roda | zoom |
 | botão do meio | mover |
@@ -298,3 +331,7 @@ Se o programa fechar ao abrir: veja `erro.txt` em `%LOCALAPPDATA%\LaudoViewer\La
 
 Linha de comando: `LaudoViewer.exe --importar E:\` importa o CD da unidade E:, e `--biblioteca D:\Exames` usa
 outra pasta de biblioteca nesta execução. Veja também [rede-pacs.md](rede-pacs.md).
+
+## Ajuda
+
+*Ajuda › Sobre o LaudoViewer* mostra a versão, a data da compilação e os créditos de desenvolvimento.
