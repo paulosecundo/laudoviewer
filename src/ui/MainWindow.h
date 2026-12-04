@@ -84,6 +84,9 @@ public:
     int pageIndex() const { return m_pageIndex; }
     int pageCount() const { return int(m_pages.size()); }
     MeasurementPanel* measurementPanel() const { return m_measPanel; }
+    class KeyImagePanel* keyImagePanel() const { return m_keyPanel; }
+    // Imagem-chave: guarda a imagem do quadro (como está na tela) na lista da coluna de medidas
+    bool addKeyImage(Viewport* v = nullptr);
     // Oculta nome, ID, nascimento e instituição em todas as janelas (imagens, lista, título, cópias)
     void setHidePatientData(bool hide);
     void setSync(bool on);   // rolagem sincronizada (vale para todas as janelas)
@@ -285,6 +288,8 @@ private:   // leitura em andamento já mostrada na tela
     QAction* m_syncZoomAction = nullptr;
     QMenu* m_windowMenu = nullptr;
     MeasurementPanel* m_measPanel = nullptr;
+    class KeyImagePanel* m_keyPanel = nullptr;
+    QAction* m_keyImageAction = nullptr;
     bool m_syncWindow = true;
     bool m_syncZoom = false;
 

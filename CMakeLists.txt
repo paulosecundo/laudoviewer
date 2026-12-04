@@ -50,6 +50,7 @@ set(CORE_SOURCES
     src/ui/EnhancementCurveDialog.h src/ui/EnhancementCurveDialog.cpp
     src/ui/LiverVolumetryDialog.h src/ui/LiverVolumetryDialog.cpp
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
+    src/ui/KeyImages.h src/ui/KeyImages.cpp
     src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp

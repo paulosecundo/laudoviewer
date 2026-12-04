@@ -376,6 +376,25 @@ const std::map<QString, Draw>& table()
              p.drawPath(left);
              p.drawPath(right);
          }},
+        {QStringLiteral("key_image"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Moldura de imagem com uma estrela (marcada como chave)
+             p.setPen(QPen(fg, 1.5));
+             p.setBrush(Qt::NoBrush);
+             p.drawRoundedRect(QRectF(3, 5, 15, 13), 1.5, 1.5);
+             p.drawLine(QPointF(5, 16), QPointF(9, 11));
+             p.drawLine(QPointF(9, 11), QPointF(12, 14));
+             QPainterPath star;
+             const QPointF c(17, 7.5);
+             for (int i = 0; i < 10; ++i) {
+                 const double r = i % 2 ? 2.4 : 5.6, ang = -M_PI / 2 + i * M_PI / 5;
+                 const QPointF q = c + QPointF(r * std::cos(ang), r * std::sin(ang));
+                 i ? star.lineTo(q) : star.moveTo(q);
+             }
+             star.closeSubpath();
+             p.setPen(QPen(fg, 1));
+             p.fillPath(star, a);
+             p.drawPath(star);
+         }},
         {QStringLiteral("lesion"), [](QPainter& p, const QColor& fg, const QColor& a) {
              // Lesão irregular com eixo longo e eixo curto perpendicular
              QPainterPath les;

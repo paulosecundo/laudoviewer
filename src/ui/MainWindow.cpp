@@ -10,6 +10,7 @@
 #include "EnhancementCurveDialog.h"
 #include "LiverVolumetryDialog.h"
 #include "MeasurementPanel.h"
+#include "KeyImages.h"
 #include "SeriesBrowser.h"
 #include "SettingsDialog.h"
 #include "StudyBrowser.h"
@@ -37,6 +38,8 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QSlider>
+#include <QSplitter>
+#include <QVBoxLayout>
 #include <QSpinBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -1391,9 +1394,25 @@ void MainWindow::buildUi()
 
     m_measPanel = new MeasurementPanel;
     connect(m_measPanel, &MeasurementPanel::measurementActivated, this, &MainWindow::goToImage);
-    auto* mdock = new QDockWidget(QStringLiteral("Medidas"), this);
+    m_keyPanel = new KeyImagePanel;
+    connect(m_keyPanel, &KeyImagePanel::imageActivated, this, &MainWindow::goToImage);
+    // medidas em cima e imagens-chave embaixo, na mesma coluna
+    auto* measSplit = new QSplitter(Qt::Vertical);
+    measSplit->setObjectName(QStringLiteral("colunaMedidas"));
+    measSplit->addWidget(m_measPanel);
+    auto* keyBox = new QWidget;
+    auto* keyLay = new QVBoxLayout(keyBox);
+    keyLay->setContentsMargins(0, 0, 0, 0);
+    auto* keyTitle = new QLabel(QStringLiteral("<b>Imagens-chave</b>"));
+    keyTitle->setContentsMargins(4, 2, 4, 0);
+    keyLay->addWidget(keyTitle);
+    keyLay->addWidget(m_keyPanel, 1);
+    measSplit->addWidget(keyBox);
+    measSplit->setStretchFactor(0, 3);
+    measSplit->setStretchFactor(1, 2);
+    auto* mdock = new QDockWidget(QStringLiteral("Medidas e imagens-chave"), this);
     mdock->setObjectName(QStringLiteral("measurementDock"));
-    mdock->setWidget(m_measPanel);
+    mdock->setWidget(measSplit);
     addDockWidget(Qt::RightDockWidgetArea, mdock);
 
     m_cursorLabel = new QLabel;
@@ -1430,6 +1449,13 @@ void MainWindow::buildActions()
     file->addSeparator();
     file->addAction(QStringLiteral("Exportar imagem..."), QKeySequence(QStringLiteral("Ctrl+E")), this, &MainWindow::exportImage);
     file->addAction(QStringLiteral("Copiar imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this, &MainWindow::copyImage);
+    m_keyImageAction = new QAction(icons::get(QStringLiteral("key_image")), QStringLiteral("Marcar imagem-chave"), this);
+    m_keyImageAction->setObjectName(QStringLiteral("imagem_chave"));
+    m_keyImageAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+K")));
+    m_keyImageAction->setIconText(QStringLiteral("Imagem-chave"));
+    m_keyImageAction->setToolTip(QStringLiteral("Guarda a imagem do quadro ativo (com medidas) na lista de imagens-chave"));
+    connect(m_keyImageAction, &QAction::triggered, this, [this]() { addKeyImage(); });
+    file->addAction(m_keyImageAction);
     file->addSeparator();
     QAction* aSettings = file->addAction(QStringLiteral("Configurações..."), QKeySequence(QStringLiteral("Ctrl+,")), this,
                                          &MainWindow::openSettings);
@@ -1884,6 +1910,7 @@ void MainWindow::buildActions()
     tb->addAction(a3d);
     tb->addAction(aLiver);
     tb->addAction(m_lesionAction);
+    tb->addAction(m_keyImageAction);
     tb->addSeparator();
     tb->addAction(aSettings);
 
@@ -3162,6 +3189,33 @@ void MainWindow::exportImage()
     s.setValue(QStringLiteral("lastExport"), file);
     if (!m_active->grab().save(file))
         QMessageBox::warning(this, QStringLiteral("Exportar"), QStringLiteral("Falha ao salvar %1").arg(file));
+}
+
+bool MainWindow::addKeyImage(Viewport* v)
+{
+    if (!v)
+        v = m_active;
+    if (!v || !v->currentImage()) {
+        statusBar()->showMessage(QStringLiteral("Nenhuma imagem no quadro ativo."), 4000);
+        return false;
+    }
+    KeyImage k;
+    k.image = v->grab().toImage();
+    if (const ImageRef* ref = v->currentRef())
+        k.imageKey = ref->key();
+    const SeriesPtr se = v->series();
+    k.context = QStringLiteral("S%1 Im %2").arg(se ? se->seriesNumber : 0).arg(v->index() + 1);
+    if (se && !se->description.isEmpty())
+        k.context += QStringLiteral(" (") + se->description + QLatin1Char(')');
+    if (const StudyPtr st = v->study())
+        k.studyInfo = dicomutil::formatDate(st->studyDate) +
+                      (st->studyDescription.isEmpty() ? QString() : QStringLiteral(" · ") + st->studyDescription);
+    KeyImageStore::instance().add(k);
+    statusBar()->showMessage(QStringLiteral("Imagem-chave %1 guardada (%2). Copie na coluna de medidas.")
+                                 .arg(KeyImageStore::instance().all().size())
+                                 .arg(k.context),
+                             5000);
+    return true;
 }
 
 void MainWindow::copyImage()

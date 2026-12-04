@@ -16,7 +16,9 @@
 #include "ui/LayoutPicker.h"
 #include <QDir>
 #include <QDockWidget>
+#include "ui/KeyImages.h"
 #include "ui/MainWindow.h"
+#include <QClipboard>
 #include "ui/ShortcutDialog.h"
 #include "ui/ToolbarDialog.h"
 #include "ui/Viewport.h"
@@ -507,6 +509,55 @@ private slots:
         QVERIFY(QRegularExpression(QStringLiteral("^\\d\\d/\\d\\d/\\d{4}$")).match(MainWindow::buildDate()).hasMatch());
         QVERIFY(text.contains(MainWindow::buildDate()));
         QCoreApplication::setApplicationVersion(QString());
+    }
+
+    void keyImages()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        KeyImageStore::instance().clear();
+        KeyImagePanel* panel = w.keyImagePanel();
+        QVERIFY(panel && panel->isVisible());
+        auto* action = w.findChild<QAction*>(QStringLiteral("imagem_chave"));
+        QVERIFY(action);
+        QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Ctrl+K")));
+        action->trigger();
+        const int first = v->index();
+        v->setIndex(first + 1);
+        QTRY_COMPARE(v->index(), first + 1);
+        QVERIFY(w.addKeyImage());
+        const auto& all = KeyImageStore::instance().all();
+        QCOMPARE(all.size(), 2);
+        QCOMPARE(panel->list()->count(), 2);
+        QCOMPARE(all[0].image.size(), v->size() * v->devicePixelRatio());
+        QVERIFY(all[0].context.startsWith(QStringLiteral("S")) && all[0].context.contains(QStringLiteral("Im %1").arg(first + 1)));
+        QVERIFY(!all[0].imageKey.isEmpty() && all[0].imageKey != all[1].imageKey);
+
+        // copiar: uma selecionada vai como está; nenhuma selecionada = todas numa grade com legenda
+        panel->list()->item(0)->setSelected(true);
+        panel->copySelected();
+        QCOMPARE(QApplication::clipboard()->image().size(), all[0].image.size());
+        panel->list()->clearSelection();
+        panel->copySelected();
+        const QImage grid = QApplication::clipboard()->image();
+        QVERIFY(grid.width() > all[0].image.width());
+        // arrastar para fora leva a imagem
+        std::unique_ptr<QMimeData> mime(panel->list()->model()->mimeData({panel->list()->model()->index(1, 0)}));
+        QVERIFY(mime && mime->hasImage());
+
+        // duplo clique volta à imagem marcada
+        v->setIndex(first + 3);
+        QTRY_COMPARE(v->index(), first + 3);
+        emit panel->list()->itemDoubleClicked(panel->list()->item(0));
+        QTRY_COMPARE(v->index(), first);
+
+        // apagar
+        panel->list()->item(1)->setSelected(true);
+        QTest::keyClick(panel, Qt::Key_Delete);
+        QCOMPARE(KeyImageStore::instance().all().size(), 1);
+        QCOMPARE(panel->list()->count(), 1);
+        KeyImageStore::instance().clear();
     }
 
     void polygonsAndCursors()

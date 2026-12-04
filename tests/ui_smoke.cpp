@@ -188,7 +188,8 @@ private slots:
         auto& list = MeasurementStore::forImage(ax->currentRef()->key());
         QCOMPARE(list.size(), 1);
         const QStringList label = measure::describe(list[0], *ax->currentImage());
-        QVERIFY2(label.value(0).startsWith(QStringLiteral("20")), qPrintable(label.value(0))); // ~20 mm
+        QVERIFY2(std::abs(QLocale(QLocale::Portuguese, QLocale::Brazil).toDouble(label.value(0).section(QLatin1Char(' '), 0, 0)) - 20) < 0.6,
+                 qPrintable(label.value(0))); // ~20 mm (arredondamento da tela)
 
         // Ângulo por três cliques
         w.setTool(Tool::Angle);
