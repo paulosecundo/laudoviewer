@@ -12,7 +12,7 @@ No programa, a tecla `F1` mostra este resumo.
 | Botão direito | zoom, ou a ferramenta escolhida |
 | Roda | rolar cortes |
 | Ctrl + roda | zoom |
-| Duplo clique | maximizar / restaurar viewport |
+| Duplo clique | maximizar a série (só ela na tela) / restaurar, com qualquer ferramenta |
 | Arrastar série da lista | abrir no viewport onde soltar |
 
 Na janela/nível, arrastar na horizontal muda a largura (WW) e na vertical muda o nível (WL).
@@ -96,17 +96,21 @@ sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue.
 
 ## Reconstrução (MPR e MIP)
 
-O botão de **reconstrução** na barra (ícone de placa de cortes) reúne, para o quadro ativo:
+A barra **Reconstrução** (segunda linha da barra de ferramentas) age sobre o quadro ativo, sem abrir o MPR:
 
-- **Plano:** original (aquisição), axial, coronal ou sagital;
-- **Modo:** corte fino, média (average), MIP ou MinIP;
-- **Espessura:** de 1 a 60 mm, ou outra digitada.
+- **Plano:** original (aquisição), axial, coronal ou sagital: `Shift+O`, `Shift+A`, `Shift+C`, `Shift+S`;
+- **Modo:** fino, média (average), MIP ou MinIP;
+- **Espessura:** controle deslizante de 0 a 60 mm com o campo ao lado (setas e roda passam por 1, 2, 3, 5, 8, 10,
+  15, 20, 30, 40, 60 mm; dá para digitar outro valor). Zero é o corte fino.
 
-O menu marca o estado atual do quadro. Escolher um modo num corte fino usa 10 mm; escolher uma espessura num corte
-fino usa o último modo escolhido (MIP no início). "Original" num corte fino volta à série adquirida.
+Os botões mostram o estado atual do quadro. Escolher um modo num corte fino usa 10 mm; escolher uma espessura num
+corte fino usa o último modo escolhido (MIP no início). "Original" num corte fino volta à série adquirida. Os
+atalhos de plano podem ser trocados em *Arquivo › Atalhos de teclado*.
 
 | Tecla | Ação |
 |---|---|
+| `Shift+A` / `Shift+C` / `Shift+S` | o quadro ativo vira axial / coronal / sagital (sem abrir o MPR) |
+| `Shift+O` | volta ao plano original (aquisição) |
 | `Ctrl+M` | MPR da série ativa: axial, coronal e sagital lado a lado, com a cruz ligada |
 | `J` | cruz: clique num plano e os outros mostram o mesmo ponto |
 | `Ctrl` + arrastar (cruz) | MPR oblíquo: gira os outros dois planos em torno da cruz (ex.: alinhar ao eixo de um vaso, do hipocampo, do canal auditivo) |
@@ -175,6 +179,10 @@ anteriores. Os mapas orientam; a classificação da lesão continua sendo a da c
 | botão direito arrastando ou roda | zoom |
 | botão do meio | mover |
 | `1` a `6` | vistas anterior, posterior, direita, esquerda, superior e inferior |
+| `W` (botão **Janela**) | arrastar com o botão esquerdo faz janelamento: vertical = nível, horizontal = largura |
+
+**Janelamento no 3D:** além do arrasto, os controles **Nível** e **Largura** abaixo da imagem deslocam e
+alargam/estreitam a curva do preset (largura em %, 100 % = preset original). **Janela padrão** volta ao preset.
 
 Presets: **Ossos**, **Vasos (angio TC)**, **Pele**, **Tecidos moles** (em HU, para TC), **Realce (RM, PET)** e
 **MIP** (relativos à faixa de valores do exame). "Salvar imagem..." grava um PNG. Volumes grandes são reamostrados
@@ -209,7 +217,28 @@ na fase portal.
 5. Peso e altura vêm do DICOM quando existem; senão, preencha-os para obter a superfície corporal (Mosteller), o
    volume hepático padrão (Vauthey: −794,41 + 1267,28 × SC) e o remanescente em % do padrão.
 
+6. **Ajuste por cortes-chave:** marque *Ajustar só nos cortes-chave a cada 10 mm* (o espaçamento pode mudar).
+   Corrija com o pincel só nesses cortes, navegando com **◀ Anterior / Próximo ▶** (`Page Up` / `Page Down`);
+   os cortes intermediários são refeitos por interpolação da forma e aparecem com a cor mais apagada. O resultado
+   mostra também o volume por **Cavalieri** (soma das áreas dos cortes-chave × espaçamento).
+
 **Copiar resultados** copia o texto para o laudo. Confira a máscara em todos os cortes antes de usar os valores.
+
+## Medição automática de lesões
+
+`Shift+L` (ou o ícone **Lesão** na barra, ou *Reconstrução › Medir lesão*) e um clique no **centro da lesão**, num
+corte original ou numa reconstrução. O programa segmenta a lesão em 3D (limiar na metade do contraste entre a lesão
+e o tecido em volta, dentro de uma esfera de 80 mm) e cria uma medida bidimensional no corte axial de maior
+diâmetro, com o contorno em laranja:
+
+- **eixo longo × eixo curto perpendicular** (critério RECIST/OMS);
+- **volume** (mL), **eixos 3D** (três diâmetros ortogonais principais) e extensão **craniocaudal**;
+- densidade média (HU na TC).
+
+O quadro vai para o corte medido, e a medida entra no painel de medidas (copiar para o laudo). Botão direito
+cancela. Funciona melhor em lesões de borda nítida (nódulos, cistos, metástases, linfonodos). Se aparecer "a região
+atingiu o limite", a lesão é mal definida ou encosta numa estrutura de mesma densidade: confira o contorno e, se
+preciso, meça à mão.
 
 ## Painel de medidas e volume
 
@@ -240,7 +269,12 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
 | `Ctrl+,` | configurações (presets de janela, cache, lupa, comportamento) |
 | `T` | tags DICOM |
 | `F` | maximizar viewport |
+| `Shift+L` | medir lesão automaticamente (clique no centro da lesão) |
 | `F11` | tela cheia |
+
+Ao abrir um exame (pasta, CD, .zip ou arrastar), as imagens aparecem enquanto o exame ainda está sendo lido: as
+séries entram na lista conforme são encontradas e a barra de status mostra o progresso (com **Cancelar**). Cada
+miniatura mostra no canto o número de imagens da série.
 
 ## Banco de exames
 

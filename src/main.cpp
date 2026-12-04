@@ -51,7 +51,7 @@ int main(int argc, char* argv[])
     configureDicomDictionary();
     QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
-    QApplication::setApplicationVersion(QStringLiteral("0.17.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.18.0"));
     applyDarkTheme(app);
     dicomutil::registerCodecs();
 

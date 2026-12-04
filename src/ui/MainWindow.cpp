@@ -2509,7 +2509,7 @@ void MainWindow::showShortcuts()
         "Shift + esquerdo: janela/nível<br>"
         "Meio: mover &nbsp;|&nbsp; Direito: zoom (clique direito num ícone da barra troca a ferramenta do botão direito)<br>"
         "Roda: rolar cortes &nbsp;|&nbsp; Ctrl + roda: zoom<br>"
-        "Duplo clique: maximizar viewport<br><br>"
+        "Duplo clique: maximizar a série / restaurar<br><br>"
         "<b>Ferramentas</b> (atalhos padrão; troque em Arquivo › Atalhos de teclado)<br>"
         "W janela/nível · G rolar imagens · P mover · Z zoom · D distância · A ângulo · C Cobb<br>"
         "E elipse · B retângulo · X sonda · S seta · Q bidimensional · L lupa<br>"
@@ -2523,8 +2523,8 @@ void MainWindow::showShortcuts()
         "F maximizar · F11 tela cheia · Ctrl+Shift+N nova janela (segunda tela) · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar<br><br>"
-        "<b>Reconstrução:</b> Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
-        "Alt+4 média · [ ] espessura<br><br>"
+        "<b>Reconstrução:</b> Shift+A/C/S axial, coronal, sagital no quadro · Shift+O original · Ctrl+M MPR (axial, coronal, sagital) · J cruz (Ctrl+arrastar: oblíquo; Alt+0 restaura) · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
+        "Alt+4 média · [ ] espessura · Ctrl+Shift+V volumetria hepática · Shift+L medir lesão (automático)<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }
 

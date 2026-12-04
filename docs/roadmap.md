@@ -57,7 +57,11 @@
 - [x] RM: mapa ADC (difusão com 2 ou mais valores de b) e curva de realce da ROI no dinâmico, com tipo I/II/III (v0.12)
 - [x] RM: mapas paramétricos do dinâmico (pico, wash-in, washout e tipo de curva em cores) e subtração automática (v0.13)
 - [x] Volumetria hepática: segmentação 3D por clique, pincel, plano de ressecção e fígado remanescente (v0.17)
-- [ ] Segmentação de outros órgãos (baço, rins) e de lesões
+- [x] Volumetria hepática por cortes-chave (10 mm) com interpolação e Cavalieri (v0.18)
+- [x] Medição automática de lesões: volume, eixos RECIST e diâmetros 3D com um clique (v0.18)
+- [x] Barra de reconstrução e atalhos de plano sem abrir o MPR; janelamento no 3D (v0.18)
+- [x] Leitura progressiva do exame (imagens e séries aparecem durante a leitura) (v0.18)
+- [ ] Segmentação de outros órgãos (baço, rins)
 
 ## Fase 5: laudo e inteligência
 

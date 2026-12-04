@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.18.0] — 2026-12-04
+
+- **Medição automática de lesões** (`Shift+L`, ícone **Lesão**): um clique no centro da lesão segmenta em 3D e
+  cria uma bidimensional no corte de maior diâmetro (eixo longo × curto perpendicular), com o contorno, o volume
+  (mL), os três diâmetros ortogonais principais, a extensão craniocaudal e a densidade média.
+- **Volumetria hepática por cortes-chave**: corrige-se só um corte a cada 10 mm (espaçamento ajustável), com
+  navegação `Page Up`/`Page Down`; os intermediários são interpolados pela forma e o volume sai também por Cavalieri.
+- **Barra de reconstrução** na segunda linha da barra de ferramentas: plano, modo e espessura (controle deslizante
+  + campo) do quadro ativo. Atalhos `Shift+O/A/C/S` para plano original, axial, coronal e sagital sem abrir o MPR
+  (podem ser trocados).
+- **Janelamento no Volume 3D**: ferramenta Janela (`W`), arrasto com `Shift`/`Ctrl` e controles de nível e largura.
+- **Duplo clique** maximiza a série (só ela na tela) e restaura, com qualquer ferramenta.
+- **Leitura progressiva**: as imagens aparecem e as séries entram na lista enquanto o exame é lido (também .zip);
+  progresso na barra de status, sem janela bloqueando.
+- **Número de imagens** no canto de cada miniatura da lista de séries.
+- **Ocultar dados** fica no início da barra, sempre visível.
+- Teste novo `lesion_test`.
+
 ## [0.17.0] — 2026-12-03
 
 - **Volumetria hepática** (`Ctrl+Shift+V`, *Reconstrução › Volumetria hepática (TC)*, ícone do fígado): um clique no
