@@ -111,7 +111,35 @@ QString encode(const Info& info, const QByteArray& secretKey)
                                                                   QByteArray::OmitTrailingEquals));
 }
 
+namespace {
+Status decodeExact(const QString& rawKey, const QByteArray& publicKey, Info* info);
+}
+
 Status decode(const QString& rawKey, const QByteArray& publicKey, Info* info)
+{
+    // Colaram a mensagem inteira (ou o arquivo da licença): procura a chave LV1-..., que pode vir quebrada em várias
+    // linhas, e junta os pedaços seguintes enquanto a assinatura não confere (o texto depois da chave fica de fora).
+    const QRegularExpressionMatch m =
+        QRegularExpression(QStringLiteral("LV1-[A-Za-z0-9_=-]+(\\s+[A-Za-z0-9_=-]+)*"), QRegularExpression::CaseInsensitiveOption)
+            .match(rawKey);
+    if (!m.hasMatch() || m.captured(0).trimmed() == rawKey.trimmed())
+        return decodeExact(rawKey, publicKey, info);
+    const QStringList parts = m.captured(0).split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    Status first = Status::Malformed;
+    QString acc;
+    for (int i = 0; i < parts.size(); ++i) {
+        acc += parts[i];
+        const Status st = decodeExact(acc, publicKey, info);
+        if (st != Status::Malformed && st != Status::BadSignature)
+            return st;
+        if (i == 0 || st == Status::BadSignature)
+            first = st;
+    }
+    return first;
+}
+
+namespace {
+Status decodeExact(const QString& rawKey, const QByteArray& publicKey, Info* info)
 {
     QString key = rawKey;
     key.remove(QRegularExpression(QStringLiteral("\\s")));   // tolera quebras de linha e espaços ao colar
@@ -141,6 +169,7 @@ Status decode(const QString& rawKey, const QByteArray& publicKey, Info* info)
         *info = i;
     return Status::Valid;
 }
+} // namespace
 
 Check verify(const QString& key, const QByteArray& publicKey, const QDate& today, const QString& machine,
              const QDate& lastSeenDay)
@@ -294,8 +323,13 @@ QByteArray loadSecretKeyFile(const QString& path, QString* error)
         return {};
     }
     QByteArray sk, pk;
-    for (const QByteArray& line : f.readAll().split('\n')) {
-        const QByteArray l = line.trimmed();
+    QByteArray all = f.readAll();
+    if (all.startsWith("\xEF\xBB\xBF"))   // salvo pelo Bloco de Notas com BOM
+        all.remove(0, 3);
+    for (const QByteArray& line : all.split('\n')) {
+        QByteArray l = line.trimmed();
+        if (l.startsWith("\xEF\xBB\xBF"))
+            l.remove(0, 3);
         if (l.startsWith("privada:"))
             sk = QByteArray::fromHex(l.mid(8).trimmed());
         else if (l.startsWith("publica:"))

@@ -55,6 +55,16 @@ private slots:
         QString pasted = key;
         pasted.insert(30, QStringLiteral("\r\n  "));
         QCOMPARE(decode(QStringLiteral("  ") + pasted + QStringLiteral("\n"), m_pk, &i), Status::Valid);
+        // a mensagem inteira colada (texto antes e depois da chave)
+        const QString msg = QStringLiteral("Olá! Sua chave do LaudoViewer:\n\n") + key +
+                            QStringLiteral("\n\nVálida até 03/12/2028. Uso não médico.");
+        QCOMPARE(decode(msg, m_pk, &i), Status::Valid);
+        // chave quebrada em linhas pelo e-mail e texto logo na linha seguinte
+        QString wrapped = key;
+        for (int at = 60; at < wrapped.size(); at += 62)
+            wrapped.insert(at, QStringLiteral("\r\n"));
+        QCOMPARE(decode(QStringLiteral("Chave:\r\n") + wrapped + QStringLiteral("\r\nObrigado"), m_pk, &i), Status::Valid);
+        QCOMPARE(decode(QStringLiteral("texto sem chave"), m_pk, &i), Status::Malformed);
     }
 
     void tamperingAndForeignKeys()
@@ -151,6 +161,16 @@ private slots:
         QVERIFY(loadSecretKeyFile(path, &err).isEmpty());
         QVERIFY(!err.isEmpty());
         QVERIFY(loadSecretKeyFile(dir.filePath(QStringLiteral("nao-existe.txt")), &err).isEmpty());
+        // salvo pelo Bloco de Notas: BOM e CRLF
+        QVERIFY(saveSecretKeyFile(path + QStringLiteral(".2"), m_sk));
+        QFile g(path + QStringLiteral(".2"));
+        QVERIFY(g.open(QIODevice::ReadOnly));
+        QByteArray t = g.readAll().replace("\n", "\r\n");
+        g.close();
+        QVERIFY(g.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        g.write("\xEF\xBB\xBF" + t);
+        g.close();
+        QCOMPARE(loadSecretKeyFile(path + QStringLiteral(".2"), &err), m_sk);
     }
 
     void storage()

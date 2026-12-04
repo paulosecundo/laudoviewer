@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1] — 2026-12-04
+
+- **Ativação mais tolerante:** aceita a mensagem inteira colada (texto antes e depois da chave) e a chave quebrada em
+  várias linhas pelo e-mail.
+- **Gerenciador de licenças:** abre a chave privada mesmo depois de salva pelo Bloco de Notas (BOM e quebras de
+  linha do Windows).
+
 ## [0.22.0] — 2026-12-04
 
 - **Tela inicial** quando nenhum exame está aberto: atalhos para abrir pasta, CD/DVD, arquivo .zip, banco de exames e
