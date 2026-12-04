@@ -68,8 +68,14 @@ else()
     target_compile_options(laudo_core PRIVATE -Wall -Wextra)
 endif()
 
-add_executable(LaudoViewer WIN32 src/main.cpp)
+add_executable(LaudoViewer WIN32 src/main.cpp src/app/CrashLog.h src/app/CrashLog.cpp)
 target_link_libraries(LaudoViewer PRIVATE laudo_core)
+if(MSVC)
+    # símbolos (PDB) também no Release, para o erro.txt mostrar as funções da pilha
+    target_compile_options(laudo_core PUBLIC $<$<CONFIG:Release>:/Zi>)
+    target_link_options(LaudoViewer PRIVATE $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>)
+    target_link_libraries(LaudoViewer PRIVATE dbghelp)
+endif()
 
 if(LAUDO_BUILD_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)

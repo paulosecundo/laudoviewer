@@ -94,6 +94,8 @@ public:
     // Volumetria hepática (TC): janela não modal com segmentação, pincel e plano de ressecção
     void openLiverVolumetry();
     class LiverVolumetryDialog* liverDialog() const;
+    // Apaga a posição gravada da janela e das barras (usado quando a inicialização anterior falhou)
+    static void forgetWindowState();
     // Medição automática de lesão: arma a ferramenta (o próximo clique numa imagem marca o centro da lesão)
     void setLesionToolArmed(bool on);
     bool lesionToolArmed() const;

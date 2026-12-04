@@ -6,6 +6,7 @@
 #include <QStyleFactory>
 #include <QTimer>
 
+#include "app/CrashLog.h"
 #include "core/DicomUtils.h"
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
@@ -52,7 +53,10 @@ int main(int argc, char* argv[])
     QApplication::setOrganizationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationName(QStringLiteral("LaudoViewer"));
     QApplication::setApplicationVersion(QStringLiteral("0.18.0"));
+    logging::install();
+    logging::step("tema");
     applyDarkTheme(app);
+    logging::step("codecs DICOM");
     dicomutil::registerCodecs();
 
     QCommandLineParser parser;
@@ -73,15 +77,26 @@ int main(int argc, char* argv[])
     QCommandLineOption noDbOpt(QStringLiteral("sem-banco"), QStringLiteral("Não usa o banco de exames (visualizador de CD)"));
     QCommandLineOption vrOpt(QStringLiteral("3d"), QStringLiteral("Após abrir, mostra o volume 3D com este preset (ex.: Ossos)"),
                              QStringLiteral("preset"));
+    QCommandLineOption quitOpt(QStringLiteral("teste-inicio"),
+                               QStringLiteral("Abre a janela e fecha sozinho após n ms (teste de inicialização)"),
+                               QStringLiteral("ms"));
+    QCommandLineOption resetOpt(QStringLiteral("redefinir-janela"),
+                                QStringLiteral("Esquece a posição das barras e da janela gravadas (se não abrir)"));
     QCommandLineOption viewOpt(QStringLiteral("vista"), QStringLiteral("Vista do 3D: A, P, D, E, S ou I"), QStringLiteral("letra"));
     parser.addOptions({layoutOpt, shotOpt, sizeOpt, compareOpt, pageOpt, libOpt, dbOpt, importOpt, noDbOpt, mprOpt, slabOpt,
-                       vrOpt, viewOpt});
+                       vrOpt, viewOpt, quitOpt, resetOpt});
     parser.process(app);
     if (parser.isSet(noDbOpt))
         appSettings().databaseEnabled = false;
     if (parser.isSet(libOpt))
         appSettings().libraryDir = parser.value(libOpt); // não é gravado nas preferências
 
+    // se a última abertura não chegou à janela pronta, recomeça sem o estado gravado das barras e da janela
+    if (parser.isSet(resetOpt) || logging::previousStartFailed()) {
+        qWarning("Inicialização anterior não terminou: posição da janela e das barras redefinida.");
+        MainWindow::forgetWindowState();
+    }
+    logging::step("janela principal");
     MainWindow w;
     if (parser.isSet(sizeOpt)) {
         const QStringList s = parser.value(sizeOpt).split(QLatin1Char('x'));
@@ -93,7 +108,14 @@ int main(int argc, char* argv[])
         if (s.size() == 2)
             w.setLayoutGrid(s[0].toInt(), s[1].toInt());
     }
+    logging::step("mostrar janela");
     w.show();
+    if (parser.isSet(quitOpt))
+        QTimer::singleShot(parser.value(quitOpt).toInt(), &app, []() { QApplication::quit(); });
+    QTimer::singleShot(1500, &app, []() {
+        logging::step("em uso");
+        logging::startupFinished();
+    });
 
     const bool compare = parser.isSet(compareOpt);
     const int page = parser.value(pageOpt).toInt();
@@ -177,7 +199,9 @@ int main(int argc, char* argv[])
     if (!paths.isEmpty() && !importing)
         QTimer::singleShot(0, &w, [&w, paths]() { w.loadPaths(paths); });
 
+    logging::step("laço de eventos");
     const int rc = app.exec();
+    logging::step("encerrando");
     dicomutil::cleanupCodecs();
     return rc;
 }

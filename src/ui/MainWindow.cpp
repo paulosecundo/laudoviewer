@@ -97,6 +97,13 @@ MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m
     openDatabase();
 }
 
+void MainWindow::forgetWindowState()
+{
+    QSettings s;
+    s.remove(QStringLiteral("geometry"));
+    s.remove(QStringLiteral("windowState"));
+}
+
 MainWindow::~MainWindow()
 {
     s_windows.removeAll(this);

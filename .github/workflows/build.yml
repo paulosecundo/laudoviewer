@@ -68,7 +68,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          foreach ($t in "ui_smoke","hanging_test","features_test","mpr_test","library_test","enhanced_test","jpeg2000_test","mr_test","zip_test","liver_test","interface_test") {
+          foreach ($t in "ui_smoke","hanging_test","features_test","mpr_test","library_test","enhanced_test","jpeg2000_test","mr_test","zip_test","liver_test","interface_test","lesion_test") {
             $exe = "build/Release/$t.exe"
             if (-not (Test-Path $exe)) { continue }
             Write-Host "===== $t"
@@ -88,6 +88,32 @@ jobs:
           $dic = Get-ChildItem -Recurse build/vcpkg_installed -Filter dicom.dic | Select-Object -First 1
           if ($dic) { Copy-Item $dic.FullName $dist }
           Copy-Item README.md, docs/atalhos.md $dist
+          if (Test-Path build/Release/LaudoViewer.pdb) { Copy-Item build/Release/LaudoViewer.pdb $dist }
+
+      - name: Abrir o executável empacotado (janela real do Windows)
+        shell: pwsh
+        env:
+          LAUDO_SEM_AVISO: "1"
+        run: |
+          pip install --quiet pydicom numpy
+          python tools/gen_test_data.py testdata | Out-Null
+          $exe = (Resolve-Path dist/LaudoViewer/LaudoViewer.exe).Path
+          $data = Join-Path $env:LOCALAPPDATA "LaudoViewer/LaudoViewer"
+          $ok = $true
+          $runs = @(
+            @{ nome = "primeira abertura"; args = @("--teste-inicio", "6000") },
+            @{ nome = "segunda abertura (estado gravado)"; args = @("--teste-inicio", "6000") },
+            @{ nome = "abrir exame de TC"; args = @("--teste-inicio", "12000", (Resolve-Path testdata/ct).Path) }
+          )
+          foreach ($r in $runs) {
+            Remove-Item -ErrorAction SilentlyContinue (Join-Path $data "erro.txt")
+            $p = Start-Process -FilePath $exe -ArgumentList $r.args -PassThru -Wait
+            Write-Host "===== $($r.nome): código de saída $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { $ok = $false }
+            if (Test-Path (Join-Path $data "erro.txt")) { Get-Content (Join-Path $data "erro.txt"); $ok = $false }
+          }
+          if (Test-Path (Join-Path $data "log.txt")) { Write-Host "===== log.txt"; Get-Content (Join-Path $data "log.txt") }
+          if (-not $ok) { exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:
