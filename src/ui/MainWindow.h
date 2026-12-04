@@ -96,6 +96,10 @@ public:
     class LiverVolumetryDialog* liverDialog() const;
     // Apaga a posição gravada da janela e das barras (usado quando a inicialização anterior falhou)
     static void forgetWindowState();
+    // Ajuda › Sobre: versão, data da versão e créditos
+    void showAbout();
+    static QString aboutText();
+    static QString buildDate();
     bool isMaximizedViewport() const;   // série em tela inteira (duplo clique)
     // Medição automática de lesão: arma a ferramenta (o próximo clique numa imagem marca o centro da lesão)
     void setLesionToolArmed(bool on);

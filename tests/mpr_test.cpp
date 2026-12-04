@@ -634,6 +634,16 @@ private slots:
         canvas->setShift(0);
         QCOMPARE(win->widthSlider()->value(), 100);
         QCOMPARE(win->levelSlider()->value(), 0);
+        // Girar: rotação contínua até desligar
+        const Vec3 dir0 = canvas->camera().right;
+        win->spinTool()->setChecked(true);
+        QVERIFY(canvas->spinning());
+        QTRY_VERIFY((canvas->camera().right - dir0).length() > 0.05);
+        win->spinTool()->setChecked(false);
+        QVERIFY(!canvas->spinning());
+        const Vec3 dir1 = canvas->camera().right;
+        QTest::qWait(150);
+        QVERIFY((canvas->camera().right - dir1).length() < 1e-9);
         // Recorte pela interface
         QVERIFY(win->removeTableBox()->isEnabled());              // TC
         win->removeTableBox()->setChecked(true);

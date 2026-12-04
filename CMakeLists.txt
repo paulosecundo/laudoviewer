@@ -68,8 +68,18 @@ else()
     target_compile_options(laudo_core PRIVATE -Wall -Wextra)
 endif()
 
+# data da versão (Ajuda › Sobre), gravada ao configurar
+string(TIMESTAMP LV_BUILD_DATE "%d/%m/%Y")
+set_source_files_properties(src/ui/MainWindow.cpp PROPERTIES COMPILE_DEFINITIONS "LV_BUILD_DATE=\"${LV_BUILD_DATE}\"")
+
 add_executable(LaudoViewer WIN32 src/main.cpp src/app/CrashLog.h src/app/CrashLog.cpp)
 target_link_libraries(LaudoViewer PRIVATE laudo_core)
+qt_add_resources(LaudoViewer "app_icon" PREFIX "/" BASE resources FILES resources/laudoviewer.png)
+target_compile_definitions(LaudoViewer PRIVATE LV_VERSION="${PROJECT_VERSION}")
+if(WIN32)
+    configure_file(resources/laudoviewer.rc.in ${CMAKE_CURRENT_BINARY_DIR}/laudoviewer.rc @ONLY)
+    target_sources(LaudoViewer PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/laudoviewer.rc)
+endif()
 if(MSVC)
     # símbolos (PDB) também no Release, para o erro.txt mostrar as funções da pilha
     target_compile_options(laudo_core PUBLIC $<$<CONFIG:Release>:/Zi>)

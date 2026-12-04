@@ -351,6 +351,21 @@ private slots:
         w.setTool(Tool::WindowLevel);
     }
 
+    void aboutBox()
+    {
+        MainWindow w;
+        QAction* about = w.findChild<QAction*>(QStringLiteral("sobre"));
+        QVERIFY(about);
+        QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7"));
+        const QString text = MainWindow::aboutText();
+        QVERIFY(text.contains(QStringLiteral("Versão:</b> 9.8.7")));
+        QVERIFY(text.contains(QStringLiteral("Desenvolvedor:")));
+        QVERIFY(text.contains(QStringLiteral("ANVISA")));
+        QVERIFY(QRegularExpression(QStringLiteral("^\\d\\d/\\d\\d/\\d{4}$")).match(MainWindow::buildDate()).hasMatch());
+        QVERIFY(text.contains(MainWindow::buildDate()));
+        QCoreApplication::setApplicationVersion(QString());
+    }
+
     void polygonsAndCursors()
     {
         MainWindow w;

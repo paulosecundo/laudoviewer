@@ -33,6 +33,10 @@ public:
     void setWidthScale(double s);           // largura da janela (1 = do preset)
     double widthScale() const { return m_scale; }
     void setWindowMode(bool on);            // arrastar com o botão esquerdo faz janela em vez de girar
+    // Rotação automática contínua em torno do eixo vertical da tela (graus por segundo; negativo = outro sentido)
+    void setSpinning(bool on);
+    bool spinning() const;
+    void setSpinSpeed(double degPerSec) { m_spinSpeed = degPerSec; }
     const vr::Camera& camera() const { return m_cam; }
     void setCamera(const vr::Camera& c);
     // Imagem na resolução final (para salvar)
@@ -41,6 +45,7 @@ public:
 
 signals:
     void shiftChanged(double shift);
+    void spinningChanged(bool on);
     void backendChanged(const QString& backend);
 
 protected:
@@ -73,6 +78,9 @@ private:
     Qt::MouseButton m_button = Qt::NoButton;
     bool m_shiftDrag = false;
     QTimer* m_fullTimer;
+    QTimer* m_spinTimer;
+    double m_spinSpeed = 30;
+    qint64 m_lastSpin = 0;
 };
 
 class Volume3DWindow : public QWidget {
@@ -86,6 +94,7 @@ public:
     QSlider* levelSlider() const { return m_level; }
     QSlider* widthSlider() const { return m_width; }
     QToolButton* windowTool() const { return m_windowTool; }
+    QToolButton* spinTool() const { return m_spinTool; }
     QCheckBox* clipBox() const { return m_clipOn; }
     QSlider* clipSlider() const { return m_clipDepth; }
     // Sliders de recorte: [eixo][0 = mínimo, 1 = máximo], de 0 a 100
@@ -100,6 +109,7 @@ private:
     QLabel* m_levelLabel = nullptr;
     QLabel* m_widthLabel = nullptr;
     QToolButton* m_windowTool = nullptr;
+    QToolButton* m_spinTool = nullptr;
     bool m_syncingWindow = false;
     QCheckBox* m_clipOn;
     QSlider* m_clipDepth;

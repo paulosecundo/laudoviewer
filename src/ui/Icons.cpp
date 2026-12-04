@@ -155,6 +155,18 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(10, 5), QPointF(14, 5));
              p.drawLine(QPointF(10, 19), QPointF(14, 19));
          }},
+        {QStringLiteral("rotate"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Seta circular em volta de um eixo vertical
+             p.setPen(QPen(fg, 1.4, Qt::DashLine));
+             p.drawLine(QPointF(12, 2), QPointF(12, 22));
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap));
+             p.drawArc(QRectF(3, 7, 18, 10), 200 * 16, 300 * 16);
+             QPolygonF head;
+             head << QPointF(4.5, 15.5) << QPointF(2.5, 10.5) << QPointF(8, 12.5);
+             p.setBrush(a);
+             p.setPen(Qt::NoPen);
+             p.drawPolygon(head);
+         }},
         {QStringLiteral("polygon"), [](QPainter& p, const QColor&, const QColor& a) {
              const QPointF v[] = {{4, 9}, {11, 3.5}, {20, 7}, {18.5, 18}, {8, 20}};
              QColor fill = a;

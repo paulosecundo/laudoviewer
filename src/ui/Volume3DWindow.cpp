@@ -19,13 +19,25 @@
 #include <QShortcut>
 #include <QTimer>
 #include <QToolButton>
+#include <QDateTime>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
 static constexpr double kPi = 3.14159265358979;
 
-Volume3DCanvas::Volume3DCanvas(QWidget* parent) : QWidget(parent), m_fullTimer(new QTimer(this))
+Volume3DCanvas::Volume3DCanvas(QWidget* parent)
+    : QWidget(parent), m_fullTimer(new QTimer(this)), m_spinTimer(new QTimer(this))
 {
+    m_spinTimer->setInterval(33);
+    connect(m_spinTimer, &QTimer::timeout, this, [this]() {
+        if (!m_grid || m_button != Qt::NoButton)
+            return;
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const double dt = std::clamp((now - m_lastSpin) / 1000.0, 0.0, 0.2);   // mesma velocidade com GPU ou CPU
+        m_lastSpin = now;
+        m_cam.rotate(m_spinSpeed * dt * kPi / 180, 0);
+        rerender(true);
+    });
     setMinimumSize(320, 320);
     setMouseTracking(false);
     setFocusPolicy(Qt::StrongFocus);
@@ -232,6 +244,25 @@ void Volume3DCanvas::resizeEvent(QResizeEvent*)
         rerender(true);
 }
 
+void Volume3DCanvas::setSpinning(bool on)
+{
+    if (on == m_spinTimer->isActive())
+        return;
+    if (on) {
+        m_lastSpin = QDateTime::currentMSecsSinceEpoch();
+        m_spinTimer->start();
+    } else {
+        m_spinTimer->stop();
+        rerender(false);   // imagem cheia ao parar
+    }
+    emit spinningChanged(on);
+}
+
+bool Volume3DCanvas::spinning() const
+{
+    return m_spinTimer->isActive();
+}
+
 void Volume3DCanvas::mousePressEvent(QMouseEvent* e)
 {
     m_last = e->pos();
@@ -320,6 +351,21 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
     connect(winKey, &QShortcut::activated, m_windowTool, &QToolButton::toggle);
     connect(m_windowTool, &QToolButton::toggled, m_canvas, &Volume3DCanvas::setWindowMode);
     bar->addWidget(m_windowTool);
+    m_spinTool = new QToolButton(this);
+    m_spinTool->setText(QStringLiteral("Girar"));
+    m_spinTool->setIcon(icons::get(QStringLiteral("rotate")));
+    m_spinTool->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_spinTool->setCheckable(true);
+    m_spinTool->setToolTip(QStringLiteral("Gira o volume sem parar em torno do eixo vertical (R). "
+                                          "Clique de novo para parar."));
+    auto* spinKey = new QShortcut(QKeySequence(QStringLiteral("R")), this);
+    connect(spinKey, &QShortcut::activated, m_spinTool, &QToolButton::toggle);
+    connect(m_spinTool, &QToolButton::toggled, m_canvas, &Volume3DCanvas::setSpinning);
+    connect(m_canvas, &Volume3DCanvas::spinningChanged, m_spinTool, [this](bool on) {
+        const QSignalBlocker b(m_spinTool);
+        m_spinTool->setChecked(on);
+    });
+    bar->addWidget(m_spinTool);
     auto* save = new QPushButton(QStringLiteral("Salvar imagem..."), this);
     connect(save, &QPushButton::clicked, this, [this]() {
         const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Salvar imagem 3D"),

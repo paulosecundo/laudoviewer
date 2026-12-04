@@ -25,6 +25,7 @@
 #include "core/Settings.h"
 
 #include <QAction>
+#include <QDate>
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
@@ -55,6 +56,8 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 static const int kMaxRows = 6, kMaxCols = 8;   // seletor de layout
+// Créditos exibidos em Ajuda › Sobre
+static const char kDeveloperCredit[] = "Paulo Secundo";
 static const int kMaxViewports = kMaxRows * kMaxCols;
 
 static QList<MainWindow*> s_windows;
@@ -1615,6 +1618,10 @@ void MainWindow::buildActions()
 
     QMenu* help = menuBar()->addMenu(QStringLiteral("Aj&uda"));
     help->addAction(QStringLiteral("Atalhos e mouse"), QKeySequence(Qt::Key_F1), this, &MainWindow::showShortcuts);
+    help->addSeparator();
+    QAction* aAbout = help->addAction(QStringLiteral("Sobre o LaudoViewer..."), this, &MainWindow::showAbout);
+    aAbout->setObjectName(QStringLiteral("sobre"));
+    aAbout->setMenuRole(QAction::AboutRole);
 
     collectCommands();
     applyShortcuts();
@@ -2551,6 +2558,44 @@ void MainWindow::showTags()
     auto* dlg = new TagDialog(m_active->currentRef()->filePath, this);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->show();
+}
+
+// Data de compilação (__DATE__ = "Dec  4 2026") em DD/MM/AAAA
+QString MainWindow::buildDate()
+{
+#ifdef LV_BUILD_DATE
+    return QStringLiteral(LV_BUILD_DATE);
+#else
+    const QDate d = QLocale::c().toDate(QString::fromLatin1(__DATE__).simplified(), QStringLiteral("MMM d yyyy"));
+    return d.isValid() ? d.toString(QStringLiteral("dd/MM/yyyy")) : QString::fromLatin1(__DATE__);
+#endif
+}
+
+QString MainWindow::aboutText()
+{
+    const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral("(desenvolvimento)")
+                                                                              : QCoreApplication::applicationVersion();
+    return QStringLiteral(
+               "<h2 style='margin-bottom:2px'>LaudoViewer</h2>"
+               "<p style='margin-top:0'>Visualizador DICOM para laudo</p>"
+               "<p><b>Versão:</b> %1<br><b>Data da versão:</b> %2</p>"
+               "<p><b>Desenvolvedor:</b> %3<br>"
+               "<b>Código-fonte:</b> <a href='https://github.com/paulosecundo/laudoviewer'>github.com/paulosecundo/laudoviewer</a></p>"
+               "<p>Feito com Qt %4, DCMTK e OpenJPEG.</p>"
+               "<p style='color:#e0a040'>Uso auxiliar: o programa não é dispositivo médico registrado na ANVISA. "
+               "Valide medidas e valores antes de usar no laudo.</p>")
+        .arg(version, buildDate(), QString::fromUtf8(kDeveloperCredit), QString::fromLatin1(qVersion()));
+}
+
+void MainWindow::showAbout()
+{
+    QMessageBox box(this);
+    box.setWindowTitle(QStringLiteral("Sobre o LaudoViewer"));
+    box.setTextFormat(Qt::RichText);
+    box.setText(aboutText());
+    box.setIconPixmap(QApplication::windowIcon().pixmap(96, 96));
+    box.setTextInteractionFlags(Qt::TextBrowserInteraction);
+    box.exec();
 }
 
 void MainWindow::showShortcuts()
