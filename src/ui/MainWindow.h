@@ -87,6 +87,10 @@ public:
     class KeyImagePanel* keyImagePanel() const { return m_keyPanel; }
     // Imagem-chave: guarda a imagem do quadro (como está na tela) na lista da coluna de medidas
     bool addKeyImage(Viewport* v = nullptr);
+    // Contador de vértebras: marca o próximo rótulo no ponto (name = rótulo escolhido; vazio = o seguinte).
+    // Devolve o rótulo marcado (vazio se não marcou).
+    QString labelVertebraAt(Viewport* v, const Vec3& p, const QString& name = QString());
+    void editVertebraOptions();
     // Oculta nome, ID, nascimento e instituição em todas as janelas (imagens, lista, título, cópias)
     void setHidePatientData(bool hide);
     void setSync(bool on);   // rolagem sincronizada (vale para todas as janelas)

@@ -116,6 +116,8 @@ signals:
     void planeRotated(Viewport* self, double angle);
     // Clique simples com o botão direito (sem arrastar): pedir a lista de séries para trocar neste quadro
     void seriesMenuRequested(Viewport* self, const QPoint& globalPos);
+    // Contador de vértebras: clique num ponto (remove = Ctrl+clique, apagar o rótulo mais próximo)
+    void vertebraClicked(Viewport* self, const Vec3& point, bool remove);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -150,6 +152,7 @@ private:
     void storeMeasurement(Measurement m);
     void drawMagnifier(QPainter& p);
     void drawCrosshair(QPainter& p);
+    void drawVertebrae(QPainter& p);
 
     StudyPtr m_study;
     Vec3 m_crosshair;

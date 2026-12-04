@@ -3,6 +3,7 @@
 #include "core/ImageCache.h"
 #include "core/Render.h"
 #include "core/Settings.h"
+#include "core/Vertebrae.h"
 #include "Icons.h"
 
 #include <QDateTime>
@@ -213,6 +214,7 @@ QCursor Viewport::toolCursor(Tool t)
     case Tool::Scroll: name = QStringLiteral("scroll"); break;
     case Tool::Polygon: name = QStringLiteral("polygon"); break;
     case Tool::Polyline: name = QStringLiteral("polyline"); break;
+    case Tool::Vertebra: name = QStringLiteral("vertebra"); break;
     }
     const int size = 32;
     const QPoint hot(7, 7);
@@ -549,6 +551,57 @@ void Viewport::scrollToPosition(const Vec3& p)
         setIndex(best);
 }
 
+void Viewport::drawVertebrae(QPainter& p)
+{
+    if (!m_study || !m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
+        return;
+    const std::vector<vertebra::Label> list = vertebra::forStudy(m_study->studyUid);
+    if (list.empty())
+        return;
+    const Vec3 n = m_image->rowDir.cross(m_image->colDir).normalized();
+    const bool axial = std::abs(n.z) > 0.7;
+    const QTransform t = imageToScreen();
+    QFont f = p.font();
+    f.setBold(true);
+    f.setPixelSize(13);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    // sagital/coronal: rótulos até 15 mm do corte (o corpo vertebral é largo); axial: só no próprio corte
+    const double near = axial ? 3.0 : 15.0;
+    for (const vertebra::Label& l : list) {
+        const Vec3 d = l.pos - m_image->position;
+        const double dist = std::abs(d.dot(n));
+        if (dist > near)
+            continue;
+        const QPointF s = t.map(QPointF(d.dot(m_image->rowDir) / m_image->spacingX, d.dot(m_image->colDir) / m_image->spacingY));
+        const int alpha = dist <= 3 ? 255 : 150;
+        p.setPen(QPen(QColor(0, 0, 0, alpha), 3));
+        p.setBrush(QColor(255, 200, 40, alpha));
+        p.drawEllipse(s, 3.5, 3.5);
+        const QRectF box(s.x() + 8, s.y() - fm.height() / 2.0, fm.horizontalAdvance(l.name) + 6, fm.height());
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, alpha * 160 / 255));
+        p.drawRoundedRect(box, 3, 3);
+        p.setPen(QColor(255, 210, 60, alpha));
+        p.drawText(box, Qt::AlignCenter, l.name);
+    }
+    if (axial) {   // nível do corte axial: rótulo de altura mais próxima
+        const Vec3 c = m_image->position + m_image->rowDir * (m_image->width * m_image->spacingX / 2) +
+                       m_image->colDir * (m_image->height * m_image->spacingY / 2);
+        const QString level = vertebra::levelAt(list, c);
+        if (!level.isEmpty()) {
+            const QString text = QStringLiteral("Nível: ") + level;
+            const QRectF box(width() / 2.0 - (fm.horizontalAdvance(text) + 12) / 2.0, 6, fm.horizontalAdvance(text) + 12,
+                             fm.height() + 4);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 150));
+            p.drawRoundedRect(box, 4, 4);
+            p.setPen(QColor(255, 210, 60));
+            p.drawText(box, Qt::AlignCenter, text);
+        }
+    }
+}
+
 bool Viewport::worldAt(const QPoint& screenPos, Vec3& out) const
 {
     if (!m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
@@ -646,6 +699,7 @@ void Viewport::paintEvent(QPaintEvent*)
             drawMeasurement(p, m, false);
         if (m_hasDraft)
             drawMeasurement(p, m_draft, true);
+        drawVertebrae(p);
         drawOrientation(p);
         drawScaleBar(p);
         drawColorBar(p);
@@ -1252,6 +1306,13 @@ void Viewport::mousePressEvent(QMouseEvent* e)
         m_magPos = e->pos();
         setCursor(Qt::BlankCursor);
         update();
+        return;
+    }
+    if (m_image && m_dragTool == Tool::Vertebra) {
+        Vec3 w;
+        if (worldAt(e->pos(), w))
+            emit vertebraClicked(this, w, e->modifiers() & Qt::ControlModifier);
+        m_dragButton = Qt::NoButton;
         return;
     }
     if (m_image && m_dragTool == Tool::Crosshair && (e->modifiers() & Qt::ControlModifier)) {

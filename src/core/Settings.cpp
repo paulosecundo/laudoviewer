@@ -43,6 +43,9 @@ AppSettings AppSettings::load()
         a.viewProtocols = protocol::fromJson(s.value(QStringLiteral("protocolosVisualizacao")).toString());
     a.autoViewProtocol = s.value(QStringLiteral("protocoloAutomatico"), a.autoViewProtocol).toBool();
     a.rightButtonTool = s.value(QStringLiteral("botaoDireito"), a.rightButtonTool).toInt();
+    a.vertebraStart = s.value(QStringLiteral("vertebraInicial"), a.vertebraStart).toString();
+    a.vertebraDirection = s.value(QStringLiteral("vertebraSentido"), a.vertebraDirection).toInt() >= 0 ? 1 : -1;
+    a.vertebraAsk = s.value(QStringLiteral("vertebraPerguntar"), a.vertebraAsk).toBool();
     a.middleButtonTool = s.value(QStringLiteral("botaoMeio"), a.middleButtonTool).toInt();
     s.beginGroup(QStringLiteral("atalhos"));
     for (const QString& k : s.childKeys())
@@ -109,6 +112,9 @@ void AppSettings::save() const
     else
         s.setValue(QStringLiteral("barraFerramentas"), toolbarItems);
     s.setValue(QStringLiteral("botaoDireito"), rightButtonTool);
+    s.setValue(QStringLiteral("vertebraInicial"), vertebraStart);
+    s.setValue(QStringLiteral("vertebraSentido"), vertebraDirection);
+    s.setValue(QStringLiteral("vertebraPerguntar"), vertebraAsk);
     s.setValue(QStringLiteral("botaoMeio"), middleButtonTool);
     s.remove(QStringLiteral("atalhos"));
     s.beginGroup(QStringLiteral("atalhos"));

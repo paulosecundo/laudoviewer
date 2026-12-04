@@ -36,7 +36,11 @@ struct AppSettings {
     QStringList toolbarItems;
     // Protocolos de visualização por tipo de exame (aplicados ao abrir, se autoViewProtocol)
     std::vector<ViewProtocol> viewProtocols = protocol::examples();
-    bool autoViewProtocol = true;        // barra personalizada: ids dos comandos na ordem ("|" = separador); vazio = padrão
+    bool autoViewProtocol = true;
+    // Contador de vértebras: rótulo do 1º clique num exame e sentido (+1 = descendo para os pés, −1 = subindo)
+    QString vertebraStart = QStringLiteral("C2");
+    int vertebraDirection = 1;
+    bool vertebraAsk = true;             // perguntar o rótulo no 1º clique de cada exame        // barra personalizada: ids dos comandos na ordem ("|" = separador); vazio = padrão
 
     // Banco de exames e rede DICOM
     QString libraryDir;              // vazio = Documentos/LaudoViewer/Biblioteca

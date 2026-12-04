@@ -41,6 +41,7 @@ set(CORE_SOURCES
     src/core/LiverVolumetry.h    src/core/LiverVolumetry.cpp
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
+    src/core/Vertebrae.h src/core/Vertebrae.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -130,6 +131,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(protocol_test tests/protocol_test.cpp tests/TestDicom.h)
     target_link_libraries(protocol_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME protocol_test COMMAND protocol_test)
+    add_executable(vertebra_test tests/vertebra_test.cpp tests/TestDicom.h)
+    target_link_libraries(vertebra_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME vertebra_test COMMAND vertebra_test)
     add_executable(interface_test tests/interface_test.cpp tests/TestDicom.h)
     target_link_libraries(interface_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME interface_test COMMAND interface_test)

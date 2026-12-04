@@ -376,6 +376,19 @@ const std::map<QString, Draw>& table()
              p.drawPath(left);
              p.drawPath(right);
          }},
+        {QStringLiteral("vertebra"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Três corpos vertebrais empilhados, o do meio rotulado
+             for (int i = 0; i < 3; ++i) {
+                 const QRectF body(4, 2.5 + i * 7, 9, 5);
+                 p.setPen(QPen(fg, 1.3));
+                 p.setBrush(i == 1 ? a : Qt::NoBrush);
+                 p.drawRoundedRect(body, 1.5, 1.5);
+                 p.drawLine(QPointF(13, body.center().y()), QPointF(15.5, body.center().y()));
+             }
+             p.setPen(QPen(a, 1.6, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(17, 12), QPointF(21, 9.5));
+             p.drawLine(QPointF(17, 12), QPointF(21, 14.5));
+         }},
         {QStringLiteral("key_image"), [](QPainter& p, const QColor& fg, const QColor& a) {
              // Moldura de imagem com uma estrela (marcada como chave)
              p.setPen(QPen(fg, 1.5));

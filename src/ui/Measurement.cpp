@@ -26,13 +26,15 @@ QString toolName(Tool t)
     case Tool::Scroll: return QStringLiteral("Rolar imagens");
     case Tool::Polygon: return QStringLiteral("Polígono fechado");
     case Tool::Polyline: return QStringLiteral("Polígono aberto");
+    case Tool::Vertebra: return QStringLiteral("Contador de vértebras");
     }
     return {};
 }
 
 bool isMeasurementTool(Tool t)
 {
-    return t != Tool::WindowLevel && t != Tool::Pan && t != Tool::Zoom && t != Tool::Magnifier && t != Tool::Crosshair;
+    return t != Tool::WindowLevel && t != Tool::Pan && t != Tool::Zoom && t != Tool::Magnifier && t != Tool::Crosshair &&
+           t != Tool::Vertebra;
 }
 
 bool isClickTool(Tool t)

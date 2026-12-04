@@ -11,6 +11,7 @@
 #include "LiverVolumetryDialog.h"
 #include "MeasurementPanel.h"
 #include "KeyImages.h"
+#include "core/Vertebrae.h"
 #include "SeriesBrowser.h"
 #include "SettingsDialog.h"
 #include "StudyBrowser.h"
@@ -38,6 +39,8 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QSlider>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QSplitter>
 #include <QVBoxLayout>
 #include <QSpinBox>
@@ -1359,6 +1362,45 @@ void MainWindow::buildUi()
         connect(v, &Viewport::imageChanged, this, &MainWindow::onImageChanged);
         connect(v, &Viewport::maximizeRequested, this, &MainWindow::toggleMaximize);
         connect(v, &Viewport::seriesMenuRequested, this, &MainWindow::showSeriesMenu);
+        connect(v, &Viewport::vertebraClicked, this, [this](Viewport* vp, const Vec3& p, bool remove) {
+            if (!vp->study())
+                return;
+            if (remove) {
+                if (vertebra::removeNear(vp->study()->studyUid, p, 15))
+                    Viewport::updateAll();
+                return;
+            }
+            QString name;
+            if (appSettings().vertebraAsk && vertebra::forStudy(vp->study()->studyUid).empty()) {
+                // 1º clique no exame: qual é esta vértebra e para que lado contar
+                QDialog dlg(this);
+                dlg.setWindowTitle(QStringLiteral("Contador de vértebras"));
+                auto* form = new QFormLayout(&dlg);
+                auto* combo = new QComboBox;
+                combo->addItems(vertebra::sequence());
+                combo->setCurrentText(appSettings().vertebraStart);
+                auto* dir = new QComboBox;
+                dir->addItems({QStringLiteral("descendo (para os pés)"), QStringLiteral("subindo (para a cabeça)")});
+                dir->setCurrentIndex(appSettings().vertebraDirection >= 0 ? 0 : 1);
+                auto* ask = new QCheckBox(QStringLiteral("Perguntar no 1º clique de cada exame"));
+                ask->setChecked(true);
+                form->addRow(QStringLiteral("Esta vértebra é:"), combo);
+                form->addRow(QStringLiteral("Próximos cliques:"), dir);
+                form->addRow(ask);
+                auto* box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+                form->addRow(box);
+                connect(box, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+                connect(box, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+                if (dlg.exec() != QDialog::Accepted)
+                    return;
+                appSettings().vertebraStart = combo->currentText();
+                appSettings().vertebraDirection = dir->currentIndex() == 0 ? 1 : -1;
+                appSettings().vertebraAsk = ask->isChecked();
+                appSettings().save();
+                name = combo->currentText();
+            }
+            labelVertebraAt(vp, p, name);
+        });
         connect(v, &Viewport::windowChanged, this, &MainWindow::onWindowChanged);
         connect(v, &Viewport::viewChanged, this, &MainWindow::onViewChanged);
         connect(v, &Viewport::crosshairMoved, this, &MainWindow::onCrosshair);
@@ -1488,6 +1530,7 @@ void MainWindow::buildActions()
         {Tool::Polygon, "Polígono", "Y", "polygon", "poligono"}, {Tool::Polyline, "Polilinha", "U", "polyline", "polilinha"},
         {Tool::Arrow, "Seta", "S", "arrow", "seta"},           {Tool::Bidimensional, "Bidimensional", "Q", "bidim", "bidimensional"},
         {Tool::Magnifier, "Lupa", "L", "magnifier", "lupa"},   {Tool::Crosshair, "Cruz (MPR)", "J", "crosshair", "cruz"},
+        {Tool::Vertebra, "Vértebras", "Shift+V", "vertebra", "vertebras"},
     };
     for (const ToolDef& d : defs) {
         QAction* a = tools->addAction(toolName(d.t));
@@ -1510,9 +1553,36 @@ void MainWindow::buildActions()
         }
     }
     tools->addSeparator();
+    {
+        QMenu* vm = tools->addMenu(icons::get(QStringLiteral("vertebra")), QStringLiteral("Contador de vértebras"));
+        vm->addAction(QStringLiteral("Opções (1ª vértebra e sentido)..."), this, &MainWindow::editVertebraOptions);
+        QAction* undoV = vm->addAction(QStringLiteral("Apagar o último rótulo"), this, [this]() {
+            if (m_active && m_active->study()) {
+                vertebra::removeLast(m_active->study()->studyUid);
+                Viewport::updateAll();
+            }
+        });
+        undoV->setObjectName(QStringLiteral("vertebra_desfazer"));
+        QAction* clearV = vm->addAction(QStringLiteral("Apagar os rótulos do exame"), this, [this]() {
+            if (m_active && m_active->study()) {
+                vertebra::clear(m_active->study()->studyUid);
+                Viewport::updateAll();
+            }
+        });
+        clearV->setObjectName(QStringLiteral("vertebra_limpar"));
+        QAction* copyV = vm->addAction(QStringLiteral("Copiar a contagem para o laudo"), this, [this]() {
+            if (m_active && m_active->study()) {
+                const QString text = vertebra::summary(vertebra::forStudy(m_active->study()->studyUid));
+                if (!text.isEmpty())
+                    QApplication::clipboard()->setText(text);
+            }
+        });
+        copyV->setObjectName(QStringLiteral("vertebra_copiar"));
+    }
+    tools->addSeparator();
     // Ferramentas dos botões direito e do meio
-    m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Polyline)));
-    m_middleTool = Tool(std::clamp(appSettings().middleButtonTool, 0, int(Tool::Polyline)));
+    m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Vertebra)));
+    m_middleTool = Tool(std::clamp(appSettings().middleButtonTool, 0, int(Tool::Vertebra)));
     for (int which = 0; which < 2; ++which) {
         const Qt::MouseButton button = which == 0 ? Qt::RightButton : Qt::MiddleButton;
         QMenu* sub = tools->addMenu(which == 0 ? QStringLiteral("Botão direito do mouse") : QStringLiteral("Botão do meio do mouse"));
@@ -3189,6 +3259,41 @@ void MainWindow::exportImage()
     s.setValue(QStringLiteral("lastExport"), file);
     if (!m_active->grab().save(file))
         QMessageBox::warning(this, QStringLiteral("Exportar"), QStringLiteral("Falha ao salvar %1").arg(file));
+}
+
+QString MainWindow::labelVertebraAt(Viewport* v, const Vec3& p, const QString& name)
+{
+    if (!v || !v->study())
+        return {};
+    const QString uid = v->study()->studyUid;
+    const vertebra::Label l = name.isEmpty()
+                                  ? vertebra::add(uid, p, appSettings().vertebraStart, appSettings().vertebraDirection)
+                                  : vertebra::addNamed(uid, p, name);
+    Viewport::updateAll();
+    const QString nextName = vertebra::next(l.name, appSettings().vertebraDirection);
+    statusBar()->showMessage(QStringLiteral("Vértebra %1 marcada.%2 Ctrl+clique apaga um rótulo.")
+                                 .arg(l.name, nextName.isEmpty() ? QString() : QStringLiteral(" Próximo clique: ") + nextName + QLatin1Char('.')),
+                             6000);
+    return l.name;
+}
+
+void MainWindow::editVertebraOptions()
+{
+    bool ok = false;
+    const QStringList dirs{QStringLiteral("descendo (para os pés)"), QStringLiteral("subindo (para a cabeça)")};
+    const QString start = QInputDialog::getItem(this, QStringLiteral("Contador de vértebras"),
+                                                QStringLiteral("Rótulo do 1º clique em cada exame:"), vertebra::sequence(),
+                                                std::max(0, vertebra::indexOf(appSettings().vertebraStart)), false, &ok);
+    if (!ok)
+        return;
+    const QString dir = QInputDialog::getItem(this, QStringLiteral("Contador de vértebras"),
+                                              QStringLiteral("Sentido dos próximos cliques:"), dirs,
+                                              appSettings().vertebraDirection >= 0 ? 0 : 1, false, &ok);
+    if (!ok)
+        return;
+    appSettings().vertebraStart = start;
+    appSettings().vertebraDirection = dir == dirs[0] ? 1 : -1;
+    appSettings().save();
 }
 
 bool MainWindow::addKeyImage(Viewport* v)
