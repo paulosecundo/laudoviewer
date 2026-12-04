@@ -11,50 +11,6 @@
 namespace {
 
 // Cubo (paciente) em perspectiva oblíqua com um plano destacado: 0 axial, 1 coronal, 2 sagital
-// Plano (losango) inclinado com uma seta curva: 0 = para cima, 1 = para baixo, 2 = esquerda, 3 = direita
-void tiltIcon(QPainter& p, const QColor& fg, const QColor& accent, int dir)
-{
-    p.save();
-    p.translate(12, 12);
-    p.rotate(dir == 0 ? 0 : dir == 1 ? 180 : dir == 2 ? -90 : 90);
-    QPolygonF pl;
-    pl << QPointF(-8, 3) << QPointF(8, 3) << QPointF(5, 8) << QPointF(-5, 8);
-    QColor fill = accent;
-    fill.setAlpha(90);
-    p.setBrush(fill);
-    p.setPen(QPen(fg, 1.2));
-    p.drawPolygon(pl);
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(accent, 2, Qt::SolidLine, Qt::RoundCap));
-    p.drawArc(QRectF(-7, -9, 14, 14), 20 * 16, 140 * 16);
-    QPolygonF head;
-    head << QPointF(-7.5, -5.5) << QPointF(-9.5, -1) << QPointF(-4, -2.5);
-    p.setBrush(accent);
-    p.setPen(Qt::NoPen);
-    p.drawPolygon(head);
-    p.restore();
-}
-
-// Seta circular em volta de um quadrado: girar no próprio plano
-void spinIcon(QPainter& p, const QColor& fg, const QColor& accent, bool clockwise)
-{
-    p.save();
-    if (clockwise) {
-        p.translate(24, 0);
-        p.scale(-1, 1);
-    }
-    p.setPen(QPen(fg, 1.2));
-    p.drawRect(QRectF(8, 8, 8, 8));
-    p.setPen(QPen(accent, 2, Qt::SolidLine, Qt::RoundCap));
-    p.drawArc(QRectF(3, 3, 18, 18), 100 * 16, 260 * 16);
-    QPolygonF head;
-    head << QPointF(9, 1) << QPointF(13, 4) << QPointF(9, 7);
-    p.setBrush(accent);
-    p.setPen(Qt::NoPen);
-    p.drawPolygon(head);
-    p.restore();
-}
-
 void planeIcon(QPainter& p, const QColor& fg, const QColor& accent, int which)
 {
     const QPointF f0(3, 9), f1(15, 9), f2(15, 21), f3(3, 21);      // face da frente
@@ -213,12 +169,6 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(6, 18), QPointF(15, 6));
              Q_UNUSED(fg);
          }},
-        {QStringLiteral("tilt_up"), [](QPainter& p, const QColor& fg, const QColor& a) { tiltIcon(p, fg, a, 0); }},
-        {QStringLiteral("tilt_down"), [](QPainter& p, const QColor& fg, const QColor& a) { tiltIcon(p, fg, a, 1); }},
-        {QStringLiteral("tilt_left"), [](QPainter& p, const QColor& fg, const QColor& a) { tiltIcon(p, fg, a, 2); }},
-        {QStringLiteral("tilt_right"), [](QPainter& p, const QColor& fg, const QColor& a) { tiltIcon(p, fg, a, 3); }},
-        {QStringLiteral("spin_ccw"), [](QPainter& p, const QColor& fg, const QColor& a) { spinIcon(p, fg, a, false); }},
-        {QStringLiteral("spin_cw"), [](QPainter& p, const QColor& fg, const QColor& a) { spinIcon(p, fg, a, true); }},
         {QStringLiteral("rotate"), [](QPainter& p, const QColor& fg, const QColor& a) {
              // Seta circular em volta de um eixo vertical
              p.setPen(QPen(fg, 1.4, Qt::DashLine));
@@ -375,6 +325,24 @@ const std::map<QString, Draw>& table()
              p.drawPath(top);
              p.drawPath(left);
              p.drawPath(right);
+         }},
+        {QStringLiteral("orbit"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Plano inclinado com uma órbita (elipse com seta) em volta: oblíquo orbital
+             QPolygonF pl;
+             pl << QPointF(6, 9) << QPointF(18, 7) << QPointF(18, 16) << QPointF(6, 18);
+             QColor fill = a;
+             fill.setAlpha(90);
+             p.setBrush(fill);
+             p.setPen(QPen(fg, 1.2));
+             p.drawPolygon(pl);
+             p.setBrush(Qt::NoBrush);
+             p.setPen(QPen(a, 1.8, Qt::SolidLine, Qt::RoundCap));
+             p.drawArc(QRectF(1.5, 8, 21, 9), 200 * 16, 300 * 16);
+             QPolygonF head;
+             head << QPointF(2.5, 15.5) << QPointF(1, 11) << QPointF(5.5, 12.5);
+             p.setBrush(a);
+             p.setPen(Qt::NoPen);
+             p.drawPolygon(head);
          }},
         {QStringLiteral("vertebra"), [](QPainter& p, const QColor& fg, const QColor& a) {
              // Três corpos vertebrais empilhados, o do meio rotulado

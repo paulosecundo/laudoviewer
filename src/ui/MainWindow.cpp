@@ -123,6 +123,11 @@ void MainWindow::forgetWindowState()
 
 MainWindow::~MainWindow()
 {
+    // os ganchos do mouse e do desenho são globais e apontam para esta janela
+    if (m_obliqueArmed || m_lesionArmed) {
+        Viewport::setMouseHook(nullptr);
+        Viewport::setPaintHook(nullptr);
+    }
     s_windows.removeAll(this);
     for (MainWindow* w : s_windows)   // os vínculos de rolagem podem apontar para quadros desta janela
         w->rebuildLinksLocal();
@@ -737,78 +742,64 @@ void MainWindow::withPlaneOf(Viewport* v, const std::function<void(int, Vec3, Ve
     });
 }
 
-bool MainWindow::createObliqueFromLine(Viewport* v, const QPoint& a, const QPoint& b)
+bool MainWindow::orbitPlane(Viewport* v, double yawDeg, double pitchDeg, double rollDeg, const Vec3* pivotIn)
 {
-    Vec3 wa, wb;
-    const ImagePtr img = v ? v->currentImage() : nullptr;
-    if (!img || !v->worldAt(a, wa) || !v->worldAt(b, wb) || (wb - wa).length() < 1)
+    // Modelo orbital: o plano do quadro gira em torno de um ponto (centro do quadro), como uma câmera em órbita.
+    // yaw = em torno do eixo vertical da tela, pitch = do eixo horizontal, roll = no próprio plano.
+    if (!v || !v->currentImage() || m_orbitBusy)
         return false;
-    const Vec3 n = img->rowDir.cross(img->colDir).normalized();
-    const Vec3 u = (wb - wa).normalized();
-    Vec3 down = n;   // perpendicular à imagem; "para baixo" na tela = para os pés (ou para trás)
-    if (std::abs(down.z) > 0.2 ? down.z > 0 : down.y < 0)
-        down = -down;
-    const Vec3 mid = (wa + wb) * 0.5;
-    QPointer<Viewport> src(v);
-    withPlaneOf(v, [this, src, u, down, mid](int id, Vec3, Vec3, bool, mpr::Spec spec) {
-        const mpr::Plane plane = mpr::registerPlane(u, down);
-        // o oblíquo vai para o quadro seguinte (cria 1 × 2 se só houver um quadro)
-        QList<Viewport*> vps = visibleViewports();
-        if (vps.size() < 2) {
-            chooseLayout(1, 2);
-            vps = visibleViewports();
-        }
-        if (vps.size() < 2 || !src)
-            return;
-        const int i = vps.indexOf(src);
-        Viewport* target = vps[(i < 0 ? 0 : i + 1) % vps.size()];
-        if (target == src)
-            target = vps[(vps.indexOf(target) + 1) % vps.size()];
-        target->setSeries(src->study(), mpr::makeSeries(id, plane, spec.mode, spec.thickness));
-        target->scrollToPosition(mid);
-        setActive(target);
-        rebuildLinks();
-        emit mprReady(true, {});
-        statusBar()->showMessage(QStringLiteral("Plano oblíquo criado. Ajuste com os botões \"Ajustar\" da barra "
-                                                "de reconstrução (Alt + setas)."), 8000);
-    });
-    return true;
-}
-
-void MainWindow::tiltActivePlane(double degAboutU, double degAboutV, double degAboutN)
-{
-    Viewport* v = m_active;
-    if (!v || !v->currentImage())
-        return;
     Vec3 pivot;
-    if (!v->worldAt(v->rect().center(), pivot))
-        return;
+    if (pivotIn)
+        pivot = *pivotIn;
+    else if (!v->worldAt(v->rect().center(), pivot))
+        return false;
+    m_orbitBusy = true;
     QPointer<Viewport> vp(v);
-    withPlaneOf(v, [this, vp, pivot, degAboutU, degAboutV, degAboutN](int id, Vec3 u, Vec3 w, bool reverse, mpr::Spec spec) {
+    withPlaneOf(v, [this, vp, pivot, yawDeg, pitchDeg, rollDeg](int id, Vec3 u, Vec3 w, bool reverse, mpr::Spec spec) {
+        m_orbitBusy = false;
         if (!vp)
             return;
         const double k = M_PI / 180;
-        if (degAboutU != 0)   // inclinar para cima/baixo: gira em torno do eixo horizontal da tela
-            w = mpr::rotate(w, u, degAboutU * k);
-        if (degAboutV != 0) {   // para os lados: em torno do eixo vertical
-            u = mpr::rotate(u, w, degAboutV * k);
+        if (yawDeg != 0) {   // arrastar na horizontal: gira em torno do eixo vertical da tela
+            u = mpr::rotate(u, w, yawDeg * k);
         }
-        if (degAboutN != 0) {   // no próprio plano
+        if (pitchDeg != 0) {   // na vertical: em torno do eixo horizontal
+            w = mpr::rotate(w, u, pitchDeg * k);
+        }
+        if (rollDeg != 0) {   // Shift: no próprio plano
             const Vec3 n = u.cross(w).normalized();
-            u = mpr::rotate(u, n, degAboutN * k);
-            w = mpr::rotate(w, n, degAboutN * k);
+            u = mpr::rotate(u, n, rollDeg * k);
+            w = mpr::rotate(w, n, rollDeg * k);
         }
         u = u.normalized();
         w = (w - u * w.dot(u)).normalized();
         const mpr::Plane plane = mpr::registerPlane(u, w, reverse);
         const double c = vp->windowCenter(), ww = vp->windowWidth();
+        const double zoom = vp->zoom();
         vp->setSeries(vp->study(), mpr::makeSeries(id, plane, spec.mode, spec.thickness));
         vp->scrollToPosition(pivot);
         vp->setWindow(c, ww);
+        vp->setViewState(zoom, vp->pan());
+        vp->centerOn(pivot);   // o pivô continua no centro do quadro
         if (vp == m_active)
             updateReconControls();
         emit mprReady(true, {});
+        // movimento acumulado enquanto este passo era calculado
+        if (vp == m_orbitView && (m_orbitPending != QPointF() || m_orbitRollPending != 0))
+            QTimer::singleShot(0, this, [this]() { flushOrbit(); });
     });
+    return true;
+}
+
+void MainWindow::flushOrbit()
+{
+    if (!m_orbitView || m_orbitBusy || (m_orbitPending == QPointF() && m_orbitRollPending == 0))
+        return;
+    const QPointF d = m_orbitPending;
+    const double roll = m_orbitRollPending;
+    m_orbitPending = QPointF();
+    m_orbitRollPending = 0;
+    orbitPlane(m_orbitView, d.x(), d.y(), roll, &m_orbitPivot);
 }
 
 bool MainWindow::obliqueToolArmed() const
@@ -831,7 +822,7 @@ void MainWindow::setObliqueToolArmed(bool on)
     if (on == m_obliqueArmed)
         return;
     m_obliqueArmed = on;
-    m_obliqueDrag = nullptr;
+    m_orbitView = nullptr;
     if (!on) {
         Viewport::setMouseHook(nullptr);
         Viewport::setPaintHook(nullptr);
@@ -841,43 +832,63 @@ void MainWindow::setObliqueToolArmed(bool on)
         return;
     }
     for (Viewport* v : Viewport::all())
-        v->setCursor(Qt::CrossCursor);
-    Viewport::setPaintHook([this](QPainter& p, const Viewport& v) {
-        if (m_obliqueDrag != &v)
+        v->setCursor(Qt::SizeAllCursor);
+    // guia da órbita: círculo e centro (ponto em torno do qual o plano gira)
+    Viewport::setPaintHook([](QPainter& p, const Viewport& v) {
+        if (!v.currentImage())
             return;
+        const QPointF c = QRectF(v.rect()).center();
+        const double r = std::min(v.width(), v.height()) * 0.38;
         p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(QPen(QColor(255, 140, 0), 2, Qt::DashLine));
-        p.drawLine(m_obliqueA, m_obliqueB);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(255, 140, 0, 170), 1.5, Qt::DashLine));
+        p.drawEllipse(c, r, r);
+        p.setPen(QPen(QColor(255, 140, 0, 220), 1.5));
+        p.drawLine(c - QPointF(8, 0), c + QPointF(8, 0));
+        p.drawLine(c - QPointF(0, 8), c + QPointF(0, 8));
     });
     Viewport::setMouseHook([this](Viewport& v, QMouseEvent* e) {
         if (e->type() == QEvent::MouseButtonPress) {
-            if (e->button() != Qt::LeftButton) {
+            if (e->button() == Qt::RightButton) {   // botão direito encerra a ferramenta
                 QTimer::singleShot(0, this, [this]() { setObliqueToolArmed(false); });
                 return true;
             }
-            m_obliqueDrag = &v;
-            m_obliqueA = m_obliqueB = e->position().toPoint();
+            if (e->button() != Qt::LeftButton)
+                return false;
+            if (!v.worldAt(v.rect().center(), m_orbitPivot))
+                return true;
+            m_orbitView = &v;
+            m_orbitLast = e->position().toPoint();
+            m_orbitPending = QPointF();
+            m_orbitRollPending = 0;
+            emit v.activated(&v);
             return true;
         }
-        if (e->type() == QEvent::MouseMove && m_obliqueDrag == &v) {
-            m_obliqueB = e->position().toPoint();
-            v.update();
+        if (e->type() == QEvent::MouseMove && m_orbitView == &v && (e->buttons() & Qt::LeftButton)) {
+            const QPoint d = e->position().toPoint() - m_orbitLast;
+            m_orbitLast = e->position().toPoint();
+            const double k = 0.35;   // graus por pixel
+            if (e->modifiers() & Qt::ShiftModifier)
+                m_orbitRollPending += d.x() * k;
+            else
+                m_orbitPending += QPointF(d.x() * k, d.y() * k);
+            if (!m_orbitTimer->isActive())
+                m_orbitTimer->start();
             return true;
         }
-        if (e->type() == QEvent::MouseButtonRelease && m_obliqueDrag == &v && e->button() == Qt::LeftButton) {
-            m_obliqueB = e->position().toPoint();
-            const QPoint a = m_obliqueA, b = m_obliqueB;
-            QPointer<Viewport> vp(&v);
-            QTimer::singleShot(0, this, [this, vp, a, b]() {
-                setObliqueToolArmed(false);
-                if (vp && QLineF(a, b).length() >= 8)
-                    createObliqueFromLine(vp, a, b);
-            });
+        if (e->type() == QEvent::MouseButtonRelease && m_orbitView == &v && e->button() == Qt::LeftButton) {
+            m_orbitTimer->stop();
+            flushOrbit();
+            m_orbitView = nullptr;
             return true;
         }
         return false;
     });
-    statusBar()->showMessage(QStringLiteral("Plano oblíquo: arraste uma linha sobre a imagem (botão direito cancela)."), 8000);
+    Viewport::updateAll();
+    statusBar()->showMessage(QStringLiteral("Oblíquo orbital: arraste para girar o plano em torno do centro do quadro "
+                                            "(Shift + arrastar gira no próprio plano; roda rola os cortes; "
+                                            "botão direito ou Shift+B encerra)."),
+                             10000);
 }
 
 void MainWindow::setReconMode(int mode)
@@ -1092,7 +1103,8 @@ void MainWindow::showEnhancementCurve()
     const ImageRef ref = *v->currentRef();
     const ImagePtr img = v->currentImage();
     const Measurement* roi = nullptr;
-    const auto& list = MeasurementStore::forImage(ref.key());
+    const QString refKey = ref.key();
+    const auto& list = MeasurementStore::forImage(refKey);
     for (const Measurement& m : list)
         if (m.type == Tool::Ellipse || m.type == Tool::Rectangle)
             roi = &m;
@@ -1874,36 +1886,21 @@ void MainWindow::buildActions()
             const int plane = int(d.plane);
             connect(a, &QAction::triggered, this, [this, plane]() { setReconPlane(plane); });
         }
-        // Oblíquo: desenhar uma linha no quadro; o plano passa pela linha, perpendicular à imagem
-        m_obliqueAction = recon->addAction(QStringLiteral("Plano oblíquo (desenhar a linha no quadro)"));
+        // Oblíquo orbital: arrastar no quadro gira o plano em torno do centro (como uma câmera em órbita)
+        m_obliqueAction = recon->addAction(QStringLiteral("Oblíquo orbital (arrastar gira o plano do quadro)"));
         m_obliqueAction->setObjectName(QStringLiteral("plano_obliquo"));
         m_obliqueAction->setShortcut(QKeySequence(QStringLiteral("Shift+B")));
-        m_obliqueAction->setIcon(icons::get(QStringLiteral("plane_oblique")));
-        m_obliqueAction->setIconText(QStringLiteral("Oblíquo"));
+        m_obliqueAction->setIcon(icons::get(QStringLiteral("orbit")));
+        m_obliqueAction->setIconText(QStringLiteral("Orbital"));
         m_obliqueAction->setCheckable(true);
         connect(m_obliqueAction, &QAction::toggled, this, &MainWindow::setObliqueToolArmed);
-        // Ajuste fino do plano do quadro ativo (vale para qualquer plano; o resultado vira oblíquo)
-        QMenu* tilt = recon->addMenu(QStringLiteral("Ajustar plano do quadro"));
-        struct TiltDef { const char* label; const char* id; const char* key; const char* icon; double au, av, an; };
-        const TiltDef tilts[] = {
-            {"Inclinar para cima", "inclinar_cima", "Alt+Up", "tilt_up", -1, 0, 0},
-            {"Inclinar para baixo", "inclinar_baixo", "Alt+Down", "tilt_down", +1, 0, 0},
-            {"Inclinar para a esquerda", "inclinar_esquerda", "Alt+Left", "tilt_left", 0, -1, 0},
-            {"Inclinar para a direita", "inclinar_direita", "Alt+Right", "tilt_right", 0, +1, 0},
-            {"Girar no plano (anti-horário)", "girar_plano_anti", "Alt+PgUp", "spin_ccw", 0, 0, -1},
-            {"Girar no plano (horário)", "girar_plano_horario", "Alt+PgDown", "spin_cw", 0, 0, +1}};
-        for (const TiltDef& d : tilts) {
-            QAction* a = tilt->addAction(QString::fromUtf8(d.label));
-            a->setObjectName(QString::fromLatin1(d.id));
-            a->setShortcut(QKeySequence(QString::fromLatin1(d.key)));
-            a->setIcon(icons::get(QString::fromLatin1(d.icon)));
-            const double au = d.au, av = d.av, an = d.an;
-            connect(a, &QAction::triggered, this, [this, au, av, an]() {
-                const double step = m_tiltStep ? m_tiltStep->value() : 5;
-                tiltActivePlane(au * step, av * step, an * step);
-            });
-            m_tiltActions << a;
-        }
+        m_orbitTimer = new QTimer(this);
+        m_orbitTimer->setInterval(40);   // até ~25 reconstruções por segundo durante o arraste
+        connect(m_orbitTimer, &QTimer::timeout, this, [this]() {
+            flushOrbit();
+            if (!m_orbitView)
+                m_orbitTimer->stop();
+        });
     }
     recon->addSeparator();
     struct ModeDef { const char* label; int mode; const char* key; };
@@ -2057,19 +2054,6 @@ void MainWindow::buildActions()
         }
         m_reconBar->addAction(m_obliqueAction);
         m_reconBar->addSeparator();
-        m_reconBar->addWidget(new QLabel(QStringLiteral(" Ajustar ")));
-        for (QAction* a : m_tiltActions) {
-            m_reconBar->addAction(a);
-            if (auto* b = qobject_cast<QToolButton*>(m_reconBar->widgetForAction(a)))
-                b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        }
-        m_tiltStep = new QSpinBox;
-        m_tiltStep->setObjectName(QStringLiteral("passoInclinacao"));
-        m_tiltStep->setRange(1, 45);
-        m_tiltStep->setValue(5);
-        m_tiltStep->setSuffix(QStringLiteral("°"));
-        m_tiltStep->setToolTip(QStringLiteral("Ângulo de cada ajuste do plano"));
-        m_reconBar->addWidget(m_tiltStep);
         m_reconBar->addSeparator();
         m_modeGroup = new QActionGroup(this);
         const std::pair<const char*, int> modes[] = {{"Fino", -1}, {"Média", int(mpr::Mode::Average)},
@@ -2428,8 +2412,6 @@ void MainWindow::updateReconControls()
     m_thickSlider->setValue(int(std::lround(std::min(60.0, thick))));
     m_thickSpin->setEnabled(can);
     m_thickSlider->setEnabled(can);
-    for (QAction* a : m_tiltActions)
-        a->setEnabled(can);
     if (m_obliqueAction)
         m_obliqueAction->setEnabled(can || m_obliqueArmed);
     m_updatingRecon = false;

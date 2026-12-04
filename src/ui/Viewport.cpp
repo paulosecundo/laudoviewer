@@ -602,6 +602,17 @@ void Viewport::drawVertebrae(QPainter& p)
     }
 }
 
+bool Viewport::centerOn(const Vec3& p)
+{
+    if (!m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
+        return false;
+    const Vec3 d = p - m_image->position;
+    const QPointF ip(d.dot(m_image->rowDir) / m_image->spacingX, d.dot(m_image->colDir) / m_image->spacingY);
+    const QPointF s = imageToScreen().map(ip);
+    setViewState(m_zoom, m_pan + (QPointF(width() / 2.0, height() / 2.0) - s));
+    return true;
+}
+
 bool Viewport::worldAt(const QPoint& screenPos, Vec3& out) const
 {
     if (!m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)

@@ -71,6 +71,8 @@ public:
     // Posição 3D do plano atual (para sincronismo e linhas de referência)
     bool planeInfo(Vec3& origin, Vec3& normal) const;
     void scrollToPosition(const Vec3& p);
+    // Desloca a imagem (pan) para que o ponto p (no plano atual) fique no centro do quadro
+    bool centerOn(const Vec3& p);
     // Cruz do MPR: ponto em coordenadas do paciente (marcado se estiver perto do plano exibido)
     void setCrosshair(const Vec3& p) { m_crosshair = p; m_hasCrosshair = true; update(); }
     void clearCrosshair() { m_hasCrosshair = false; m_refLines.clear(); update(); }

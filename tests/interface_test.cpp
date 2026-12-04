@@ -2,6 +2,7 @@
 #include <QKeySequenceEdit>
 #include <QSettings>
 #include <QSlider>
+#include <QSpinBox>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTableWidget>
@@ -428,54 +429,74 @@ private slots:
         Viewport* v = open(w);
         QVERIFY(v);
         w.chooseLayout(1, 1);
-        auto at = [&](Viewport* x, double px, double py) { return x->imageToScreen().map(QPointF(px, py)).toPoint(); };
-        // linha diagonal no axial: plano vertical a 45°, no quadro ao lado (layout vira 1 × 2)
+        MeasurementStore::clearAll();
+        // os botões de inclinação antigos não existem mais
+        QVERIFY(!w.findChild<QAction*>(QStringLiteral("inclinar_cima")));
+        QVERIFY(!w.findChild<QSpinBox*>(QStringLiteral("passoInclinacao")));
+
+        // órbita programática: 30° em torno do eixo vertical da tela, no próprio quadro (série original → oblíquo)
+        const ImagePtr img0 = v->currentImage();
+        const Vec3 row0 = img0->rowDir, col0 = img0->colDir;
+        Vec3 pivot;
+        QVERIFY(v->worldAt(v->rect().center(), pivot));
         QSignalSpy ready(&w, &MainWindow::mprReady);
-        QVERIFY(w.createObliqueFromLine(v, at(v, 4, 4), at(v, 28, 28)));
+        QVERIFY(w.orbitPlane(v, 30, 0));
         QTRY_VERIFY(ready.count() >= 1);
-        QCOMPARE(w.layoutRows() * w.layoutCols(), 2);
-        Viewport* o = w.activeViewport();
-        QVERIFY(o != v);
+        QCOMPARE(w.layoutRows() * w.layoutCols(), 1);   // fica no mesmo quadro
         mpr::Spec spec;
-        QVERIFY(mpr::parseSeries(o->series(), &spec));
+        QVERIFY(mpr::parseSeries(v->series(), &spec));
         QVERIFY(mpr::isOblique(spec.plane));
-        QTRY_VERIFY(o->currentImage());
-        const ImagePtr img = o->currentImage();
-        QVERIFY2(std::abs(std::abs(img->rowDir.x) - M_SQRT1_2) < 0.02 && std::abs(std::abs(img->rowDir.y) - M_SQRT1_2) < 0.02,
-                 qPrintable(QStringLiteral("%1 %2 %3").arg(img->rowDir.x).arg(img->rowDir.y).arg(img->rowDir.z)));
-        QVERIFY(img->colDir.z < -0.99);   // de cima (cabeça) para baixo (pés)
-        QVERIFY(w.findChild<QToolBar*>(QStringLiteral("reconToolbar")));
+        QTRY_VERIFY(v->currentImage() && v->currentImage() != img0);
+        ImagePtr t = v->currentImage();
+        auto deg = [](const Vec3& a, const Vec3& b) { return std::acos(std::clamp(a.normalized().dot(b.normalized()), -1.0, 1.0)) * 180 / M_PI; };
+        QVERIFY2(std::abs(deg(t->rowDir, row0) - 30) < 0.5, qPrintable(QString::number(deg(t->rowDir, row0))));
+        QVERIFY(std::abs(t->colDir.dot(col0) - 1) < 1e-3);   // eixo vertical da tela fixo
+        // o centro do quadro continua no mesmo ponto (órbita em torno do pivô)
+        Vec3 c1;
+        QVERIFY(v->worldAt(v->rect().center(), c1));
+        QVERIFY2((c1 - pivot).length() < 1.5, qPrintable(QString::number((c1 - pivot).length())));
 
-        // ajuste: inclinar 10° para baixo gira o eixo vertical da imagem em torno do horizontal
-        const Vec3 row0 = img->rowDir, col0 = img->colDir;
+        // inclinar 15° em torno do eixo horizontal e girar 90° no plano
+        const Vec3 row1 = t->rowDir, col1 = t->colDir;
         ready.clear();
-        w.tiltActivePlane(10, 0, 0);
+        QVERIFY(w.orbitPlane(v, 0, 15));
         QTRY_VERIFY(ready.count() >= 1);
-        QTRY_VERIFY(o->currentImage() && o->currentImage() != img);
-        const ImagePtr t = o->currentImage();
-        QVERIFY(std::abs(t->rowDir.dot(row0) - 1) < 1e-3);
-        QVERIFY2(std::abs(std::acos(std::clamp(t->colDir.dot(col0), -1.0, 1.0)) * 180 / M_PI - 10) < 0.5,
-                 qPrintable(QString::number(std::acos(t->colDir.dot(col0)) * 180 / M_PI)));
-        // girar no plano 90°: eixos trocam
-        w.tiltActivePlane(0, 0, 90);
-        QTRY_VERIFY(o->currentImage() && std::abs(o->currentImage()->rowDir.dot(t->colDir)) > 0.99);
+        QTRY_VERIFY(v->currentImage() && v->currentImage() != t);
+        t = v->currentImage();
+        QVERIFY(std::abs(t->rowDir.dot(row1) - 1) < 1e-3);
+        QVERIFY2(std::abs(deg(t->colDir, col1) - 15) < 0.5, qPrintable(QString::number(deg(t->colDir, col1))));
+        const Vec3 col2 = t->colDir;
+        ready.clear();
+        QVERIFY(w.orbitPlane(v, 0, 0, 90));
+        QTRY_VERIFY(ready.count() >= 1);
+        QTRY_VERIFY(v->currentImage() && std::abs(v->currentImage()->rowDir.dot(col2)) > 0.99);
 
-        // ferramenta pelo botão: arrastar uma linha horizontal no quadro original cria um coronal oblíquo
+        // ferramenta pelo botão: arrastar na horizontal gira em órbita (graus proporcionais ao arraste)
         auto* action = w.findChild<QAction*>(QStringLiteral("plano_obliquo"));
         QVERIFY(action);
         QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Shift+B")));
-        emit v->activated(v);
+        w.setReconPlane(int(mpr::Plane::Axial));
+        QTRY_VERIFY(v->currentImage() && std::abs(v->currentImage()->rowDir.x - 1) < 1e-6);
+        const Vec3 rowA = v->currentImage()->rowDir;
+        const ImagePtr before = v->currentImage();
         action->trigger();
         QVERIFY(w.obliqueToolArmed());
-        ready.clear();
-        QTest::mousePress(v, Qt::LeftButton, {}, at(v, 4, 16));
-        QTest::mouseMove(v, at(v, 28, 16));
-        QTest::mouseRelease(v, Qt::LeftButton, {}, at(v, 28, 16));
-        QTRY_VERIFY(ready.count() >= 1);
-        QVERIFY(!w.obliqueToolArmed());
-        QTRY_VERIFY(w.activeViewport()->currentImage());
-        const ImagePtr c = w.activeViewport()->currentImage();
-        QVERIFY(std::abs(c->rowDir.x) > 0.99 && c->colDir.z < -0.99);
+        const QPoint c = v->rect().center();
+        QTest::mousePress(v, Qt::LeftButton, {}, c);
+        for (int i = 1; i <= 4; ++i) {
+            QTest::mouseMove(v, c + QPoint(i * 15, 0));
+            QTest::qWait(60);
+        }
+        QTest::mouseRelease(v, Qt::LeftButton, {}, c + QPoint(60, 0));
+        QTRY_VERIFY(v->currentImage() && v->currentImage() != before);
+        QTRY_VERIFY2(std::abs(deg(v->currentImage()->rowDir, rowA) - 60 * 0.35) < 1,
+                     qPrintable(QString::number(deg(v->currentImage()->rowDir, rowA))));
+        QVERIFY(w.obliqueToolArmed());   // continua ativa para novos ajustes
+        QCOMPARE(MeasurementStore::all().size(), 0);
+        // botão direito encerra
+        QTest::mouseClick(v, Qt::RightButton, {}, c);
+        QTRY_VERIFY(!w.obliqueToolArmed());
+        QVERIFY(!action->isChecked());
     }
 
     void customToolbar()

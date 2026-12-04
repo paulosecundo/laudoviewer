@@ -115,12 +115,12 @@ public:
     void editViewProtocols();
     bool applyViewProtocol(int index, StudyPtr study = nullptr);   // índice em appSettings().viewProtocols
     QString appliedProtocolStudy() const { return m_protocolStudy; }
-    // Plano oblíquo no quadro: arma a ferramenta (arrastar uma linha) / cria a partir de uma linha em pixels de tela
+    // Oblíquo orbital no quadro: arma a ferramenta (arrastar no quadro gira o plano)
     void setObliqueToolArmed(bool on);
     bool obliqueToolArmed() const;
-    bool createObliqueFromLine(Viewport* v, const QPoint& a, const QPoint& b);
-    // Ajuste do plano do quadro ativo (graus): inclinar em torno do eixo horizontal (u) ou vertical (v), girar no plano
-    void tiltActivePlane(double degAboutU, double degAboutV, double degAboutN);
+    // Oblíquo orbital: gira o plano do quadro (graus) em torno do pivô (padrão: centro do quadro). Assíncrono na 1ª
+    // vez numa série original (monta o volume); emite mprReady.
+    bool orbitPlane(Viewport* v, double yawDeg, double pitchDeg, double rollDeg = 0, const Vec3* pivot = nullptr);
     // Barra de ferramentas personalizável: ids dos comandos na ordem ("|" = separador; vazio = padrão)
     void customizeToolbar();
     void setToolbarItems(const QStringList& ids);
@@ -319,11 +319,15 @@ private:   // leitura em andamento já mostrada na tela
     QStringList m_protocolUids;       // série que o protocolo pôs em cada quadro
     void refreshViewProtocol();
     QAction* m_obliqueAction = nullptr;
-    QList<QAction*> m_tiltActions;
-    class QSpinBox* m_tiltStep = nullptr;
     bool m_obliqueArmed = false;
-    Viewport* m_obliqueDrag = nullptr;
-    QPoint m_obliqueA, m_obliqueB;
+    QPointer<Viewport> m_orbitView;   // quadro sendo girado (arraste em andamento)
+    QPoint m_orbitLast;
+    QPointF m_orbitPending;           // graus acumulados (horizontal, vertical) ainda não aplicados
+    double m_orbitRollPending = 0;
+    Vec3 m_orbitPivot;
+    bool m_orbitBusy = false;
+    QTimer* m_orbitTimer = nullptr;
+    void flushOrbit();
     void withPlaneOf(Viewport* v, const std::function<void(int, Vec3, Vec3, bool, mpr::Spec)>& then);
     bool m_lesionArmed = false;
     double m_lesionMaxDiameter = 80;
