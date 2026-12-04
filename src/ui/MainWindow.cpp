@@ -12,6 +12,10 @@
 #include "LiverVolumetryDialog.h"
 #include "MeasurementPanel.h"
 #include "KeyImages.h"
+#include "WelcomePage.h"
+#include "core/RecentStudies.h"
+#include <QStackedWidget>
+#include <QStorageInfo>
 #include "core/Vertebrae.h"
 #include "SeriesBrowser.h"
 #include "SettingsDialog.h"
@@ -1421,7 +1425,22 @@ void MainWindow::buildUi()
     m_grid = new QGridLayout(m_gridHost);
     m_grid->setContentsMargins(0, 0, 0, 0);
     m_grid->setSpacing(2);
-    setCentralWidget(m_gridHost);
+    m_stack = new QStackedWidget;
+    m_stack->setObjectName(QStringLiteral("areaCentral"));
+    if (!m_secondary) {
+        m_welcome = new WelcomePage;
+        m_stack->addWidget(m_welcome);
+        connect(m_welcome, &WelcomePage::openFolderRequested, this, &MainWindow::openFolder);
+        connect(m_welcome, &WelcomePage::openCdRequested, this, &MainWindow::openCd);
+        connect(m_welcome, &WelcomePage::openZipRequested, this, &MainWindow::openZip);
+        connect(m_welcome, &WelcomePage::databaseRequested, this, [this]() { openStudyBrowser(0); });
+        connect(m_welcome, &WelcomePage::pacsRequested, this, [this]() { openStudyBrowser(1); });
+        connect(m_welcome, &WelcomePage::openRecentRequested, this, [this](const QStringList& paths) { loadPaths(paths); });
+        connect(m_welcome, &WelcomePage::backRequested, this, [this]() { showWelcome(false); });
+    }
+    m_stack->addWidget(m_gridHost);
+    m_stack->setCurrentWidget(m_welcome ? static_cast<QWidget*>(m_welcome) : m_gridHost);
+    setCentralWidget(m_stack);
 
     for (int i = 0; i < kMaxViewports; ++i) {
         auto* v = new Viewport(m_gridHost);
@@ -1549,6 +1568,13 @@ void MainWindow::buildActions()
     QAction* aOpen = file->addAction(QStringLiteral("Abrir pasta / CD..."), this, &MainWindow::openFolder);
     aOpen->setShortcut(QKeySequence(QStringLiteral("Ctrl+O")));
     file->addAction(QStringLiteral("Abrir arquivos..."), QKeySequence(QStringLiteral("Ctrl+Shift+O")), this, &MainWindow::openFiles);
+    file->addAction(QStringLiteral("Abrir CD/DVD"), this, &MainWindow::openCd)->setObjectName(QStringLiteral("abrir_cd"));
+    file->addAction(QStringLiteral("Abrir .zip..."), this, &MainWindow::openZip)->setObjectName(QStringLiteral("abrir_zip"));
+    if (!m_secondary) {
+        QAction* home = file->addAction(QStringLiteral("Tela inicial"), QKeySequence(QStringLiteral("Alt+Home")), this,
+                                        [this]() { showWelcome(!welcomeVisible()); });
+        home->setObjectName(QStringLiteral("tela_inicial"));
+    }
     file->addSeparator();
     QAction* aDb = file->addAction(QStringLiteral("Banco de exames..."), QKeySequence(QStringLiteral("Ctrl+B")), this,
                                    [this]() { openStudyBrowser(0); });
@@ -2683,6 +2709,64 @@ void MainWindow::openFolder()
     loadPaths({dir});
 }
 
+void MainWindow::showWelcome(bool show)
+{
+    if (!m_welcome)
+        return;
+    if (show) {
+        m_welcome->refresh();
+        m_welcome->setBackVisible(!m_studies.empty());
+        m_stack->setCurrentWidget(m_welcome);
+    } else {
+        m_stack->setCurrentWidget(m_gridHost);
+    }
+}
+
+bool MainWindow::welcomeVisible() const
+{
+    return m_welcome && m_stack->currentWidget() == m_welcome;
+}
+
+void MainWindow::openZip()
+{
+    QSettings s;
+    const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("Abrir exame compactado"),
+                                                      s.value(QStringLiteral("lastDir")).toString(),
+                                                      QStringLiteral("Arquivos .zip (*.zip);;Todos os arquivos (*)"));
+    if (file.isEmpty())
+        return;
+    s.setValue(QStringLiteral("lastDir"), QFileInfo(file).absolutePath());
+    loadPaths({file});
+}
+
+void MainWindow::openCd()
+{
+    // unidades com DICOMDIR na raiz (CD/DVD, pendrive)
+    QStringList found;
+    for (const QStorageInfo& v : QStorageInfo::mountedVolumes()) {
+        if (!v.isValid() || !v.isReady())
+            continue;
+        const QDir root(v.rootPath());
+        if (QFileInfo::exists(root.filePath(QStringLiteral("DICOMDIR"))) ||
+            QFileInfo::exists(root.filePath(QStringLiteral("dicomdir"))))
+            found << v.rootPath();
+    }
+    if (found.size() == 1) {
+        loadPaths(found);
+        return;
+    }
+    if (found.size() > 1) {
+        QMenu menu(this);
+        for (const QString& f : found)
+            menu.addAction(QDir::toNativeSeparators(f))->setData(f);
+        if (QAction* a = menu.exec(QCursor::pos()))
+            loadPaths({a->data().toString()});
+        return;
+    }
+    statusBar()->showMessage(QStringLiteral("Nenhum CD/DVD com DICOMDIR encontrado: escolha a pasta do exame."), 8000);
+    openFolder();
+}
+
 void MainWindow::openFiles()
 {
     QSettings s;
@@ -2734,7 +2818,7 @@ void MainWindow::loadPaths(const QStringList& paths)
     timer->start(100);
 
     auto* watcher = new QFutureWatcher<IndexResult>(this);
-    connect(watcher, &QFutureWatcher<IndexResult>::finished, this, [this, watcher, box]() {
+    connect(watcher, &QFutureWatcher<IndexResult>::finished, this, [this, watcher, box, paths]() {
         const IndexResult r = watcher->result();
         watcher->deleteLater();
         box->deleteLater();
@@ -2758,6 +2842,22 @@ void MainWindow::loadPaths(const QStringList& paths)
             statusBar()->showMessage(r.warnings.first(), 15000);
         const bool wasPrior = m_loadingPrior;
         m_loadingPrior = false;
+        if (!wasPrior && !r.studies.empty() && !m_secondary) {   // exames recentes (tela inicial)
+            const StudyPtr& st = r.studies.front();
+            recent::Entry e;
+            e.paths = recent::compactPaths(paths);
+            e.studyUid = st->studyUid;
+            e.patientName = st->patientName;
+            e.modalities = st->modalities.join(QLatin1Char('/'));
+            e.description = st->studyDescription;
+            if (r.studies.size() > 1)
+                e.description += QStringLiteral(" (+%1 estudo(s))").arg(r.studies.size() - 1);
+            e.studyDate = st->studyDate;
+            e.images = r.dicomImages;
+            recent::add(e);
+            if (m_welcome)
+                m_welcome->refresh();
+        }
         emit loadFinished();
         if (!wasPrior && !r.studies.empty())
             fetchPriorFor(r.studies.front()); // o indexador ordena do mais recente para o mais antigo
@@ -2826,6 +2926,7 @@ void MainWindow::applyPartial(const std::vector<StudyPtr>& studies)
 {
     if (studies.empty())
         return;
+    showWelcome(false);
     if (!m_partialShown) {
         m_partialShown = true;
         onIndexed(studies);   // primeira parte: mostra como se fosse o exame inteiro
@@ -2906,6 +3007,7 @@ void MainWindow::fillEmptyViewports()
 
 void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
 {
+    showWelcome(false);
     // Já há na tela um exame mais recente do mesmo paciente? Então o novo é um "anterior"
     const StudyPtr& first = studies.front();
     StudyPtr newerOpen;

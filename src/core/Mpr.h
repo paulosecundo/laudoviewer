@@ -67,5 +67,8 @@ struct Spec {
 bool parseSeries(const SeriesPtr& series, Spec* spec);   // false se não for série de reconstrução
 bool isVirtualPath(const QString& path);
 std::shared_ptr<FrameList> render(const QString& path, QString* error = nullptr);
+// Cortes finos guardados para as projeções espessas (rolar MIP/MinIP/média só calcula o corte que entra)
+void clearSliceCache();
+size_t sliceCacheCount();
 
 } // namespace mpr

@@ -19,6 +19,7 @@
 #include "ui/MainWindow.h"
 #include "ui/Viewport.h"
 #include <QSignalSpy>
+#include <QElapsedTimer>
 
 // Volume de teste (mm, LPS): fundo 100, esfera de raio 6 com valor 500 centrada em (15, 15, -10),
 // ponto claro (2000) em (5, 5, -3) e ponto escuro (0) em (25, 5, -3).
@@ -438,6 +439,67 @@ private slots:
         QString err;
         QVERIFY(!mpr::render(QStringLiteral("mpr:%1:1:0:0.0:3").arg(id), &err));
         QVERIFY(!err.isEmpty());
+    }
+
+    // Rolar uma espessura: só o corte que entra é calculado (cortes finos em cache) e o resultado é igual à
+    // combinação dos cortes finos
+    void slabScrollSpeed()
+    {
+        const int n = 160, w = 256;
+        auto vol = std::make_shared<Volume>();
+        vol->nx = vol->ny = w;
+        vol->sx = vol->sy = 0.7;
+        vol->row = Vec3(1, 0, 0);
+        vol->col = Vec3(0, 1, 0);
+        vol->normal = Vec3(0, 0, 1);
+        vol->sliceGap = 1;
+        auto src = std::make_shared<SeriesInfo>();
+        src->description = QStringLiteral("sintética");
+        for (int k = 0; k < n; ++k) {
+            auto img = std::make_shared<LoadedImage>();
+            img->width = img->height = w;
+            img->pixels.resize(size_t(w) * w);
+            for (int y = 0; y < w; ++y)
+                for (int x = 0; x < w; ++x)
+                    img->pixels[size_t(y) * w + x] = float((x * 7 + y * 13 + k * 29) % 997);
+            vol->slices.push_back(img);
+            vol->origins.push_back(Vec3(0, 0, k));
+            vol->z.push_back(k);
+            ImageRef r;
+            r.position = Vec3(0, 0, k);
+            src->images.push_back(r);
+        }
+        vol->source = src;
+        const int id = mpr::registerVolume(vol);
+        mpr::clearSliceCache();
+        const SeriesPtr mip = mpr::makeSeries(id, mpr::Plane::Coronal, mpr::Mode::Mip, 15);
+        const SeriesPtr thin = mpr::makeSeries(id, mpr::Plane::Coronal, mpr::Mode::Average, 0);
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(mpr::render(mip->images[100].filePath));
+        const qint64 first = t.nsecsElapsed();
+        t.restart();
+        for (int k = 101; k < 121; ++k)
+            QVERIFY(mpr::render(mip->images[size_t(k)].filePath));
+        const qint64 perStep = t.nsecsElapsed() / 20;
+        qInfo("MIP 15 mm coronal %dx%d: primeira imagem %.1f ms, cada passo da rolagem %.1f ms", w, n, first / 1e6,
+              perStep / 1e6);
+        QVERIFY2(perStep * 3 < first, "rolar deveria custar bem menos que a primeira imagem");
+        QVERIFY(mpr::sliceCacheCount() > 20);
+        // igual ao máximo dos cortes finos da espessura (15 mm / 0,7 mm: k-10 … k+10)
+        auto m = mpr::render(mip->images[110].filePath)->front();
+        std::vector<ImagePtr> thins;
+        for (int s = 100; s <= 120; ++s)
+            thins.push_back(mpr::render(thin->images[size_t(s)].filePath)->front());
+        for (int y : {3, 60, 150})
+            for (int x : {0, 77, 200}) {
+                float best = -1e9f;
+                for (const ImagePtr& ti : thins)
+                    best = std::max(best, ti->valueAt(x, y));
+                QCOMPARE(m->valueAt(x, y), best);
+            }
+        mpr::releaseVolume(id);
+        QCOMPARE(mpr::sliceCacheCount(), size_t(0));
     }
 
     void gantryTilt()

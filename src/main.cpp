@@ -261,6 +261,11 @@ int main(int argc, char* argv[])
         });
     } else if (parser.isSet(shotOpt) && !open3d) {
         const QString out = parser.value(shotOpt);
+        if (paths.isEmpty())   // sem exame: captura a tela inicial
+            QTimer::singleShot(1500, &w, [&w, out]() {
+                w.grab().save(out);
+                QApplication::quit();
+            });
         QObject::connect(&w, &MainWindow::loadFinished, &w, [&w, out]() {
             QTimer::singleShot(2000, &w, [&w, out]() {
                 w.grab().save(out);

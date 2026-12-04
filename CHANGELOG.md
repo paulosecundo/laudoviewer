@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.22.0] — 2026-12-04
+
+- **Tela inicial** quando nenhum exame está aberto: atalhos para abrir pasta, CD/DVD, arquivo .zip, banco de exames e
+  PACS; lista dos **exames recentes** (paciente, modalidade, descrição, data e número de imagens), que reabre com duplo
+  clique; validade da licença e o aviso de uso não médico. Exames que não estão mais disponíveis (CD fora da unidade)
+  aparecem apagados. Respeita *ocultar dados do paciente*.
+  - *Arquivo › Tela inicial* (`Alt+Home`) volta a ela com um exame aberto; **Voltar ao exame** retorna.
+  - Botão direito remove um exame da lista; **Limpar lista** apaga todos.
+- **Arquivo › Abrir CD/DVD:** procura o DICOMDIR nas unidades conectadas e abre direto (com mais de um, pergunta).
+- **Arquivo › Abrir .zip.**
+- **MIP, MinIP e média mais rápidos ao rolar:** os cortes finos que compõem a espessura ficam guardados na memória, e
+  cada passo da rolagem só calcula o corte novo e combina (cerca de 10 vezes mais rápido).
+
 ## [0.21.0] — 2026-12-04
 
 - **Instalador para Windows** (Inno Setup), gerado no CI: instala por usuário, sem pedir administrador, com atalhos

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.21.0 LANGUAGES C CXX)
+project(LaudoViewer VERSION 0.22.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +42,7 @@ set(CORE_SOURCES
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
     src/core/Vertebrae.h src/core/Vertebrae.cpp
+    src/core/RecentStudies.h src/core/RecentStudies.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -53,6 +54,7 @@ set(CORE_SOURCES
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
     src/ui/KeyImages.h src/ui/KeyImages.cpp
     src/ui/LicenseDialog.h src/ui/LicenseDialog.cpp
+    src/ui/WelcomePage.h src/ui/WelcomePage.cpp
     src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp

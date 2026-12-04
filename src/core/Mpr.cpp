@@ -295,10 +295,15 @@ VolumePtr mpr::volume(int id)
     return s_volumes.value(id);
 }
 
+static void dropThinSlices(int volumeId);   // abaixo, junto do cache de cortes finos
+
 void mpr::releaseVolume(int id)
 {
-    QMutexLocker lock(&s_regMutex);
-    s_volumes.remove(id);
+    {
+        QMutexLocker lock(&s_regMutex);
+        s_volumes.remove(id);
+    }
+    dropThinSlices(id);
 }
 
 QString mpr::planeName(Plane p)
@@ -377,10 +382,126 @@ bool mpr::parseSeries(const SeriesPtr& series, Spec* spec)
     return true;
 }
 
+// ---------------------------------------------------------------- cortes finos em cache
+// As projeções espessas (MIP, MinIP, média) combinam os cortes finos do mesmo plano. Os cortes finos ficam guardados:
+// ao rolar uma espessura, só o corte que entra na espessura é calculado; o resto é uma combinação rápida.
+namespace {
+
+using ThinSlice = std::shared_ptr<const std::vector<float>>;   // NaN = fora do volume
+
+struct ThinCache {
+    struct Entry {
+        ThinSlice pixels;
+        quint64 lastUse = 0;
+    };
+    QMutex mutex;
+    QHash<quint64, Entry> entries;
+    size_t bytes = 0;
+    size_t budget = size_t(320) * 1024 * 1024;
+    quint64 tick = 0;
+};
+ThinCache& thinCache()
+{
+    static ThinCache c;
+    return c;
+}
+
+quint64 thinKey(int volumeId, int plane, int k)
+{
+    return (quint64(quint32(volumeId)) << 40) | (quint64(quint32(plane) & 0xFFFFF) << 20) | quint64(quint32(k) & 0xFFFFF);
+}
+
+ThinSlice cachedThin(quint64 key)
+{
+    ThinCache& c = thinCache();
+    QMutexLocker lock(&c.mutex);
+    auto it = c.entries.find(key);
+    if (it == c.entries.end())
+        return nullptr;
+    it->lastUse = ++c.tick;
+    return it->pixels;
+}
+
+void storeThin(quint64 key, const ThinSlice& px)
+{
+    ThinCache& c = thinCache();
+    QMutexLocker lock(&c.mutex);
+    if (c.entries.contains(key))
+        return;
+    c.entries.insert(key, {px, ++c.tick});
+    c.bytes += px->size() * sizeof(float);
+    while (c.bytes > c.budget && c.entries.size() > 1) {
+        auto oldest = c.entries.begin();
+        for (auto it = c.entries.begin(); it != c.entries.end(); ++it)
+            if (it->lastUse < oldest->lastUse)
+                oldest = it;
+        c.bytes -= oldest->pixels->size() * sizeof(float);
+        c.entries.erase(oldest);
+    }
+}
+
+// Corte fino k do plano (amostragem trilinear do volume)
+std::vector<float> computeThin(const Volume& vol, const Geometry& g, int k, bool parallelRows)
+{
+    std::vector<float> px(size_t(g.width) * g.height, std::numeric_limits<float>::quiet_NaN());
+    const Vec3 center = g.origin + g.step * (k * g.ds);
+    auto row = [&](int j) {
+        float* line = px.data() + size_t(j) * g.width;
+        const Vec3 start = center + g.v * (j * g.dv);
+        for (int i = 0; i < g.width; ++i) {
+            bool inside = false;
+            const float val = vol.sample(start + g.u * (i * g.du), &inside);
+            if (inside)
+                line[i] = val;
+        }
+    };
+    if (parallelRows) {
+        std::vector<int> rows(size_t(g.height));
+        std::iota(rows.begin(), rows.end(), 0);
+        QtConcurrent::blockingMap(rows, row);
+    } else {
+        for (int j = 0; j < g.height; ++j)
+            row(j);
+    }
+    return px;
+}
+
+} // namespace
+
+static void dropThinSlices(int volumeId)
+{
+    ThinCache& c = thinCache();
+    QMutexLocker lock(&c.mutex);
+    for (auto it = c.entries.begin(); it != c.entries.end();) {
+        if (int(it.key() >> 40) == volumeId) {
+            c.bytes -= it->pixels->size() * sizeof(float);
+            it = c.entries.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void mpr::clearSliceCache()
+{
+    ThinCache& c = thinCache();
+    QMutexLocker lock(&c.mutex);
+    c.entries.clear();
+    c.bytes = 0;
+}
+
+size_t mpr::sliceCacheCount()
+{
+    ThinCache& c = thinCache();
+    QMutexLocker lock(&c.mutex);
+    return size_t(c.entries.size());
+}
+
 std::shared_ptr<FrameList> mpr::render(const QString& path, QString* error)
 {
     const QStringList p = path.split(QLatin1Char(':'));
-    const VolumePtr vol = p.size() == 6 ? volume(p[1].toInt()) : nullptr;
+    const int volumeId = p.size() == 6 ? p[1].toInt() : -1;
+    const VolumePtr vol = volumeId >= 0 ? volume(volumeId) : nullptr;
     if (!vol) {
         if (error)
             *error = QStringLiteral("Reconstrução indisponível (volume liberado)");
@@ -392,14 +513,34 @@ std::shared_ptr<FrameList> mpr::render(const QString& path, QString* error)
     const int k = p[5].toInt();
     const Geometry g = geometry(*vol, plane);
     const Vec3 center = g.origin + g.step * (k * g.ds);
-    const Vec3 n = g.step;
 
-    // Amostras ao longo da espessura, no máximo a cada meio corte da aquisição
-    const double sampleStep = std::max(0.2, std::min(std::min(vol->sx, vol->sy), vol->sliceGap / 2));
-    const int nSamples = thickness > 0 ? std::max(1, int(std::ceil(thickness / sampleStep))) : 1;
-    std::vector<double> offsets;
-    for (int i = 0; i < nSamples; ++i)
-        offsets.push_back(nSamples == 1 ? 0.0 : -thickness / 2 + thickness * i / (nSamples - 1));
+    // Cortes finos que cobrem a espessura (centro ± metade), no espaçamento do plano
+    int lo = k, hi = k;
+    if (thickness > 0) {
+        const double half = thickness / 2 / g.ds;
+        lo = std::max(0, int(std::ceil(k - half - 1e-6)));
+        hi = std::min(g.count - 1, int(std::floor(k + half + 1e-6)));
+        if (lo > hi)
+            lo = hi = std::clamp(k, 0, g.count - 1);
+    }
+    std::vector<ThinSlice> slabs(size_t(hi - lo + 1));
+    std::vector<int> missing;
+    for (int s = lo; s <= hi; ++s) {
+        slabs[size_t(s - lo)] = cachedThin(thinKey(volumeId, int(plane), s));
+        if (!slabs[size_t(s - lo)])
+            missing.push_back(s);
+    }
+    if (missing.size() == 1) {   // caso comum ao rolar: um corte novo, linhas em paralelo
+        auto px = std::make_shared<const std::vector<float>>(computeThin(*vol, g, missing[0], true));
+        storeThin(thinKey(volumeId, int(plane), missing[0]), px);
+        slabs[size_t(missing[0] - lo)] = px;
+    } else if (!missing.empty()) {   // vários: um corte por núcleo
+        QtConcurrent::blockingMap(missing, [&](int s) {
+            auto px = std::make_shared<const std::vector<float>>(computeThin(*vol, g, s, false));
+            storeThin(thinKey(volumeId, int(plane), s), px);
+            slabs[size_t(s - lo)] = px;   // cada s tem sua posição: sem disputa
+        });
+    }
 
     auto img = std::make_shared<LoadedImage>();
     img->width = g.width;
@@ -408,17 +549,23 @@ std::shared_ptr<FrameList> mpr::render(const QString& path, QString* error)
     std::vector<int> rows(size_t(g.height));
     std::iota(rows.begin(), rows.end(), 0);
     LoadedImage* out = img.get();
+    const float bg = vol->background;
     QtConcurrent::blockingMap(rows, [&](int j) {
         float* line = out->pixels.data() + size_t(j) * g.width;
+        const size_t off = size_t(j) * g.width;
+        if (slabs.size() == 1) {
+            const float* src = slabs[0]->data() + off;
+            for (int i = 0; i < g.width; ++i)
+                line[i] = std::isnan(src[i]) ? bg : src[i];
+            return;
+        }
         for (int i = 0; i < g.width; ++i) {
-            const Vec3 base = center + g.u * (i * g.du) + g.v * (j * g.dv);
             double acc = 0;
             float best = mode == Mode::MinIp ? std::numeric_limits<float>::max() : std::numeric_limits<float>::lowest();
             int hits = 0;
-            for (double off : offsets) {
-                bool inside = false;
-                const float val = vol->sample(base + n * off, &inside);
-                if (!inside)
+            for (const ThinSlice& sl : slabs) {
+                const float val = (*sl)[off + size_t(i)];
+                if (std::isnan(val))
                     continue;
                 ++hits;
                 acc += val;

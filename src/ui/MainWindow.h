@@ -239,6 +239,14 @@ private:
     void toggleMaximize(Viewport* v);
     void openFolder();
     void openFiles();
+    void openZip();
+    void openCd();     // procura um CD/DVD (ou pendrive) com DICOMDIR; senão, escolhe a pasta
+public:
+    // Tela inicial (sem exame aberto): mostrar ou voltar às imagens
+    void showWelcome(bool show);
+    bool welcomeVisible() const;
+    class WelcomePage* welcomePage() const { return m_welcome; }
+private:
     void exportImage();
     void copyImage();
     void showTags();
@@ -265,6 +273,8 @@ private:
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;
     QWidget* m_gridHost = nullptr;
+    class QStackedWidget* m_stack = nullptr;
+    class WelcomePage* m_welcome = nullptr;
     QGridLayout* m_grid = nullptr;
     QVector<Viewport*> m_viewports;
     Viewport* m_active = nullptr;

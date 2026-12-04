@@ -142,6 +142,8 @@ atalhos de plano podem ser trocados em *Arquivo › Atalhos de teclado*.
 | `Alt+2` | MIP (máxima intensidade): vasos, nódulos pulmonares, calcificações |
 | `Alt+3` | MinIP (mínima intensidade): vias aéreas, enfisema |
 | `Alt+4` | média na espessura (reduz ruído) |
+
+A rolagem com espessura reaproveita os cortes finos já calculados, por isso fica fluida mesmo com espessuras grandes.
 | `]` / `[` | aumenta / diminui a espessura (1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60 mm) |
 
 Funciona em qualquer viewport: numa série original (ex.: TC de tórax axial), `]` já faz um MIP no próprio plano de
@@ -326,6 +328,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | Tecla | Ação |
 |---|---|
 | `Ctrl+O` | abrir pasta / CD |
+| `Alt+Home` | tela inicial (atalhos para abrir e exames recentes); de novo volta ao exame |
 | `Ctrl+Shift+O` | abrir arquivos (inclusive exame compactado em .zip) |
 | `Ctrl+B` | banco de exames (exames deste computador) |
 | `Ctrl+I` | importar pasta ou CD para o banco |

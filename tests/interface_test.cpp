@@ -18,6 +18,10 @@
 #include <QDir>
 #include <QDockWidget>
 #include "ui/KeyImages.h"
+#include "ui/WelcomePage.h"
+#include "core/RecentStudies.h"
+#include <QPushButton>
+#include <QLabel>
 #include "ui/MainWindow.h"
 #include <QClipboard>
 #include "ui/ShortcutDialog.h"
@@ -557,6 +561,98 @@ private slots:
         QVERIFY(QRegularExpression(QStringLiteral("^\\d\\d/\\d\\d/\\d{4}$")).match(MainWindow::buildDate()).hasMatch());
         QVERIFY(text.contains(MainWindow::buildDate()));
         QCoreApplication::setApplicationVersion(QString());
+    }
+
+    void recentStudies()
+    {
+        recent::clear();
+        QVERIFY(recent::load().isEmpty());
+        recent::Entry a;
+        a.paths = {QStringLiteral("/exames/a")};
+        a.studyUid = QStringLiteral("1.1");
+        a.patientName = QStringLiteral("PACIENTE A");
+        recent::add(a);
+        recent::Entry b = a;
+        b.paths = {QStringLiteral("/exames/b")};
+        b.studyUid = QStringLiteral("2.2");
+        recent::add(b);
+        QCOMPARE(recent::load().size(), 2);
+        QCOMPARE(recent::load()[0].studyUid, QStringLiteral("2.2"));   // mais recente primeiro
+        recent::add(a);   // reabrir o mesmo exame: sobe para o topo sem repetir
+        QCOMPARE(recent::load().size(), 2);
+        QCOMPARE(recent::load()[0].studyUid, QStringLiteral("1.1"));
+        QVERIFY(recent::load()[0].openedAt.isValid());
+        for (int i = 0; i < 20; ++i) {
+            recent::Entry e;
+            e.paths = {QStringLiteral("/x/%1").arg(i)};
+            recent::add(e);
+        }
+        QCOMPARE(recent::load().size(), recent::kMaxEntries);
+        recent::remove(0);
+        QCOMPARE(recent::load()[0].paths, QStringList{QStringLiteral("/x/18")});
+        QVERIFY(!recent::available(recent::load()[0]));
+        // muitos arquivos: guarda a pasta comum
+        QStringList files;
+        for (int i = 0; i < 30; ++i)
+            files << QStringLiteral("/biblioteca/PAC/estudo/s%1/im%2.dcm").arg(i % 3).arg(i);
+        QCOMPARE(recent::compactPaths(files), QStringList{QStringLiteral("/biblioteca/PAC/estudo")});
+        QCOMPARE(recent::compactPaths(files.mid(0, 3)), files.mid(0, 3));
+        recent::clear();
+    }
+
+    void welcomeScreen()
+    {
+        recent::clear();
+        MainWindow w;
+        w.resize(1100, 760);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QVERIFY(w.welcomeVisible());
+        WelcomePage* page = w.welcomePage();
+        QVERIFY(page && page->isVisible());
+        for (const char* name : {"inicioPasta", "inicioCd", "inicioZip", "inicioBanco", "inicioPacs"})
+            QVERIFY2(page->findChild<QToolButton*>(QLatin1String(name)), name);
+        QVERIFY(page->findChild<QLabel*>(QStringLiteral("avisoInicial"))->text().contains(QStringLiteral("ANVISA")));
+        QVERIFY(!page->recentList()->isVisible());   // lista vazia: mensagem no lugar
+        QVERIFY(!w.activeViewport()->isVisible());
+
+        // abrir um exame: a tela inicial dá lugar às imagens e o exame entra nos recentes
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.path()});
+        QVERIFY(loaded.wait(20000));
+        QVERIFY(!w.welcomeVisible());
+        QTRY_VERIFY(w.activeViewport()->isVisible());
+        const auto list = recent::load();
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(list[0].paths, QStringList{m_dir.path()});
+        QCOMPARE(list[0].images, 55);
+        QVERIFY(!list[0].studyUid.isEmpty());
+
+        // Arquivo › Tela inicial: mostra os recentes e "Voltar ao exame"
+        auto* home = w.findChild<QAction*>(QStringLiteral("tela_inicial"));
+        QVERIFY(home);
+        home->trigger();
+        QVERIFY(w.welcomeVisible());
+        QCOMPARE(page->recentList()->topLevelItemCount(), 1);
+        QCOMPARE(page->recentList()->topLevelItem(0)->text(4), QStringLiteral("55"));
+        auto* back = page->findChild<QPushButton*>(QStringLiteral("voltarExame"));
+        QVERIFY(back && back->isVisible());
+        back->click();
+        QVERIFY(!w.welcomeVisible());
+        // reabrir pelo recente: pede para carregar os mesmos caminhos
+        w.showWelcome(true);
+        QSignalSpy reopen(page, &WelcomePage::openRecentRequested);
+        emit page->recentList()->itemActivated(page->recentList()->topLevelItem(0), 0);
+        QCOMPARE(reopen.size(), 1);
+        QCOMPARE(reopen[0][0].toStringList(), QStringList{m_dir.path()});
+        QVERIFY(loaded.wait(20000));
+        QVERIFY(!w.welcomeVisible());
+        // dados do paciente ocultos também na lista
+        appSettings().hidePatientData = true;
+        page->refresh();
+        QCOMPARE(page->recentList()->topLevelItem(0)->text(0), QStringLiteral("(dados ocultos)"));
+        appSettings().hidePatientData = false;
+        recent::clear();
     }
 
     void keyImages()

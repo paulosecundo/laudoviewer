@@ -76,6 +76,13 @@
 - [ ] Assinatura de código do instalador (evita o aviso do SmartScreen; exige certificado pago)
 - [ ] Atualização automática (avisar quando houver versão nova)
 
+## Interface
+
+- [x] Tela inicial com atalhos para abrir e exames recentes (v0.22)
+- [x] Abrir CD/DVD procurando o DICOMDIR nas unidades (v0.22)
+- [x] Rolagem rápida em MIP/MinIP/média (cache de cortes finos) (v0.22)
+- [ ] Sobreposição de textos em quadros estreitos (evitar textos encavalados)
+
 ## Fase 5: laudo e inteligência
 
 - [ ] Modelos de laudo com macros
