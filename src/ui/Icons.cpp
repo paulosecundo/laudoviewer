@@ -282,6 +282,24 @@ const std::map<QString, Draw>& table()
              p.drawPath(left);
              p.drawPath(right);
          }},
+        {QStringLiteral("lesion"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Lesão irregular com eixo longo e eixo curto perpendicular
+             QPainterPath les;
+             les.moveTo(5, 12);
+             les.cubicTo(5, 6, 11, 4.5, 15, 5.5);
+             les.cubicTo(20, 6.5, 20.5, 11, 19.5, 14);
+             les.cubicTo(18.5, 18, 13, 19.5, 9.5, 18.5);
+             les.cubicTo(6, 17.5, 5, 15, 5, 12);
+             les.closeSubpath();
+             QColor fill = a;
+             fill.setAlpha(90);
+             p.fillPath(les, fill);
+             p.setPen(QPen(a, 1.4));
+             p.drawPath(les);
+             p.setPen(QPen(fg, 1.6, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(6, 14.5), QPointF(19, 8.5));
+             p.drawLine(QPointF(11, 8), QPointF(13.6, 15.5));
+         }},
         {QStringLiteral("liver"), [](QPainter& p, const QColor&, const QColor& a) {
              // Silhueta do fígado (lobo direito grande à esquerda da imagem) com a linha de ressecção
              QPainterPath liver;

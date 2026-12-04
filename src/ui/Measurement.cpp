@@ -194,6 +194,7 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
     default:
         break;
     }
+    out << m.extra;
     return out;
 }
 

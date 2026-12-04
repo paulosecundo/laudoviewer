@@ -20,6 +20,7 @@
 #include "core/DicomIndexer.h"
 #include "core/DicomUtils.h"
 #include "core/ImageCache.h"
+#include "core/LesionMeasure.h"
 #include "core/Mpr.h"
 #include "core/Settings.h"
 
@@ -277,8 +278,129 @@ LiverVolumetryDialog* MainWindow::liverDialog() const
     return m_liverDialog.data();
 }
 
+bool MainWindow::lesionToolArmed() const
+{
+    return m_lesionArmed;
+}
+
+void MainWindow::setLesionToolArmed(bool on)
+{
+    if (on && m_liverDialog) {
+        statusBar()->showMessage(QStringLiteral("Feche a volumetria hepática para medir lesões."), 6000);
+        on = false;
+    }
+    if (m_lesionAction) {
+        const QSignalBlocker b(m_lesionAction);
+        m_lesionAction->setChecked(on);
+    }
+    if (on == m_lesionArmed)
+        return;
+    m_lesionArmed = on;
+    if (!on) {
+        Viewport::setMouseHook(nullptr);
+        for (Viewport* v : Viewport::all())
+            v->unsetCursor();
+        return;
+    }
+    for (Viewport* v : Viewport::all())
+        v->setCursor(Qt::CrossCursor);
+    Viewport::setMouseHook([this](Viewport& v, QMouseEvent* e) {
+        if (e->type() != QEvent::MouseButtonPress)
+            return false;
+        if (e->button() != Qt::LeftButton) {   // botão direito cancela
+            QTimer::singleShot(0, this, [this]() { setLesionToolArmed(false); });
+            return true;
+        }
+        Vec3 seed;
+        if (!v.worldAt(e->position().toPoint(), seed)) {
+            statusBar()->showMessage(QStringLiteral("Esta imagem não tem geometria para medir a lesão."), 6000);
+            return true;
+        }
+        QPointer<Viewport> vp(&v);
+        QTimer::singleShot(0, this, [this, vp, seed]() {   // fora do evento do mouse (o gancho é trocado)
+            setLesionToolArmed(false);
+            if (vp)
+                measureLesionAt(vp, seed);
+        });
+        return true;
+    });
+    statusBar()->showMessage(QStringLiteral("Medição de lesão: clique no centro da lesão (botão direito cancela)."), 8000);
+}
+
+void MainWindow::measureLesionAt(Viewport* v, const Vec3& seed)
+{
+    const SeriesPtr series = v ? v->series() : nullptr;
+    if (!series) {
+        emit lesionMeasured(false, QStringLiteral("Nenhuma série no quadro."));
+        return;
+    }
+    QPointer<Viewport> vp(v);
+    const double maxDiam = m_lesionMaxDiameter;
+    auto run = [this, vp, seed, maxDiam](VolumePtr vol) {
+        if (!vol) {
+            emit lesionMeasured(false, QStringLiteral("Não foi possível montar o volume da série."));
+            return;
+        }
+        statusBar()->showMessage(QStringLiteral("Medindo a lesão..."));
+        using Out = lesion::Result;
+        auto* watcher = new QFutureWatcher<Out>(this);
+        connect(watcher, &QFutureWatcher<Out>::finished, this, [this, watcher, vol, vp]() {
+            const Out r = watcher->result();
+            watcher->deleteLater();
+            auto fail = [this](const QString& msg) {
+                statusBar()->showMessage(msg, 10000);
+                emit lesionMeasured(false, msg);
+            };
+            if (!r.ok)
+                return fail(r.error);
+            // imagem original do corte de maior diâmetro
+            const SeriesPtr src = vol->source;
+            int refIndex = -1;
+            if (src)
+                for (size_t i = 0; i < src->images.size(); ++i) {
+                    const ImageRef& ref = src->images[i];
+                    if (ref.hasPosition && (ref.position - vol->origins[r.bestSlice]).length() < 0.05) {
+                        refIndex = int(i);
+                        break;
+                    }
+                }
+            if (refIndex < 0)
+                return fail(QStringLiteral("Não encontrei a imagem original do corte medido."));
+            const LoadedImage& img = *vol->slices[r.bestSlice];
+            Measurement m(Tool::Bidimensional, {r.longA, r.longB, r.shortA, r.shortB});
+            m.extra = lesion::describe(r, src->modality == QLatin1String("CT") ? QStringLiteral("HU") : QString());
+            m.outline = QVector<QLineF>(r.outline.begin(), r.outline.end());
+            m.context = QStringLiteral("S%1 Im %2").arg(src->seriesNumber).arg(refIndex + 1);
+            if (!src->description.isEmpty())
+                m.context += QStringLiteral(" (") + src->description + QLatin1Char(')');
+            m.context += QStringLiteral(" · lesão");
+            m.summary = measure::describe(m, img);
+            m.diametersMm = measure::diameters(m, img);
+            MeasurementStore::add(src->images[refIndex].key(), m);
+            if (vp && vp->series() && vp->series()->seriesUid == src->seriesUid)
+                vp->scrollToPosition(vol->origins[r.bestSlice] + vol->row * (vol->nx * vol->sx / 2) +
+                                     vol->col * (vol->ny * vol->sy / 2));
+            Viewport::updateAll();
+            const QString text = m.summary.join(QStringLiteral("; "));
+            statusBar()->showMessage(QStringLiteral("Lesão: ") + text, 15000);
+            emit lesionMeasured(true, text);
+        });
+        lesion::Params p;
+        p.seed = seed;
+        p.maxDiameterMm = maxDiam;
+        watcher->setFuture(QtConcurrent::run([vol, p]() { return lesion::measure(*vol, p); }));
+    };
+    mpr::Spec spec;
+    if (mpr::parseSeries(series, &spec)) {   // reconstrução: usa o volume de origem
+        run(mpr::volume(spec.volumeId));
+        return;
+    }
+    withVolume(series, [run](int id) { run(mpr::volume(id)); });
+}
+
 void MainWindow::openLiverVolumetry()
 {
+    setLesionToolArmed(false);
     if (!m_liverDialog) {
         auto provider = [this](const SeriesPtr& series, std::function<void(VolumePtr)> done) {
             SeriesPtr src = series;
@@ -1316,6 +1438,13 @@ void MainWindow::buildActions()
                                        this, &MainWindow::openLiverVolumetry);
     aLiver->setObjectName(QStringLiteral("volumetria_hepatica"));
     aLiver->setIcon(icons::get(QStringLiteral("liver")));
+    m_lesionAction = recon->addAction(QStringLiteral("Medir lesão (automático: volume e diâmetros)"));
+    m_lesionAction->setObjectName(QStringLiteral("lesao_automatica"));
+    m_lesionAction->setShortcut(QKeySequence(QStringLiteral("Shift+L")));
+    m_lesionAction->setCheckable(true);
+    m_lesionAction->setIcon(icons::get(QStringLiteral("lesion")));
+    m_lesionAction->setIconText(QStringLiteral("Lesão"));
+    connect(m_lesionAction, &QAction::toggled, this, &MainWindow::setLesionToolArmed);
     recon->addSeparator();
     recon->addAction(QStringLiteral("Aumentar espessura"), QKeySequence(QStringLiteral("]")), this,
                      [this]() { stepSlabThickness(+1); });
@@ -1398,6 +1527,7 @@ void MainWindow::buildActions()
     reconBtn->hide();
     tb->addAction(a3d);
     tb->addAction(aLiver);
+    tb->addAction(m_lesionAction);
     tb->addSeparator();
     tb->addAction(aSettings);
 

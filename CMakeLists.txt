@@ -39,6 +39,7 @@ set(CORE_SOURCES
     src/core/Perfusion.h         src/core/Perfusion.cpp
     src/core/ZipArchive.h        src/core/ZipArchive.cpp
     src/core/LiverVolumetry.h    src/core/LiverVolumetry.cpp
+    src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -103,6 +104,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(liver_test tests/liver_test.cpp tests/TestDicom.h)
     target_link_libraries(liver_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME liver_test COMMAND liver_test)
+    add_executable(lesion_test tests/lesion_test.cpp tests/TestDicom.h)
+    target_link_libraries(lesion_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME lesion_test COMMAND lesion_test)
     add_executable(interface_test tests/interface_test.cpp tests/TestDicom.h)
     target_link_libraries(interface_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME interface_test COMMAND interface_test)

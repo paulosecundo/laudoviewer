@@ -1,4 +1,5 @@
 #pragma once
+#include <QLineF>
 #include <QHash>
 #include <QObject>
 #include <QPointF>
@@ -27,6 +28,8 @@ struct Measurement {
     QString context;              // ex.: "S2 Im 12"
     QStringList summary;          // texto da medida
     std::vector<double> diametersMm; // distância (1) ou eixos da bidimensional (2)
+    QStringList extra;            // linhas a mais no rótulo (ex.: volume da medição automática de lesão)
+    QVector<QLineF> outline;      // contorno desenhado junto (pixels da imagem)
 };
 
 namespace measure {

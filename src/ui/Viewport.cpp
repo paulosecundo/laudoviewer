@@ -950,6 +950,15 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         break;
     }
     case Tool::Bidimensional:
+        if (!m.outline.isEmpty()) {   // contorno da lesão (medição automática)
+            QPen op(QColor(255, 140, 0), 1.2);
+            op.setCosmetic(true);
+            p.save();
+            p.setPen(op);
+            p.setTransform(t);
+            p.drawLines(m.outline);
+            p.restore();
+        }
         p.drawLine(s[0], s[1]);
         if (s.size() >= 4)
             p.drawLine(s[2], s[3]);

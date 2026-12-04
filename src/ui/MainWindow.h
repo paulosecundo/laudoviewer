@@ -94,6 +94,12 @@ public:
     // Volumetria hepática (TC): janela não modal com segmentação, pincel e plano de ressecção
     void openLiverVolumetry();
     class LiverVolumetryDialog* liverDialog() const;
+    // Medição automática de lesão: arma a ferramenta (o próximo clique numa imagem marca o centro da lesão)
+    void setLesionToolArmed(bool on);
+    bool lesionToolArmed() const;
+    // Mede a lesão em torno de 'seed' na série do viewport v (assíncrono: emite lesionMeasured)
+    void measureLesionAt(Viewport* v, const Vec3& seed);
+    void setLesionMaxDiameter(double mm) { m_lesionMaxDiameter = mm; }
     // Espessura e modo da reconstrução no viewport ativo (converte a série original no "plano original").
     void setSlab(int mode, double thicknessMm);
     void stepSlabThickness(int direction);
@@ -135,6 +141,7 @@ signals:
     void adcReady(bool ok, const QString& error);
     void curveReady(EnhancementCurveDialog* dialog, const QString& error);
     void dceSeriesReady(int count, const QString& error);
+    void lesionMeasured(bool ok, const QString& text);
 
 protected:
     void dragEnterEvent(QDragEnterEvent*) override;
@@ -245,6 +252,9 @@ private:   // leitura em andamento já mostrada na tela
     bool m_fetchingPrior = false;
     bool m_loadingPrior = false;
     QPointer<class LiverVolumetryDialog> m_liverDialog;
+    QAction* m_lesionAction = nullptr;
+    bool m_lesionArmed = false;
+    double m_lesionMaxDiameter = 80;
     QHash<QString, int> m_volumes;  // série de origem → volume registrado no MPR
     bool m_buildingVolume = false;
 
