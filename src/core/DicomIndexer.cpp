@@ -1,4 +1,5 @@
 #include "DicomIndexer.h"
+#include <QElapsedTimer>
 #include "ZipArchive.h"
 #include "EnhancedFrames.h"
 #include "MrMetadata.h"
@@ -16,11 +17,16 @@
 using namespace dicomutil;
 
 QStringList DicomIndexer::collectFiles(const QStringList& paths, QStringList* warnings, bool* fromZip,
-                                      std::atomic<bool>* cancel)
+                                      std::atomic<bool>* cancel, const std::function<void(const QString&)>& onFile)
 {
     QStringList files;
+    auto add = [&](const QString& f) {
+        files << f;
+        if (onFile)
+            onFile(f);
+    };
     auto addZip = [&](const QString& zip) {
-        const ziparchive::Result r = ziparchive::extractToTemp(zip, cancel);
+        const ziparchive::Result r = ziparchive::extractToTemp(zip, cancel, onFile);
         const QString name = QFileInfo(zip).fileName();
         if (!r.error.isEmpty() && warnings)
             *warnings << r.error;
@@ -40,13 +46,13 @@ QStringList DicomIndexer::collectFiles(const QStringList& paths, QStringList* wa
                 if (f.endsWith(QLatin1String(".zip"), Qt::CaseInsensitive) && ziparchive::isZip(f))
                     addZip(f);
                 else
-                    files << f;
+                    add(f);
             }
         } else if (fi.isFile()) {
             if (ziparchive::isZip(p))
                 addZip(fi.absoluteFilePath());
             else
-                files << fi.absoluteFilePath();
+                add(fi.absoluteFilePath());
         }
     }
     return files;
@@ -76,17 +82,61 @@ static void guessMammoView(const QString& text, ImageRef& ref)
         ref.viewPosition = m.captured(2).toUpper();
 }
 
-IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* progress, std::atomic<bool>* cancel)
+void DicomIndexer::finalize(std::vector<StudyPtr>& studyOrder)
+{
+    for (const StudyPtr& st : studyOrder) {
+        splitRepeatedPositions(*st);
+        for (const SeriesPtr& s : st->series)
+            sortSeries(*s);
+        std::sort(st->series.begin(), st->series.end(), [](const SeriesPtr& a, const SeriesPtr& b) {
+            return a->seriesNumber < b->seriesNumber;
+        });
+    }
+    std::stable_sort(studyOrder.begin(), studyOrder.end(), [](const StudyPtr& a, const StudyPtr& b) {
+        return a->studyDate + a->studyTime > b->studyDate + b->studyTime; // mais recente primeiro
+    });
+}
+
+IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* progress, std::atomic<bool>* cancel,
+                                const PartialFn& partial, int intervalMs)
+{
+    int i = 0;
+    return index([&](QString* p) {
+        if (i >= files.size())
+            return false;
+        *p = files[i++];
+        return true;
+    }, progress, cancel, partial, intervalMs);
+}
+
+IndexResult DicomIndexer::index(const NextFileFn& next, std::atomic<int>* progress, std::atomic<bool>* cancel,
+                                const PartialFn& partial, int intervalMs)
 {
     IndexResult result;
+    QElapsedTimer sinceSnapshot;
+    sinceSnapshot.start();
     QHash<QString, StudyPtr> studies;
     QHash<QString, SeriesPtr> series;
     std::vector<StudyPtr> studyOrder;
     QSet<QString> seenInstances; // evita duplicatas (mesmo exame em CD e pasta, cópias comprimidas)
 
-    for (const QString& path : files) {
+    QString path;
+    while (next(&path)) {
         if (cancel && cancel->load())
             break;
+        if (partial && sinceSnapshot.elapsed() >= intervalMs && !studyOrder.empty()) {
+            // cópia independente: a leitura continua alterando as originais
+            std::vector<StudyPtr> snap;
+            for (const StudyPtr& st : studyOrder) {
+                auto c = std::make_shared<StudyInfo>(*st);
+                for (SeriesPtr& s : c->series)
+                    s = std::make_shared<SeriesInfo>(*s);
+                snap.push_back(c);
+            }
+            finalize(snap);
+            partial(std::move(snap));
+            sinceSnapshot.restart();
+        }
         if (progress)
             ++(*progress);
         ++result.filesScanned;
@@ -236,17 +286,7 @@ IndexResult DicomIndexer::index(const QStringList& files, std::atomic<int>* prog
         }
     }
 
-    for (const StudyPtr& st : studyOrder) {
-        splitRepeatedPositions(*st);
-        for (const SeriesPtr& s : st->series)
-            sortSeries(*s);
-        std::sort(st->series.begin(), st->series.end(), [](const SeriesPtr& a, const SeriesPtr& b) {
-            return a->seriesNumber < b->seriesNumber;
-        });
-    }
-    std::stable_sort(studyOrder.begin(), studyOrder.end(), [](const StudyPtr& a, const StudyPtr& b) {
-        return a->studyDate + a->studyTime > b->studyDate + b->studyTime; // mais recente primeiro
-    });
+    finalize(studyOrder);
     result.studies = studyOrder;
     return result;
 }

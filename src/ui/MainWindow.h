@@ -130,6 +130,7 @@ signals:
     // Busca automática do exame anterior no PACS terminou (studyUid vazio = nada baixado)
     void priorFetchFinished(const QString& studyUid, const QString& message);
     void mprReady(bool ok, const QString& error);
+    void partialLoaded();   // parte do exame mostrada durante a leitura
     void volume3DReady(Volume3DWindow* window, const QString& error);
     void adcReady(bool ok, const QString& error);
     void curveReady(EnhancementCurveDialog* dialog, const QString& error);
@@ -218,6 +219,14 @@ private:
     QVector<Viewport*> syncViewports() const;   // quadros visíveis de todas as janelas
     void rebuildLinksLocal();
     bool m_loading = false;
+    bool m_partialShown = false;
+    static inline int s_partialIntervalMs = 400;
+public:
+    static void setPartialInterval(int ms) { s_partialIntervalMs = ms; }   // testes
+private:   // leitura em andamento já mostrada na tela
+    void applyPartial(const std::vector<StudyPtr>& studies);
+    void mergeStudies(const std::vector<StudyPtr>& studies);
+    void fillEmptyViewports();
     QLabel* m_cursorLabel = nullptr;
     QActionGroup* m_toolGroup = nullptr;
     QAction* m_syncAction = nullptr;

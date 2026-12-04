@@ -62,6 +62,32 @@ void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int ind
     emit imageChanged(this);
 }
 
+void Viewport::updateSeries(const StudyPtr& study, const SeriesPtr& series)
+{
+    if (!series)
+        return;
+    const QString key = currentRef() ? currentRef()->key() : QString();
+    const bool wasEmpty = imageCount() == 0;
+    m_study = study;
+    m_series = series;
+    int idx = -1;
+    if (!key.isEmpty())
+        for (int i = 0; i < imageCount(); ++i)
+            if (m_series->images[i].key() == key) {
+                idx = i;
+                break;
+            }
+    const bool found = idx >= 0;
+    if (!found)
+        idx = std::clamp(m_index, 0, std::max(0, imageCount() - 1));
+    const bool changed = !found || wasEmpty;
+    m_index = idx;
+    if (changed || !m_image)
+        loadCurrent();
+    update();
+    emit imageChanged(this);
+}
+
 void Viewport::clear()
 {
     m_cine.stop();

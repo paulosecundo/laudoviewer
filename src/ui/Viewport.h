@@ -17,6 +17,8 @@ public:
 
     void setSeries(const StudyPtr& study, const SeriesPtr& series, int index = -1);
     void clear();
+    // Mesma série com mais imagens (leitura em andamento): mantém a imagem atual, a janela e o zoom
+    void updateSeries(const StudyPtr& study, const SeriesPtr& series);
     SeriesPtr series() const { return m_series; }
     StudyPtr study() const { return m_study; }
     ImagePtr currentImage() const { return m_image; }

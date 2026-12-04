@@ -85,7 +85,8 @@ bool ziparchive::isZip(const QString& path)
     return head == QByteArray("PK\x03\x04", 4) || head == QByteArray("PK\x05\x06", 4);
 }
 
-ziparchive::Result ziparchive::extract(const QString& zipPath, const QString& destDir, std::atomic<bool>* cancel)
+ziparchive::Result ziparchive::extract(const QString& zipPath, const QString& destDir, std::atomic<bool>* cancel,
+                                      const FileFn& onFile)
 {
     Result r;
     QFile f(zipPath);
@@ -212,11 +213,13 @@ ziparchive::Result ziparchive::extract(const QString& zipPath, const QString& de
             continue;
         }
         r.files << QFileInfo(outPath).absoluteFilePath();
+        if (onFile)
+            onFile(r.files.last());
     }
     return r;
 }
 
-ziparchive::Result ziparchive::extractToTemp(const QString& zipPath, std::atomic<bool>* cancel)
+ziparchive::Result ziparchive::extractToTemp(const QString& zipPath, std::atomic<bool>* cancel, const FileFn& onFile)
 {
     // As pastas ficam vivas até o programa fechar (as imagens são lidas sob demanda)
     static std::mutex mutex;
@@ -228,7 +231,7 @@ ziparchive::Result ziparchive::extractToTemp(const QString& zipPath, std::atomic
         r.error = QStringLiteral("Não foi possível criar a pasta temporária para o zip");
         return r;
     }
-    Result r = extract(zipPath, dir->path(), cancel);
+    Result r = extract(zipPath, dir->path(), cancel, onFile);
     std::lock_guard<std::mutex> lock(mutex);
     dirs.push_back(std::move(dir));
     return r;

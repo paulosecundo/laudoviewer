@@ -334,6 +334,39 @@ private slots:
         w.setTool(Tool::WindowLevel);
     }
 
+    void progressiveLoading()
+    {
+        MainWindow::setPartialInterval(0);   // uma parte a cada arquivo (a interface descarta as que se acumulam)
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy partial(&w, &MainWindow::partialLoaded);
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        int imagesAtFirstPartial = -1;
+        connect(&w, &MainWindow::partialLoaded, this, [&]() {
+            if (imagesAtFirstPartial < 0 && w.activeViewport()->series())
+                imagesAtFirstPartial = w.activeViewport()->imageCount();
+        });
+        w.loadPaths({m_dir.path()});
+        QVERIFY(loaded.wait(20000));
+        MainWindow::setPartialInterval(400);
+        QVERIFY(partial.count() >= 1);
+        QVERIFY2(imagesAtFirstPartial > 0 && imagesAtFirstPartial < 40, qPrintable(QString::number(imagesAtFirstPartial)));
+        Viewport* v = w.activeViewport();
+        QTRY_VERIFY(v->currentImage());
+        QCOMPARE(v->imageCount(), 40);   // série completa no fim, no mesmo quadro
+        int listed = -1;
+        for (int i = 0; i < w.seriesBrowser()->topLevelItemCount(); ++i)
+            for (int j = 0; j < w.seriesBrowser()->topLevelItem(i)->childCount(); ++j) {
+                QTreeWidgetItem* it = w.seriesBrowser()->topLevelItem(i)->child(j);
+                if (it->data(0, Qt::UserRole).toString() == v->series()->seriesUid)
+                    listed = it->data(0, Qt::UserRole + 1).toInt();
+            }
+        QCOMPARE(listed, 40);   // número de imagens atualizado na lista
+        QTRY_VERIFY(!w.findChild<QWidget*>(QStringLiteral("progressoLeitura")));   // barra de progresso some
+    }
+
     void secondWindow()
     {
         MainWindow w;

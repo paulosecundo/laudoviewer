@@ -1,4 +1,8 @@
 #include "MainWindow.h"
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
 #include "Volume3DWindow.h"
 #include "core/VolumeRender.h"
 #include "core/Diffusion.h"
@@ -29,6 +33,7 @@
 #include <QFutureWatcher>
 #include <QGridLayout>
 #include <QLabel>
+#include <QProgressBar>
 #include <QSlider>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -1590,26 +1595,7 @@ void MainWindow::chooseLayout(int rows, int cols)
     m_maximized = false;
     setLayoutGrid(rows, cols);
     // Quadros novos vazios recebem as séries do exame ativo que ainda não estão na tela, na ordem da lista
-    const StudyPtr study = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
-    if (!study)
-        return;
-    QSet<QString> shown;
-    for (Viewport* v : visibleViewports())
-        if (v->series())
-            shown.insert(v->series()->seriesUid);
-    auto next = study->series.begin();
-    for (Viewport* v : visibleViewports()) {
-        if (v->series())
-            continue;
-        while (next != study->series.end()
-               && (shown.contains((*next)->seriesUid) || (*next)->seriesUid.contains(QLatin1Char(':'))))
-            ++next;   // pula as já exibidas e as calculadas (MPR, mapas)
-        if (next == study->series.end())
-            break;
-        v->setSeries(study, *next, int((*next)->images.size()) / 2);
-        shown.insert((*next)->seriesUid);
-    }
-    rebuildLinks();
+    fillEmptyViewports();
 }
 
 // ---------------------------------------------------------------- layout e viewports (grade)
@@ -1883,41 +1869,60 @@ void MainWindow::loadPaths(const QStringList& paths)
     if (m_loading || paths.isEmpty())
         return;
     m_loading = true;
+    m_partialShown = false;
     statusBar()->showMessage(QStringLiteral("Procurando arquivos..."));
 
     auto progress = std::make_shared<std::atomic<int>>(0);
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     auto total = std::make_shared<std::atomic<int>>(0);
+    auto busy = std::make_shared<std::atomic<bool>>(false);   // uma leitura parcial por vez na fila da interface
 
-    auto* dlg = new QProgressDialog(QStringLiteral("Lendo arquivos DICOM..."), QStringLiteral("Cancelar"), 0, 0, this);
-    dlg->setWindowModality(Qt::WindowModal);
-    dlg->setMinimumDuration(500);
-    dlg->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dlg, &QProgressDialog::canceled, this, [cancel]() { cancel->store(true); });
-
-    auto* timer = new QTimer(dlg);
-    connect(timer, &QTimer::timeout, dlg, [dlg, progress, total]() {
+    // Progresso na barra de status (não bloqueia: as imagens já lidas podem ser vistas durante a leitura)
+    auto* box = new QWidget;
+    box->setObjectName(QStringLiteral("progressoLeitura"));
+    auto* lay = new QHBoxLayout(box);
+    lay->setContentsMargins(0, 0, 0, 0);
+    auto* bar = new QProgressBar;
+    bar->setMaximumWidth(220);
+    bar->setMaximumHeight(16);
+    bar->setRange(0, 0);
+    bar->setFormat(QStringLiteral("Lendo %v de %m"));
+    bar->setTextVisible(true);
+    auto* stop = new QToolButton;
+    stop->setText(QStringLiteral("Cancelar"));
+    stop->setAutoRaise(true);
+    lay->addWidget(bar);
+    lay->addWidget(stop);
+    statusBar()->addPermanentWidget(box);
+    connect(stop, &QToolButton::clicked, box, [cancel]() { cancel->store(true); });
+    auto* timer = new QTimer(box);
+    connect(timer, &QTimer::timeout, box, [bar, progress, total]() {
         if (total->load() > 0) {
-            dlg->setMaximum(total->load());
-            dlg->setValue(progress->load());
+            bar->setMaximum(total->load());
+            bar->setValue(progress->load());
         }
     });
     timer->start(100);
 
     auto* watcher = new QFutureWatcher<IndexResult>(this);
-    connect(watcher, &QFutureWatcher<IndexResult>::finished, this, [this, watcher, dlg]() {
+    connect(watcher, &QFutureWatcher<IndexResult>::finished, this, [this, watcher, box]() {
         const IndexResult r = watcher->result();
         watcher->deleteLater();
-        dlg->close();
+        box->deleteLater();
         m_loading = false;
         statusBar()->showMessage(QStringLiteral("%1 arquivos lidos, %2 imagens em %3 estudo(s)")
                                      .arg(r.filesScanned).arg(r.dicomImages).arg(r.studies.size()), 8000);
+        const bool shown = m_partialShown;
+        m_partialShown = false;
         if (r.studies.empty())
             QMessageBox::information(this, QStringLiteral("LaudoViewer"),
                                      QStringLiteral("Nenhuma imagem DICOM encontrada.")
                                          + (r.warnings.isEmpty() ? QString()
                                                                  : QStringLiteral("\n\n") + r.warnings.mid(0, 5).join(QLatin1Char('\n'))));
-        else
+        else if (shown) {
+            mergeStudies(r.studies);   // completa o que já está na tela
+            fillEmptyViewports();
+        } else
             onIndexed(r.studies);
         if (!r.studies.empty() && !r.warnings.isEmpty())
             statusBar()->showMessage(r.warnings.first(), 15000);
@@ -1927,14 +1932,146 @@ void MainWindow::loadPaths(const QStringList& paths)
         if (!wasPrior && !r.studies.empty())
             fetchPriorFor(r.studies.front()); // o indexador ordena do mais recente para o mais antigo
     });
-    watcher->setFuture(QtConcurrent::run([paths, progress, cancel, total]() {
-        QStringList warnings;
-        const QStringList files = DicomIndexer::collectFiles(paths, &warnings, nullptr, cancel.get());
-        total->store(int(files.size()));
-        IndexResult r = DicomIndexer::index(files, progress.get(), cancel.get());
-        r.warnings = warnings;
+    QPointer<MainWindow> self(this);
+    auto onPartial = [self, busy](std::vector<StudyPtr> snap) {
+        if (busy->exchange(true))
+            return;   // a interface ainda não mostrou a anterior: pula esta
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, busy, snap = std::move(snap)]() {
+                if (self && self->m_loading)
+                    self->applyPartial(snap);
+                busy->store(false);
+            },
+            Qt::QueuedConnection);
+    };
+    const int interval = s_partialIntervalMs;
+    watcher->setFuture(QtConcurrent::run([paths, progress, cancel, total, onPartial, interval]() {
+        // Produtor (varre pastas e extrai zips) e leitor de cabeçalhos em paralelo: as primeiras imagens aparecem
+        // enquanto o resto do exame ainda está sendo extraído do disco ou do CD
+        struct Queue {
+            std::mutex m;
+            std::condition_variable cv;
+            std::deque<QString> files;
+            bool done = false;
+        };
+        auto q = std::make_shared<Queue>();
+        auto warnings = std::make_shared<QStringList>();
+        std::thread producer([q, paths, cancel, total, warnings]() {
+            DicomIndexer::collectFiles(paths, warnings.get(), nullptr, cancel.get(), [&](const QString& f) {
+                {
+                    std::lock_guard<std::mutex> lk(q->m);
+                    q->files.push_back(f);
+                }
+                ++(*total);
+                q->cv.notify_one();
+            });
+            {
+                std::lock_guard<std::mutex> lk(q->m);
+                q->done = true;
+            }
+            q->cv.notify_all();
+        });
+        auto next = [q](QString* path) {
+            std::unique_lock<std::mutex> lk(q->m);
+            q->cv.wait(lk, [&]() { return q->done || !q->files.empty(); });
+            if (q->files.empty())
+                return false;
+            *path = q->files.front();
+            q->files.pop_front();
+            return true;
+        };
+        IndexResult r = DicomIndexer::index(next, progress.get(), cancel.get(), onPartial, interval);
+        if (cancel->load()) {   // esvazia a fila para o produtor terminar
+            std::unique_lock<std::mutex> lk(q->m);
+            q->files.clear();
+        }
+        producer.join();
+        r.warnings = *warnings;
         return r;
     }));
+}
+
+void MainWindow::applyPartial(const std::vector<StudyPtr>& studies)
+{
+    if (studies.empty())
+        return;
+    if (!m_partialShown) {
+        m_partialShown = true;
+        onIndexed(studies);   // primeira parte: mostra como se fosse o exame inteiro
+        statusBar()->showMessage(QStringLiteral("Lendo o restante do exame..."));
+    } else {
+        mergeStudies(studies);
+    }
+    emit partialLoaded();
+}
+
+void MainWindow::mergeStudies(const std::vector<StudyPtr>& studies)
+{
+    QSet<QString> changed;
+    for (const StudyPtr& st : studies) {
+        StudyPtr existing;
+        for (const StudyPtr& e : m_studies)
+            if (e->studyUid == st->studyUid)
+                existing = e;
+        if (!existing) {
+            m_studies.push_back(st);
+            continue;
+        }
+        // séries lidas substituem as versões parciais; as calculadas (MPR, mapas: uid com ':') ficam
+        std::vector<SeriesPtr> merged = st->series;
+        for (const SeriesPtr& s : existing->series) {
+            bool inNew = false;
+            for (const SeriesPtr& n : st->series)
+                inNew |= n->seriesUid == s->seriesUid;
+            if (!inNew)
+                merged.push_back(s);
+            else
+                changed.insert(s->seriesUid);
+        }
+        existing->series = merged;
+        for (const QString& m : st->modalities)
+            if (!existing->modalities.contains(m))
+                existing->modalities << m;
+    }
+    // volumes montados com a série incompleta são refeitos quando pedidos de novo
+    for (const QString& uid : changed)
+        m_volumes.remove(uid);
+    for (MainWindow* w : s_windows) {
+        w->m_browser->setStudies(w->m_studies);
+        for (Viewport* v : w->m_viewports) {
+            if (!v->series() || !changed.contains(v->series()->seriesUid))
+                continue;
+            for (const StudyPtr& st : m_studies)
+                for (const SeriesPtr& s : st->series)
+                    if (s->seriesUid == v->series()->seriesUid && s != v->series())
+                        v->updateSeries(st, s);
+        }
+    }
+}
+
+void MainWindow::fillEmptyViewports()
+{
+    const StudyPtr study = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!study)
+        return;
+    QSet<QString> shown;
+    for (Viewport* v : visibleViewports())
+        if (v->series())
+            shown.insert(v->series()->seriesUid);
+    auto next = study->series.begin();
+    for (Viewport* v : visibleViewports()) {
+        if (v->series())
+            continue;
+        while (next != study->series.end()
+               && (shown.contains((*next)->seriesUid) || (*next)->seriesUid.contains(QLatin1Char(':'))))
+            ++next;   // pula as já exibidas e as calculadas (MPR, mapas)
+        if (next == study->series.end())
+            break;
+        v->setSeries(study, *next, int((*next)->images.size()) / 2);
+        shown.insert((*next)->seriesUid);
+    }
+    rebuildLinks();
 }
 
 void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
