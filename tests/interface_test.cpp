@@ -581,12 +581,12 @@ private slots:
         QVERIFY(dlg.setKey(QStringLiteral("ferramenta_rolar"), QKeySequence(QStringLiteral("S"))));
         QCOMPARE(dlg.conflicts().size(), 1);
         QVERIFY(dlg.conflicts()[0].contains(QStringLiteral("Seta")));
-        QVERIFY(dlg.setKey(QStringLiteral("ferramenta_rolar"), QKeySequence(QStringLiteral("Y"))));
+        QVERIFY(dlg.setKey(QStringLiteral("ferramenta_rolar"), QKeySequence(QStringLiteral("Ctrl+Alt+Y"))));
         QVERIFY(dlg.setKey(QStringLiteral("ferramenta_seta"), QKeySequence()));   // sem atalho
         QVERIFY(dlg.conflicts().isEmpty());
         const auto over = dlg.overrides();
         QCOMPARE(int(over.size()), 2);
-        QCOMPARE(over.at(QStringLiteral("ferramenta_rolar")), QStringLiteral("Y"));
+        QCOMPARE(over.at(QStringLiteral("ferramenta_rolar")), QStringLiteral("Ctrl+Alt+Y"));
         QCOMPARE(over.at(QStringLiteral("ferramenta_seta")), QString());
 
         w.applyShortcutOverrides(over);
