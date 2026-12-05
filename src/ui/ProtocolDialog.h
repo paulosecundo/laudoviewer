@@ -46,5 +46,6 @@ private:
     QSpinBox* m_rows;
     QSpinBox* m_cols;
     QCheckBox* m_fillRest;
+    QCheckBox* m_autoApply;
     QTableWidget* m_table;
 };

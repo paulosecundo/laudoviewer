@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <QAction>
 #include <QtTest>
+#include "core/StudyLayout.h"
 
 #include "TestDicom.h"
 #include "core/DicomIndexer.h"
@@ -101,6 +102,13 @@ class MprTest : public QObject {
     }
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void displayOrientation()
     {
         using orient::Transform;

@@ -79,11 +79,14 @@ ProtocolDialog::ProtocolDialog(std::vector<ViewProtocol> list, std::function<Vie
     layoutRow->addWidget(new QLabel(QStringLiteral("colunas")));
     layoutRow->addStretch();
     m_fillRest = new QCheckBox(QStringLiteral("Quadros sem série encontrada recebem as outras séries do exame"));
+    m_autoApply = new QCheckBox(QStringLiteral("Aplicar sozinho ao abrir exames deste tipo (desmarcado: só pelo menu)"));
+    m_autoApply->setObjectName(QStringLiteral("aplicarSozinho"));
     form->addRow(QStringLiteral("Nome:"), m_name);
     form->addRow(QStringLiteral("Modalidade:"), m_modality);
     form->addRow(QStringLiteral("Termos do exame:"), m_studyTerms);
     form->addRow(QStringLiteral("Layout:"), layoutRow);
     form->addRow(QString(), m_fillRest);
+    form->addRow(QString(), m_autoApply);
     right->addLayout(form);
     m_table = new QTableWidget(0, 2);
     m_table->setObjectName(QStringLiteral("quadros"));
@@ -189,7 +192,7 @@ void ProtocolDialog::load(int index)
     m_current = index;
     m_loading = true;
     const bool ok = index >= 0 && index < int(m_list.size());
-    for (QWidget* w : std::initializer_list<QWidget*>{m_name, m_modality, m_studyTerms, m_rows, m_cols, m_fillRest, m_table})
+    for (QWidget* w : std::initializer_list<QWidget*>{m_name, m_modality, m_studyTerms, m_rows, m_cols, m_fillRest, m_autoApply, m_table})
         w->setEnabled(ok);
     if (ok) {
         const ViewProtocol& p = m_list[size_t(index)];
@@ -199,6 +202,7 @@ void ProtocolDialog::load(int index)
         m_rows->setValue(p.rows);
         m_cols->setValue(p.cols);
         m_fillRest->setChecked(p.fillRest);
+        m_autoApply->setChecked(p.autoApply);
     }
     m_loading = false;
     rebuildTable();
@@ -237,6 +241,7 @@ void ProtocolDialog::store()
     p.rows = m_rows->value();
     p.cols = m_cols->value();
     p.fillRest = m_fillRest->isChecked();
+    p.autoApply = m_autoApply->isChecked();
     p.cells.resize(size_t(p.rows * p.cols));
     for (int i = 0; i < m_table->rowCount() && i < int(p.cells.size()); ++i) {
         p.cells[size_t(i)].seriesTerms = m_table->item(i, 0) ? m_table->item(i, 0)->text().trimmed() : QString();

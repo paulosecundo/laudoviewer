@@ -7,6 +7,9 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "core/StudyLayout.h"
+#include <QSqlQuery>
+#include <QSqlDatabase>
 
 #include "TestDicom.h"
 #include "core/Anonymizer.h"
@@ -107,6 +110,13 @@ class LibraryTest : public QObject {
     static bool hasTool(const char* name) { return !QStandardPaths::findExecutable(QString::fromLatin1(name)).isEmpty(); }
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
@@ -238,6 +248,38 @@ private slots:
         QVERIFY(db.deleteStudy(QString::fromLatin1(kStudyB), true));
         for (const QString& f : m_filesB)
             QVERIFY(QFile::exists(f));
+    }
+
+    void cleanupOldStudies()
+    {
+        const QString lib = m_tmp.filePath(QStringLiteral("biblioteca_limpeza"));
+        StudyDatabase db(lib);
+        QVERIFY(db.open());
+        const ImportResult r = db.importFiles(DicomIndexer::collectFiles({m_src}), true);
+        QCOMPARE(r.studyUids.size(), 2);
+        const QString oldUid = r.studyUids.first(), newUid = r.studyUids.last();
+        const QStringList oldFiles = db.studyFiles(oldUid);
+        QVERIFY(!oldFiles.isEmpty());
+        // nada tem mais de 30 dias ainda
+        QCOMPARE(db.deleteOlderThan(30, {}), 0);
+        QCOMPARE(db.deleteOlderThan(0, {}), 0);   // 0 = nunca
+        {   // envelhece um dos exames
+            QSqlDatabase c = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("envelhecer"));
+            c.setDatabaseName(db.databasePath());
+            QVERIFY(c.open());
+            QSqlQuery q(c);
+            QVERIFY(q.exec(QStringLiteral("UPDATE studies SET added_at='2020-01-01T08:00:00' WHERE study_uid='%1'").arg(oldUid)));
+            c.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("envelhecer"));
+        QCOMPARE(db.studiesAddedBefore(QDateTime::currentDateTime().addDays(-30)), QStringList{oldUid});
+        // exame aberto na tela fica
+        QCOMPARE(db.deleteOlderThan(30, {oldUid}), 0);
+        QCOMPARE(db.deleteOlderThan(30, {}), 1);
+        QVERIFY(db.study(oldUid).studyUid.isEmpty());
+        QVERIFY(!db.study(newUid).studyUid.isEmpty());
+        for (const QString& f : oldFiles)
+            QVERIFY(!QFile::exists(f));
     }
 
     void anonymizer()

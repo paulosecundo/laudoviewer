@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QtTest>
+#include "core/StudyLayout.h"
 
 #include "TestDicom.h"
 #include "core/DicomIndexer.h"
@@ -70,6 +71,13 @@ class HangingTest : public QObject {
     QString path(const QString& name) { return m_dir.filePath(name); }
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true); // banco de exames fora da pasta Documentos real

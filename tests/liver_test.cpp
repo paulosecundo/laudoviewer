@@ -4,6 +4,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "core/StudyLayout.h"
 #include <cmath>
 #include "TestDicom.h"
 #include "core/LiverVolumetry.h"
@@ -75,6 +76,13 @@ class LiverTest : public QObject {
     VolumePtr m_vol = makeVolume();
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void suggestRange()
     {
         double lo = 0, hi = 0, mean = 0;

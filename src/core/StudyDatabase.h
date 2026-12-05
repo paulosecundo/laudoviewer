@@ -1,4 +1,6 @@
 #pragma once
+#include <QSet>
+#include <QDateTime>
 #include <QDate>
 #include <QSqlDatabase>
 #include <QString>
@@ -55,6 +57,11 @@ public:
     int instanceCount(const QString& studyUid) const;
     bool hasInstance(const QString& sopUid) const;
     bool deleteStudy(const QString& studyUid, bool deleteFiles, QString* error = nullptr);
+    // Limpeza automática: exames que entraram na biblioteca antes de limit (importados ou recebidos)
+    QStringList studiesAddedBefore(const QDateTime& limit) const;
+    // Apaga (com os arquivos copiados para a biblioteca) os exames com mais de days dias, menos os de keep.
+    // Devolve quantos foram apagados.
+    int deleteOlderThan(int days, const QSet<QString>& keep, std::atomic<bool>* cancel = nullptr);
 
     // Maiúsculas e sem acentos, para busca ("José" encontra "JOSE")
     static QString normalizeText(const QString& s);

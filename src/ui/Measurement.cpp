@@ -1,4 +1,5 @@
 #include "Measurement.h"
+#include <QJsonObject>
 
 #include <QColor>
 #include <QLocale>
@@ -410,3 +411,78 @@ MeasurementNotifier& MeasurementNotifier::instance()
     static MeasurementNotifier n;
     return n;
 }
+
+namespace measure {
+
+QJsonArray toJson(const QVector<Measurement>& list)
+{
+    QJsonArray out;
+    auto pointsToJson = [](const QVector<QPointF>& pts) {
+        QJsonArray a;
+        for (const QPointF& p : pts) {
+            a.append(p.x());
+            a.append(p.y());
+        }
+        return a;
+    };
+    for (const Measurement& m : list) {
+        QJsonObject o;
+        o[QStringLiteral("tipo")] = int(m.type);
+        o[QStringLiteral("pontos")] = pointsToJson(m.pts);
+        o[QStringLiteral("imagem")] = m.imageKey;
+        o[QStringLiteral("contexto")] = m.context;
+        o[QStringLiteral("resumo")] = QJsonArray::fromStringList(m.summary);
+        o[QStringLiteral("extra")] = QJsonArray::fromStringList(m.extra);
+        QJsonArray d;
+        for (double v : m.diametersMm)
+            d.append(v);
+        o[QStringLiteral("diametros")] = d;
+        QVector<QPointF> outline;
+        for (const QLineF& l : m.outline)
+            outline << l.p1() << l.p2();
+        o[QStringLiteral("contorno")] = pointsToJson(outline);
+        o[QStringLiteral("texto")] = m.text;
+        out.append(o);
+    }
+    return out;
+}
+
+QVector<Measurement> fromJson(const QJsonArray& arr)
+{
+    QVector<Measurement> out;
+    auto pointsFromJson = [](const QJsonArray& a) {
+        QVector<QPointF> pts;
+        for (int i = 0; i + 1 < a.size(); i += 2)
+            pts << QPointF(a[i].toDouble(), a[i + 1].toDouble());
+        return pts;
+    };
+    auto strings = [](const QJsonArray& a) {
+        QStringList l;
+        for (const QJsonValue& v : a)
+            l << v.toString();
+        return l;
+    };
+    for (const QJsonValue& v : arr) {
+        const QJsonObject o = v.toObject();
+        const int t = o.value(QStringLiteral("tipo")).toInt(-1);
+        if (t < 0 || t > int(Tool::Text))
+            continue;
+        Measurement m(Tool(t), pointsFromJson(o.value(QStringLiteral("pontos")).toArray()));
+        m.imageKey = o.value(QStringLiteral("imagem")).toString();
+        if (m.imageKey.isEmpty() || m.pts.isEmpty())
+            continue;
+        m.context = o.value(QStringLiteral("contexto")).toString();
+        m.summary = strings(o.value(QStringLiteral("resumo")).toArray());
+        m.extra = strings(o.value(QStringLiteral("extra")).toArray());
+        for (const QJsonValue& d : o.value(QStringLiteral("diametros")).toArray())
+            m.diametersMm.push_back(d.toDouble());
+        const QVector<QPointF> outline = pointsFromJson(o.value(QStringLiteral("contorno")).toArray());
+        for (int i = 0; i + 1 < outline.size(); i += 2)
+            m.outline << QLineF(outline[i], outline[i + 1]);
+        m.text = o.value(QStringLiteral("texto")).toString();
+        out << m;
+    }
+    return out;
+}
+
+} // namespace measure

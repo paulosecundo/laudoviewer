@@ -451,3 +451,30 @@ bool StudyDatabase::deleteStudy(const QString& studyUid, bool deleteFiles, QStri
     q2.exec();
     return true;
 }
+
+QStringList StudyDatabase::studiesAddedBefore(const QDateTime& limit) const
+{
+    QStringList out;
+    QSqlQuery q(db());
+    q.prepare(QStringLiteral("SELECT study_uid FROM studies WHERE added_at IS NOT NULL AND added_at <> '' AND added_at < ?"
+                             " ORDER BY added_at"));
+    q.addBindValue(limit.toString(Qt::ISODate));
+    if (q.exec())
+        while (q.next())
+            out << q.value(0).toString();
+    return out;
+}
+
+int StudyDatabase::deleteOlderThan(int days, const QSet<QString>& keep, std::atomic<bool>* cancel)
+{
+    if (days <= 0)
+        return 0;
+    int n = 0;
+    for (const QString& uid : studiesAddedBefore(QDateTime::currentDateTime().addDays(-days))) {
+        if (cancel && cancel->load())
+            break;
+        if (!keep.contains(uid) && deleteStudy(uid, true))
+            ++n;
+    }
+    return n;
+}

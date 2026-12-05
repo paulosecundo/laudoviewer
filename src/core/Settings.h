@@ -46,6 +46,7 @@ struct AppSettings {
     // Banco de exames e rede DICOM
     QString libraryDir;              // vazio = Documentos/LaudoViewer/Biblioteca
     bool importCopy = true;          // importar copia os arquivos para a biblioteca
+    int cleanupDays = 0;             // apagar da biblioteca exames com mais de N dias (0 = nunca)
     QString localAeTitle = QStringLiteral("LAUDOVIEWER");
     int localPort = 11112;
     bool serverAutoStart = false;    // ligar o recebimento ao abrir o programa

@@ -6,6 +6,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "core/StudyLayout.h"
 #include <cmath>
 #include "TestDicom.h"
 #include "core/DicomUtils.h"
@@ -76,6 +77,13 @@ class LesionTest : public QObject {
     VolumePtr m_vol = makeVolume();
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void longestDiameterHull()
     {
         std::vector<QPointF> pts{{0, 0}, {3, 0}, {1, 1}, {0, 4}, {2, 2}};

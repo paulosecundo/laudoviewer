@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.25.1 LANGUAGES C CXX)
+project(LaudoViewer VERSION 0.26.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,7 +42,7 @@ set(CORE_SOURCES
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
     src/core/Vertebrae.h src/core/Vertebrae.cpp
-    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp
+    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp

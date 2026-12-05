@@ -25,6 +25,7 @@ private:
     QSpinBox* m_cache;
     QCheckBox* m_autoMammo;
     QCheckBox* m_autoOrient;
+    QSpinBox* m_cleanupDays;
     QCheckBox* m_syncWindow;
     QCheckBox* m_syncZoom;
     QCheckBox* m_smooth;

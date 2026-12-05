@@ -84,6 +84,8 @@ int bestFor(const std::vector<ViewProtocol>& list, const StudyInfo& study)
 {
     int best = -1, bestScore = 0;
     for (size_t i = 0; i < list.size(); ++i) {
+        if (!list[i].autoApply)
+            continue;
         const int s = score(list[i], study);
         if (s > bestScore) {
             bestScore = s;
@@ -218,6 +220,7 @@ QString toJson(const std::vector<ViewProtocol>& list)
         o[QStringLiteral("linhas")] = p.rows;
         o[QStringLiteral("colunas")] = p.cols;
         o[QStringLiteral("completar")] = p.fillRest;
+        o[QStringLiteral("automatico")] = p.autoApply;
         QJsonArray cells;
         for (const ProtocolSlot& s : p.cells)
             cells.append(QJsonObject{{QStringLiteral("termos"), s.seriesTerms}, {QStringLiteral("plano"), s.plane}});
@@ -240,6 +243,7 @@ std::vector<ViewProtocol> fromJson(const QString& json)
         p.rows = std::clamp(o.value(QStringLiteral("linhas")).toInt(1), 1, 6);
         p.cols = std::clamp(o.value(QStringLiteral("colunas")).toInt(1), 1, 8);
         p.fillRest = o.value(QStringLiteral("completar")).toBool(true);
+        p.autoApply = o.value(QStringLiteral("automatico")).toBool(true);
         for (const QJsonValue& s : o.value(QStringLiteral("quadros")).toArray())
             p.cells.push_back({s.toObject().value(QStringLiteral("termos")).toString(),
                                s.toObject().value(QStringLiteral("plano")).toString()});

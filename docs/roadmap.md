@@ -40,7 +40,7 @@
 - [x] Consultar e baixar do PACS (C-FIND, C-MOVE ou C-GET)
 - [x] Enviar para o PACS (C-STORE SCU)
 - [x] Busca automática do exame anterior do paciente no PACS ao abrir um exame
-- [ ] Limpeza automática da biblioteca (apagar exames com mais de N dias)
+- [x] Limpeza automática da biblioteca (apagar exames com mais de N dias) (v0.26)
 - [x] JPEG 2000 (OpenJPEG): abre, recebe e guarda sem recomprimir (v0.10). HTJ2K quando o DCMTK conhecer a sintaxe
 
 ## Fase 4: avançado (em andamento)
@@ -83,6 +83,10 @@
 - [x] Rolagem rápida em MIP/MinIP/média (cache de cortes finos) (v0.22)
 - [x] Textos dos cantos sem sobreposição em quadros estreitos (v0.22.2)
 - [x] Orientação automática dos cortes: anterior para cima, direita do paciente à esquerda (v0.25.1)
+- [x] Fechar o exame sem fechar o programa (v0.26)
+- [x] Distribuição dos quadros gravada por exame e vários layouts salvos com nome (v0.26)
+- [x] Exportar anonimizado direto do exame aberto (v0.26)
+- [x] Recuperação após travamento: reabre exames, quadros e medidas (v0.26)
 
 ## Fase 5: laudo e inteligência
 

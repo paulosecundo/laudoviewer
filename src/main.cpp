@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include "app/CrashLog.h"
+#include "core/Session.h"
 #include "core/DicomUtils.h"
 #include "core/License.h"
 #include "core/Settings.h"
@@ -275,10 +276,19 @@ int main(int argc, char* argv[])
     }
     if (!paths.isEmpty() && !importing)
         QTimer::singleShot(0, &w, [&w, paths]() { w.loadPaths(paths); });
+    // fechou de forma inesperada da última vez? oferece reabrir os exames e as medidas
+    if (!startupTest && !parser.isSet(shotOpt) && !parser.isSet(dbOpt) && paths.isEmpty())
+        QTimer::singleShot(600, &w, [&w]() { w.offerRecovery(); });
+    else if (!startupTest)
+        session::markRunning(true);
 
     logging::step("laço de eventos");
     const int rc = app.exec();
     logging::step("encerrando");
+    if (!startupTest) {   // saída normal: a próxima abertura não oferece recuperar
+        session::markRunning(false);
+        session::clear();
+    }
     dicomutil::cleanupCodecs();
     return rc;
 }

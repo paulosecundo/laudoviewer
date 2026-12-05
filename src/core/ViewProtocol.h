@@ -17,7 +17,8 @@ struct ViewProtocol {
     QString studyTerms;    // termos (";") na descrição do estudo, na região (BodyPart) ou nas descrições das séries
     int rows = 1, cols = 1;
     std::vector<ProtocolSlot> cells;   // rows*cols, em ordem de leitura
-    bool fillRest = true;  // quadros sem série encontrada recebem as outras séries do exame, na ordem
+    bool fillRest = true;
+    bool autoApply = true; // escolhido sozinho ao abrir exames parecidos (false: só pelo menu)  // quadros sem série encontrada recebem as outras séries do exame, na ordem
 };
 
 namespace protocol {

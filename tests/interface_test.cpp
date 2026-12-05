@@ -10,6 +10,11 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QtTest>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <dcmtk/dcmdata/dctk.h>
+#include <QLineEdit>
+#include <QDirIterator>
 
 #include "TestDicom.h"
 #include "core/Settings.h"
@@ -29,6 +34,8 @@
 #include "ui/Viewport.h"
 #include "ui/OverlayLayout.h"
 #include "core/DisplayOrientation.h"
+#include "core/StudyLayout.h"
+#include "core/Session.h"
 #include "ui/CalculatorDialog.h"
 #include "ui/ReportEditor.h"
 #include <QTextEdit>
@@ -62,6 +69,13 @@ class InterfaceTest : public QObject {
     }
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void calculatorsDialog()
     {
         MainWindow w;
@@ -474,6 +488,158 @@ private slots:
         QVERIFY(v);
         QVERIFY(!v->autoOriented());
         QCOMPARE(v->rotation(), 0);
+    }
+
+    void closeStudyAndLayouts()
+    {
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        const QString folder = m_dir.filePath(QStringLiteral("multi"));
+        auto load = [&]() {
+            QSignalSpy loaded(&w, &MainWindow::loadFinished);
+            w.loadPaths({folder});
+            return loaded.wait(20000);
+        };
+        QVERIFY(load());
+        QCOMPARE(int(w.studies().size()), 1);
+        const QString uid = w.studies().front()->studyUid;
+        studylayout::remove(uid);
+        // distribuição própria: 2 × 2, série 4 no 1º quadro, na 2ª imagem
+        w.chooseLayout(2, 2);
+        const StudyPtr st = w.studies().front();
+        Viewport* v0 = w.visibleViewports()[0];
+        v0->setSeries(st, st->series[3], 1);
+        QTest::mouseClick(w.visibleViewports()[1], Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+
+        // salvar com nome (vários layouts)
+        const size_t before = appSettings().viewProtocols.size();
+        const int idx = w.saveLayoutAs(QStringLiteral("Teste 2x2"), false);
+        QVERIFY(idx >= 0);
+        QCOMPARE(appSettings().viewProtocols.size(), before + 1);
+        QCOMPARE(appSettings().viewProtocols[size_t(idx)].rows, 2);
+        QVERIFY(!appSettings().viewProtocols[size_t(idx)].autoApply);
+        QCOMPARE(w.saveLayoutAs(QStringLiteral("teste 2x2"), false), idx);   // mesmo nome: substitui
+        QCOMPARE(w.saveLayoutAs(QStringLiteral("Outro"), false), int(before) + 1);
+        QCOMPARE(appSettings().viewProtocols.size(), before + 2);
+
+        // fechar o exame sem fechar o programa
+        auto* close = w.findChild<QAction*>(QStringLiteral("fechar_exame"));
+        QVERIFY(close);
+        QCOMPARE(close->shortcut(), QKeySequence(QStringLiteral("Ctrl+W")));
+        close->trigger();
+        QVERIFY(w.studies().empty());
+        QVERIFY(w.welcomeVisible());
+        for (Viewport* v : w.visibleViewports())
+            QVERIFY(!v->series());
+        studylayout::Layout saved;
+        QVERIFY(studylayout::load(uid, &saved));
+        QCOMPARE(saved.rows, 2);
+        QCOMPARE(saved.cells[0].seriesUid, st->series[3]->seriesUid);
+
+        // muda a grade e reabre: volta como estava
+        w.setLayoutGrid(1, 1);
+        QVERIFY(load());
+        QCOMPARE(w.layoutRows(), 2);
+        QCOMPARE(w.layoutCols(), 2);
+        Viewport* r0 = w.visibleViewports()[0];
+        QVERIFY(r0->series());
+        QCOMPARE(r0->series()->seriesUid, st->series[3]->seriesUid);
+        QCOMPARE(r0->index(), 1);
+        QCOMPARE(w.activeViewport(), w.visibleViewports()[1]);
+
+        // layout salvo aplicado em outro momento
+        w.setLayoutGrid(1, 1);
+        QVERIFY(w.applyViewProtocol(idx));
+        QCOMPARE(w.layoutRows(), 2);
+        QCOMPARE(w.visibleViewports()[0]->series()->description, st->series[3]->description);
+
+        // limpeza
+        w.closeAllStudies();
+        QVERIFY(w.studies().empty());
+        studylayout::remove(uid);
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+        auto& list = appSettings().viewProtocols;
+        list.erase(list.begin() + long(before), list.end());
+        appSettings().save();
+    }
+
+    void exportAnonymizedFromViewer()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        QTemporaryDir out;
+        const QStringList all = w.studyFilesForExport(false);
+        QVERIFY(all.size() >= 40);
+        QCOMPARE(w.studyFilesForExport(true).size(), int(v->imageCount()));
+        QTimer::singleShot(200, &w, [&]() {
+            auto* dlg = w.findChild<QDialog*>(QStringLiteral("exportarAnonimizado"));
+            QVERIFY(dlg);
+            const auto edits = dlg->findChildren<QLineEdit*>();
+            QCOMPARE(edits.size(), 3);
+            edits[0]->setText(QStringLiteral("CASO AULA"));
+            edits[2]->setText(out.path());
+            dlg->accept();
+        });
+        QSignalSpy done(&w, &MainWindow::anonymizedExported);
+        w.exportAnonymizedDialog();
+        QVERIFY(done.wait(20000));
+        QCOMPARE(done.first().at(1).toInt(), all.size());
+        const QString folder = done.first().at(0).toString();
+        QDirIterator it(folder, {QStringLiteral("*.dcm")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(it.hasNext());
+        DcmFileFormat ff;
+        QVERIFY(ff.loadFile(it.next().toLocal8Bit().constData()).good());
+        OFString name;
+        ff.getDataset()->findAndGetOFString(DCM_PatientName, name);
+        QCOMPARE(QString::fromLatin1(name.c_str()), QStringLiteral("CASO AULA"));
+    }
+
+    void crashRecovery()
+    {
+        MeasurementStore::clearAll();
+        session::clear();
+        QString key;
+        {
+            MainWindow w;
+            Viewport* v = open(w);
+            QVERIFY(v);
+            key = v->currentImageKey();
+            Measurement m(Tool::Length, {QPointF(2, 2), QPointF(30, 2)});
+            m.summary = {QStringLiteral("28,0 mm")};
+            MeasurementStore::add(key, m);
+            w.saveSession();
+            const QJsonObject o = session::read();
+            QVERIFY(!o.value(QStringLiteral("exames")).toArray().isEmpty());
+            QCOMPARE(o.value(QStringLiteral("medidas")).toArray().size(), 1);
+        }
+        // "travou": a marca de em uso ficou ligada
+        session::markRunning(true);
+        MeasurementStore::clearAll();
+        {
+            MainWindow w;
+            w.resize(1000, 700);
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            QSignalSpy loaded(&w, &MainWindow::loadFinished);
+            QVERIFY(w.offerRecovery(false));
+            QVERIFY(loaded.wait(20000));
+            QVERIFY(!w.studies().empty());
+            QCOMPARE(MeasurementStore::forImage(key).size(), 1);
+            QCOMPARE(MeasurementStore::forImage(key)[0].pts[1], QPointF(30, 2));
+            QVERIFY(session::wasRunning());   // nesta execução também fica marcada até sair
+        }
+        // saída normal: não oferece de novo
+        session::markRunning(false);
+        {
+            MainWindow w;
+            QVERIFY(!w.offerRecovery(false));
+        }
+        session::markRunning(false);
+        session::clear();
+        MeasurementStore::clearAll();
     }
 
     void reportEditor()

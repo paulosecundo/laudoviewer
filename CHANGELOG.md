@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.26.0] — 2026-12-05
+
+- **Fechar exame** sem fechar o programa (`Ctrl+W`; `Ctrl+Alt+W` fecha todos). Sem exames, volta à tela inicial.
+- **Distribuição dos quadros gravada por exame:** ao reabrir o mesmo exame, a grade e a série/imagem de cada quadro
+  voltam como estavam; o próximo exame abre na última grade usada.
+- **Layouts salvos com nome** (vários): `Ctrl+Alt+L` guarda a grade e a série de cada quadro; aplicar em
+  *Layout › Layouts salvos*, ou automaticamente nos exames do mesmo tipo.
+- **Exportar exame anonimizado** direto da janela principal (*Arquivo*), do exame inteiro ou só da série ativa.
+- **Limpeza automática da biblioteca:** apaga exames com mais de N dias (*Configurações › Banco e rede*).
+- **Recuperação após travamento:** na abertura seguinte, oferece reabrir os exames, os quadros e as medidas.
+
 ## [0.25.1] — 2026-12-05
 
 - **Orientação automática dos cortes:** séries gravadas em outra orientação (ex.: RM de mamas) aparecem com anterior

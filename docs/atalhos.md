@@ -78,6 +78,14 @@ O botão de layout (grade na barra) abre uma grade de quadros: passe o mouse par
 ordem da lista; os que sobrarem ficam vazios para arrastar séries. Abaixo da grade há os layouts mais usados, que
 também podem receber atalho em *Arquivo › Atalhos de teclado*. `F` ou duplo clique maximiza um quadro.
 
+**Distribuição gravada por exame:** ao fechar o exame (ou o programa), a grade e a série/imagem de cada quadro ficam
+gravadas; reabrindo o mesmo exame, tudo volta como estava. O próximo exame abre na última grade usada.
+
+**Layouts salvos (vários):** `Ctrl+Alt+L` (*Layout › Salvar layout atual...*) guarda a grade e qual série vai em cada
+quadro (pela descrição e pelo plano) com um nome. Marque *Abrir sozinho nos exames do mesmo tipo* para que ele seja
+usado ao abrir exames parecidos; os outros ficam em *Layout › Layouts salvos* para aplicar quando quiser.
+*Gerenciar layouts salvos...* edita, renomeia e apaga (são os mesmos protocolos de visualização).
+
 ## Imagem
 
 | Tecla | Ação |
@@ -344,6 +352,9 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 |---|---|
 | `Ctrl+O` | abrir pasta / CD |
 | `Alt+Home` | tela inicial (atalhos para abrir e exames recentes); de novo volta ao exame |
+| `Ctrl+W` | fechar o exame do quadro ativo sem fechar o programa (a distribuição dos quadros fica gravada) |
+| `Ctrl+Alt+W` | fechar todos os exames |
+| `Ctrl+Alt+L` | salvar o layout atual com um nome |
 | `Ctrl+Shift+O` | abrir arquivos (inclusive exame compactado em .zip) |
 | `Ctrl+B` | banco de exames (exames deste computador) |
 | `Ctrl+I` | importar pasta ou CD para o banco |
@@ -458,3 +469,22 @@ abrir: no **axial**, anterior para cima e direita do paciente à esquerda do qua
 direita do paciente à esquerda; no **sagital**, cabeça para cima e anterior à esquerda. O canto inferior direito mostra
 "Orientação automática" e as letras de orientação nas bordas acompanham. Os arquivos não são alterados. Para desligar:
 *Configurações › Orientar os cortes automaticamente*.
+
+## Exportar anonimizado
+
+*Arquivo › Exportar exame anonimizado...* grava uma cópia do exame do quadro ativo (ou só da série ativa) numa pasta,
+com outro nome e ID, sem nascimento, instituição e médicos, com UIDs novos e, se quiser, sem as datas e sem os campos
+privados do fabricante. Os arquivos originais não mudam. Texto gravado na própria imagem (ultrassom, capturas de tela)
+não é removido: confira antes de compartilhar.
+
+## Limpeza automática da biblioteca
+
+*Configurações › Banco e rede › Apagar exames da biblioteca com mais de N dias*: ao abrir o programa, os exames
+importados ou recebidos há mais tempo que isso são apagados da biblioteca (com as cópias dos arquivos), em segundo
+plano. Exames abertos na tela ficam, e pastas ou CDs abertos direto nunca são tocados. "nunca" (0) desliga.
+
+## Recuperação após travamento
+
+Enquanto o programa está aberto, ficam gravados os exames da tela, a distribuição dos quadros e as medidas. Se o
+LaudoViewer fechar de forma inesperada (queda de energia, travamento), na próxima abertura ele pergunta se quer
+reabrir tudo como estava. O rascunho do laudo já é guardado sozinho e volta ao abrir o laudo do exame.

@@ -2,6 +2,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "core/StudyLayout.h"
 #include <QSignalSpy>
 #include <cmath>
 
@@ -107,6 +108,13 @@ class MrTest : public QObject {
     }
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);

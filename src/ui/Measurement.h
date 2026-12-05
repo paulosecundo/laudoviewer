@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonArray>
 #include <QLineF>
 #include <QHash>
 #include <QObject>
@@ -64,6 +65,12 @@ void movePoint(Measurement& m, int index, const QPointF& p, const LoadedImage& i
 void refresh(Measurement& m, const LoadedImage& img);
 // Volume do elipsoide (π/6 · a · b · c), diâmetros em mm, resultado em mL (cm³).
 double ellipsoidVolumeMl(double a, double b, double c);
+}
+
+namespace measure {
+// Gravação das medidas (recuperação após travamento)
+QJsonArray toJson(const QVector<Measurement>& list);
+QVector<Measurement> fromJson(const QJsonArray& arr);
 }
 
 // Medidas por imagem (chave = arquivo#quadro), compartilhadas entre viewports.

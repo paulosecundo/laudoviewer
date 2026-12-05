@@ -1,6 +1,8 @@
 #pragma once
+#include "core/StudyLayout.h"
 #include "ToolbarDialog.h"
 #include <QPointer>
+#include <QFuture>
 #include <limits>
 #include <QMainWindow>
 #include <QHash>
@@ -81,6 +83,22 @@ public:
     // Hanging protocols
     bool applyMammoProtocol(const StudyPtr& study, int startPage = 0);
     bool compareWithPrior();
+    // Fecha o exame (vazio = o do quadro ativo) sem fechar o programa; grava a distribuição dos quadros para reabrir
+    // igual. Sem exames abertos, volta à tela inicial.
+    bool closeStudy(const QString& studyUid = {});
+    void closeAllStudies();
+    // Layout salvo com nome (vários): grade e série de cada quadro, aplicável a outros exames. Devolve o índice.
+    int saveLayoutAs(const QString& name, bool autoApply);
+    void saveLayoutDialog();
+    // Cópia anonimizada do exame do quadro ativo (ou só da série ativa) em outDir; os originais não mudam
+    QStringList studyFilesForExport(bool activeSeriesOnly) const;
+    void exportAnonymizedDialog();
+    // Limpeza da biblioteca (Configurações › apagar exames com mais de N dias). Exames abertos ficam.
+    int cleanLibraryNow();
+    // Recuperação após travamento: grava a sessão (exames, medidas, layout) e, se a última execução não terminou
+    // normalmente, oferece reabrir. ask=false reabre sem perguntar. Devolve true se começou a reabrir.
+    void saveSession();
+    bool offerRecovery(bool ask = true);
     void showPage(int index);
     int pageIndex() const { return m_pageIndex; }
     int pageCount() const { return int(m_pages.size()); }
@@ -181,6 +199,7 @@ signals:
     void loadFinished();
     // Busca automática do exame anterior no PACS terminou (studyUid vazio = nada baixado)
     void priorFetchFinished(const QString& studyUid, const QString& message);
+    void anonymizedExported(const QString& folder, int files);
     void mprReady(bool ok, const QString& error);
     void curvedMprReady(const QString& seriesUid);
     void partialLoaded();   // parte do exame mostrada durante a leitura
@@ -312,6 +331,12 @@ private:   // leitura em andamento já mostrada na tela
     void applyPartial(const std::vector<StudyPtr>& studies);
     void mergeStudies(const std::vector<StudyPtr>& studies);
     void fillEmptyViewports();
+    studylayout::Layout captureLayout(const QString& studyUid) const;
+    void saveStudyLayouts();                       // de todos os exames abertos (ao fechar o programa)
+    bool restoreStudyLayout(const StudyPtr& study);
+    void refreshRestoredLayout();                  // séries que chegaram depois (carregamento progressivo)
+    studylayout::Layout m_restoring;
+    std::vector<SeriesPtr> m_restoredSeries;
     QLabel* m_cursorLabel = nullptr;
     QActionGroup* m_toolGroup = nullptr;
     QAction* m_syncAction = nullptr;
@@ -325,6 +350,12 @@ private:   // leitura em andamento já mostrada na tela
     bool m_syncZoom = false;
 
     std::unique_ptr<StudyDatabase> m_db;
+    QFuture<int> m_cleanup;
+    QHash<QString, QStringList> m_studyPaths;   // exame → pastas/arquivos de onde foi aberto
+    QTimer* m_sessionTimer = nullptr;
+    std::atomic<bool> m_cleanupCancel{false};
+    void startLibraryCleanup();
+    void waitLibraryCleanup();
     StoreServer* m_server = nullptr;
     StudyBrowser* m_studyBrowser = nullptr;
     QLabel* m_serverIndicator = nullptr;

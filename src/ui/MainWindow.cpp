@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+#include "core/Anonymizer.h"
+#include "core/Session.h"
 #include "LicenseDialog.h"
 #include <condition_variable>
 #include <deque>
@@ -55,6 +57,10 @@
 #include <QSpinBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QStandardPaths>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QPainter>
 #include <QMenuBar>
@@ -100,6 +106,23 @@ MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m
     buildUi();
     buildActions();
     setLayoutGrid(1, 1);
+    if (!m_secondary) {   // abre na última grade usada
+        int r = 1, c = 1;
+        if (studylayout::lastGrid(&r, &c))
+            setLayoutGrid(r, c);
+        // sessão gravada de tempos em tempos e logo depois de medir (recuperação após travamento)
+        m_sessionTimer = new QTimer(this);
+        m_sessionTimer->setSingleShot(true);
+        m_sessionTimer->setInterval(3000);
+        connect(m_sessionTimer, &QTimer::timeout, this, &MainWindow::saveSession);
+        connect(&MeasurementNotifier::instance(), &MeasurementNotifier::changed, m_sessionTimer, qOverload<>(&QTimer::start));
+        auto* periodic = new QTimer(this);
+        connect(periodic, &QTimer::timeout, this, [this]() {
+            if (!m_studies.empty())
+                saveSession();
+        });
+        periodic->start(60000);
+    }
     if (m_secondary) {
         setAttribute(Qt::WA_DeleteOnClose);
         resize(1400, 900);
@@ -139,6 +162,7 @@ MainWindow::~MainWindow()
     s_windows.removeAll(this);
     for (MainWindow* w : s_windows)   // os vínculos de rolagem podem apontar para quadros desta janela
         w->rebuildLinksLocal();
+    waitLibraryCleanup();
     delete m_studyBrowser;
     if (m_server) {
         m_server->stopServer();
@@ -150,6 +174,7 @@ MainWindow::~MainWindow()
 void MainWindow::openDatabase()
 {
     // (Re)abre o banco na pasta configurada; o servidor depende dele
+    waitLibraryCleanup();
     delete m_studyBrowser;
     m_studyBrowser = nullptr;
     const bool wasListening = m_server && m_server->isListening();
@@ -179,6 +204,58 @@ void MainWindow::openDatabase()
             statusBar()->showMessage(QStringLiteral("Recebimento DICOM não iniciou: %1").arg(err), 10000);
     }
     updateServerIndicator();
+    if (!m_secondary && appSettings().cleanupDays > 0)
+        QTimer::singleShot(4000, this, &MainWindow::startLibraryCleanup);
+}
+
+int MainWindow::cleanLibraryNow()
+{
+    if (!m_db || appSettings().cleanupDays <= 0)
+        return 0;
+    waitLibraryCleanup();
+    QSet<QString> open;
+    for (MainWindow* w : s_windows)
+        for (const StudyPtr& s : w->m_studies)
+            open.insert(s->studyUid);
+    return m_db->deleteOlderThan(appSettings().cleanupDays, open);
+}
+
+void MainWindow::startLibraryCleanup()
+{
+    if (!m_db || appSettings().cleanupDays <= 0 || m_cleanup.isRunning())
+        return;
+    QSet<QString> open;
+    for (MainWindow* w : s_windows)
+        for (const StudyPtr& s : w->m_studies)
+            open.insert(s->studyUid);
+    StudyDatabase* db = m_db.get();
+    const int days = appSettings().cleanupDays;
+    m_cleanupCancel = false;
+    m_cleanup = QtConcurrent::run([this, db, days, open]() {
+        const int n = db->deleteOlderThan(days, open, &m_cleanupCancel);
+        db->releaseThreadConnection();
+        return n;
+    });
+    auto* watcher = new QFutureWatcher<int>(this);
+    connect(watcher, &QFutureWatcher<int>::finished, this, [this, watcher]() {
+        const int n = watcher->result();
+        watcher->deleteLater();
+        if (n > 0) {
+            statusBar()->showMessage(QStringLiteral("Limpeza da biblioteca: %1 exame(s) com mais de %2 dias apagado(s)")
+                                         .arg(n).arg(appSettings().cleanupDays), 10000);
+            if (m_studyBrowser)
+                m_studyBrowser->refreshLocal();
+        }
+    });
+    watcher->setFuture(m_cleanup);
+}
+
+void MainWindow::waitLibraryCleanup()
+{
+    if (m_cleanup.isRunning()) {
+        m_cleanupCancel = true;
+        m_cleanup.waitForFinished();
+    }
 }
 
 StudyBrowser* MainWindow::openStudyBrowser(int tab)
@@ -1578,6 +1655,14 @@ void MainWindow::buildActions()
                                         [this]() { showWelcome(!welcomeVisible()); });
         home->setObjectName(QStringLiteral("tela_inicial"));
     }
+    QAction* aClose = file->addAction(QStringLiteral("Fechar exame"), QKeySequence(QStringLiteral("Ctrl+W")), this,
+                                      [this]() { closeStudy(); });
+    aClose->setObjectName(QStringLiteral("fechar_exame"));
+    aClose->setToolTip(QStringLiteral("Fecha o exame do quadro ativo sem fechar o programa (a distribuição dos quadros fica gravada)"));
+    file->addAction(QStringLiteral("Fechar todos os exames"), QKeySequence(QStringLiteral("Ctrl+Alt+W")), this,
+                    &MainWindow::closeAllStudies)->setObjectName(QStringLiteral("fechar_todos"));
+    file->addAction(QStringLiteral("Exportar exame anonimizado..."), this, &MainWindow::exportAnonymizedDialog)
+        ->setObjectName(QStringLiteral("exportar_anonimizado"));
     file->addSeparator();
     QAction* aDb = file->addAction(QStringLiteral("Banco de exames..."), QKeySequence(QStringLiteral("Ctrl+B")), this,
                                    [this]() { openStudyBrowser(0); });
@@ -1731,6 +1816,27 @@ void MainWindow::buildActions()
         const int r = g.first, c = g.second;
         layouts->addAction(QStringLiteral("%1 × %2").arg(r).arg(c), this, [this, r, c]() { chooseLayout(r, c); });
     }
+    layouts->addSeparator();
+    QAction* aSaveLayout = layouts->addAction(QStringLiteral("Salvar layout atual..."), this, &MainWindow::saveLayoutDialog);
+    aSaveLayout->setObjectName(QStringLiteral("salvar_layout"));
+    aSaveLayout->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
+    aSaveLayout->setToolTip(QStringLiteral("Guarda a grade e a série de cada quadro com um nome, para abrir outros exames igual"));
+    QMenu* savedLayouts = layouts->addMenu(QStringLiteral("Layouts salvos"));
+    connect(savedLayouts, &QMenu::aboutToShow, this, [this, savedLayouts]() {
+        savedLayouts->clear();
+        const auto& list = appSettings().viewProtocols;
+        const bool hasStudy = !m_studies.empty();
+        for (int i = 0; i < int(list.size()); ++i) {
+            const ViewProtocol& p = list[size_t(i)];
+            QAction* a = savedLayouts->addAction(QStringLiteral("%1  (%2 × %3)").arg(p.name).arg(p.rows).arg(p.cols));
+            a->setEnabled(hasStudy);
+            connect(a, &QAction::triggered, this, [this, i]() { applyViewProtocol(i); });
+        }
+        if (list.empty())
+            savedLayouts->addAction(QStringLiteral("Nenhum layout salvo"))->setEnabled(false);
+        savedLayouts->addSeparator();
+        savedLayouts->addAction(QStringLiteral("Gerenciar layouts salvos..."), this, &MainWindow::editViewProtocols);
+    });
     {
         auto* wa = new QWidgetAction(this);   // ação própria: pode sair e voltar à barra (personalizar)
         wa->setDefaultWidget(layoutBtn);
@@ -2850,11 +2956,17 @@ void MainWindow::loadPaths(const QStringList& paths)
         else if (shown) {
             mergeStudies(r.studies);   // completa o que já está na tela
             refreshViewProtocol();     // séries do protocolo que chegaram depois da 1ª parte
+            refreshRestoredLayout();   // idem para a distribuição gravada do exame
             fillEmptyViewports();
         } else
             onIndexed(r.studies);
         if (!r.studies.empty() && !r.warnings.isEmpty())
             statusBar()->showMessage(r.warnings.first(), 15000);
+        for (const StudyPtr& st : r.studies)   // para reabrir depois de um travamento
+            for (const QString& p : paths)
+                if (!m_studyPaths[st->studyUid].contains(p))
+                    m_studyPaths[st->studyUid] << p;
+        saveSession();
         const bool wasPrior = m_loadingPrior;
         m_loadingPrior = false;
         if (!wasPrior && !r.studies.empty() && !m_secondary) {   // exames recentes (tela inicial)
@@ -2948,6 +3060,7 @@ void MainWindow::applyPartial(const std::vector<StudyPtr>& studies)
         statusBar()->showMessage(QStringLiteral("Lendo o restante do exame..."));
     } else {
         mergeStudies(studies);
+        refreshRestoredLayout();
     }
     emit partialLoaded();
 }
@@ -3060,6 +3173,9 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
 
     // Protocolo de visualização do usuário para este tipo de exame
     m_protocolStudy.clear();
+    // Exame já aberto antes: volta à mesma distribuição dos quadros
+    if (restoreStudyLayout(first))
+        return;
     // (só com 2 séries ou mais: uma série única fica melhor no quadro inteiro)
     const auto primaryCount = std::count_if(first->series.begin(), first->series.end(),
                                             [](const SeriesPtr& s) { return !s->seriesUid.contains(QLatin1Char(':')); });
@@ -3258,6 +3374,388 @@ bool MainWindow::compareWithPrior()
     return false;
 }
 
+// ---------------------------------------------------------------- fechar exame e layouts gravados
+
+studylayout::Layout MainWindow::captureLayout(const QString& studyUid) const
+{
+    studylayout::Layout l;
+    l.studyUid = studyUid;
+    l.rows = m_maximized ? m_savedRows : m_rows;
+    l.cols = m_maximized ? m_savedCols : m_cols;
+    for (int i = 0; i < l.rows * l.cols && i < m_viewports.size(); ++i) {
+        const Viewport* v = m_viewports[i];
+        studylayout::Cell c;
+        // séries calculadas (MPR, mapas) não existem ao reabrir: o quadro fica para as outras séries
+        if (v->study() && v->study()->studyUid == studyUid && v->series() && !v->series()->seriesUid.contains(QLatin1Char(':'))) {
+            c.seriesUid = v->series()->seriesUid;
+            c.description = v->series()->description;
+            c.index = v->index();
+        }
+        if (v == m_active)
+            l.active = i;
+        l.cells.push_back(c);
+    }
+    return l;
+}
+
+void MainWindow::saveStudyLayouts()
+{
+    if (m_secondary)
+        return;
+    for (const StudyPtr& s : m_studies)
+        studylayout::save(captureLayout(s->studyUid));
+    studylayout::saveLastGrid(m_maximized ? m_savedRows : m_rows, m_maximized ? m_savedCols : m_cols);
+}
+
+bool MainWindow::restoreStudyLayout(const StudyPtr& study)
+{
+    studylayout::Layout l;
+    if (m_secondary || !study || !studylayout::load(study->studyUid, &l))
+        return false;
+    const std::vector<SeriesPtr> chosen = studylayout::resolve(l, *study);
+    if (std::none_of(chosen.begin(), chosen.end(), [](const SeriesPtr& s) { return bool(s); })
+        && study->series.size() >= l.cells.size())
+        return false;   // nada do que estava na tela existe (exame diferente com o mesmo UID?)
+    m_pages.clear();
+    m_pageIndex = -1;
+    m_links.clear();
+    m_maximized = false;
+    setLayoutGrid(l.rows, l.cols);
+    const auto vps = visibleViewports();
+    for (int i = 0; i < vps.size(); ++i) {
+        const SeriesPtr s = i < int(chosen.size()) ? chosen[size_t(i)] : nullptr;
+        vps[i]->setSeries(s ? study : nullptr, s, s ? l.cells[size_t(i)].index : 0);
+        vps[i]->setCaption(QString());
+    }
+    m_restoring = l;
+    m_restoredSeries = chosen;
+    setActive(vps[std::clamp(l.active, 0, int(vps.size()) - 1)]);
+    rebuildLinks();
+    statusBar()->showMessage(QStringLiteral("Distribuição dos quadros restaurada como estava ao fechar o exame"), 6000);
+    return true;
+}
+
+void MainWindow::refreshRestoredLayout()
+{
+    if (m_restoring.studyUid.isEmpty())
+        return;
+    StudyPtr study;
+    for (const StudyPtr& s : m_studies)
+        if (s->studyUid == m_restoring.studyUid)
+            study = s;
+    if (!study || m_rows != m_restoring.rows || m_cols != m_restoring.cols) {
+        m_restoring = {};
+        return;
+    }
+    const std::vector<SeriesPtr> chosen = studylayout::resolve(m_restoring, *study);
+    const auto vps = visibleViewports();
+    for (int i = 0; i < vps.size() && i < int(chosen.size()); ++i) {
+        const SeriesPtr& s = chosen[size_t(i)];
+        if (!s)
+            continue;
+        const int want = m_restoring.cells[size_t(i)].index;
+        if (!vps[i]->series()) {
+            vps[i]->setSeries(study, s, want);
+        } else if (vps[i]->series() == s && vps[i]->index() < want && vps[i]->index() == vps[i]->imageCount() - 1) {
+            vps[i]->setIndex(std::min(want, vps[i]->imageCount() - 1));   // a série chegou incompleta
+        }
+    }
+    rebuildLinks();
+}
+
+bool MainWindow::closeStudy(const QString& uidIn)
+{
+    QString uid = uidIn;
+    if (uid.isEmpty() && m_active && m_active->study())
+        uid = m_active->study()->studyUid;
+    if (uid.isEmpty() && !m_studies.empty())
+        uid = m_studies.front()->studyUid;
+    const auto it = std::find_if(m_studies.begin(), m_studies.end(), [&](const StudyPtr& s) { return s->studyUid == uid; });
+    if (it == m_studies.end())
+        return false;
+    const StudyPtr study = *it;
+    if (m_maximized && m_active)
+        toggleMaximize(m_active);
+    if (!m_secondary) {
+        studylayout::save(captureLayout(uid));
+        studylayout::saveLastGrid(m_rows, m_cols);
+    }
+    if (m_report)
+        m_report->saveDraft();
+    for (MainWindow* w : s_windows) {
+        for (Viewport* v : w->m_viewports)
+            if (v->study() && v->study()->studyUid == uid) {
+                v->setSeries(nullptr, nullptr);
+                v->setCaption(QString());
+            }
+        w->m_studies.erase(std::remove_if(w->m_studies.begin(), w->m_studies.end(),
+                                          [&](const StudyPtr& s) { return s->studyUid == uid; }),
+                           w->m_studies.end());
+        w->m_browser->setStudies(w->m_studies);
+        w->m_pages.clear();
+        w->m_pageIndex = -1;
+        for (const SeriesPtr& s : study->series)   // memória das reconstruções deste exame
+            if (w->m_volumes.contains(s->seriesUid))
+                mpr::releaseVolume(w->m_volumes.take(s->seriesUid));
+        if (w->m_protocolStudy == uid)
+            w->m_protocolStudy.clear();
+        if (w->m_restoring.studyUid == uid)
+            w->m_restoring = {};
+        w->m_studyPaths.remove(uid);
+        w->m_priorChecked.remove(uid);
+        w->updateWindowTitle();
+    }
+    if (m_studies.empty()) {
+        ImageCache::instance().clear();
+        setActive(m_viewports[0]);
+        showWelcome(true);
+    } else {
+        // o quadro ativo passa para um que ainda mostra exame
+        for (Viewport* v : visibleViewports())
+            if (v->study()) {
+                setActive(v);
+                break;
+            }
+    }
+    rebuildLinks();
+    if (m_report && m_report->isVisible())
+        updateReportStudy();
+    saveSession();
+    statusBar()->showMessage(QStringLiteral("Exame fechado (a distribuição dos quadros fica gravada)"), 5000);
+    return true;
+}
+
+void MainWindow::closeAllStudies()
+{
+    while (!m_studies.empty())
+        if (!closeStudy(m_studies.front()->studyUid))
+            break;
+}
+
+int MainWindow::saveLayoutAs(const QString& nameIn, bool autoApply)
+{
+    const StudyPtr st = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!st)
+        return -1;
+    const int rows = m_maximized ? m_savedRows : m_rows, cols = m_maximized ? m_savedCols : m_cols;
+    std::vector<SeriesPtr> series;
+    for (int i = 0; i < rows * cols && i < m_viewports.size(); ++i)
+        series.push_back(m_viewports[i]->study() == st ? m_viewports[i]->series() : nullptr);
+    const QString name = nameIn.trimmed().isEmpty() ? QStringLiteral("Layout %1 × %2").arg(rows).arg(cols) : nameIn.trimmed();
+    ViewProtocol p = protocol::fromScreen(name, *st, rows, cols, series);
+    p.autoApply = autoApply;
+    auto& list = appSettings().viewProtocols;
+    int index = -1;
+    for (int i = 0; i < int(list.size()); ++i)
+        if (list[size_t(i)].name.compare(name, Qt::CaseInsensitive) == 0)
+            index = i;
+    if (index >= 0) {
+        list[size_t(index)] = p;
+    } else {
+        list.push_back(p);
+        index = int(list.size()) - 1;
+    }
+    appSettings().save();
+    return index;
+}
+
+void MainWindow::saveLayoutDialog()
+{
+    if (m_studies.empty()) {
+        QMessageBox::information(this, QStringLiteral("Salvar layout"), QStringLiteral("Abra um exame e distribua as séries nos quadros primeiro."));
+        return;
+    }
+    const StudyPtr st = m_active && m_active->study() ? m_active->study() : m_studies.front();
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("Salvar layout"));
+    auto* form = new QFormLayout(&dlg);
+    auto* name = new QLineEdit(st->studyDescription.trimmed().isEmpty() ? QStringLiteral("Meu layout") : st->studyDescription.trimmed());
+    name->setObjectName(QStringLiteral("nomeLayout"));
+    auto* aut = new QCheckBox(QStringLiteral("Abrir sozinho nos exames do mesmo tipo (modalidade e descrição parecidas)"));
+    aut->setChecked(true);
+    auto* info = new QLabel(QStringLiteral("Guarda a grade (%1 × %2) e qual série vai em cada quadro, pela descrição e pelo plano. "
+                                           "Para usar em outro exame: Layout › Layouts salvos.")
+                                .arg(m_maximized ? m_savedRows : m_rows).arg(m_maximized ? m_savedCols : m_cols));
+    info->setWordWrap(true);
+    auto* box = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    form->addRow(QStringLiteral("Nome:"), name);
+    form->addRow(aut);
+    form->addRow(info);
+    form->addRow(box);
+    connect(box, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(box, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const auto& list = appSettings().viewProtocols;
+    for (const ViewProtocol& p : list)
+        if (p.name.compare(name->text().trimmed(), Qt::CaseInsensitive) == 0
+            && QMessageBox::question(this, QStringLiteral("Salvar layout"),
+                                     QStringLiteral("Já existe um layout chamado \"%1\". Substituir?").arg(p.name))
+                   != QMessageBox::Yes)
+            return;
+    if (saveLayoutAs(name->text(), aut->isChecked()) >= 0)
+        statusBar()->showMessage(QStringLiteral("Layout \"%1\" salvo").arg(name->text().trimmed()), 5000);
+}
+
+QStringList MainWindow::studyFilesForExport(bool activeSeriesOnly) const
+{
+    QStringList files;
+    const StudyPtr st = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!st)
+        return files;
+    QSet<QString> seen;
+    for (const SeriesPtr& s : st->series) {
+        if (s->seriesUid.contains(QLatin1Char(':')))   // calculadas (MPR, mapas): não são arquivos
+            continue;
+        if (activeSeriesOnly && (!m_active || m_active->series() != s))
+            continue;
+        for (const ImageRef& r : s->images)
+            if (!seen.contains(r.filePath) && QFileInfo::exists(r.filePath)) {
+                seen.insert(r.filePath);
+                files << r.filePath;
+            }
+    }
+    return files;
+}
+
+void MainWindow::exportAnonymizedDialog()
+{
+    const StudyPtr st = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!st) {
+        QMessageBox::information(this, QStringLiteral("Exportar anonimizado"), QStringLiteral("Abra um exame primeiro."));
+        return;
+    }
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("exportarAnonimizado"));
+    dlg.setWindowTitle(QStringLiteral("Exportar exame anonimizado"));
+    auto* form = new QFormLayout(&dlg);
+    auto* name = new QLineEdit(QStringLiteral("ANONIMO"));
+    auto* id = new QLineEdit(QStringLiteral("ANON"));
+    auto* onlySeries = new QCheckBox(QStringLiteral("Somente a série do quadro ativo"));
+    auto* keepDates = new QCheckBox(QStringLiteral("Manter as datas do exame (a data de nascimento sempre sai)"));
+    keepDates->setChecked(true);
+    auto* privateTags = new QCheckBox(QStringLiteral("Remover campos privados do fabricante"));
+    privateTags->setChecked(true);
+    QSettings s;
+    auto* dirEdit = new QLineEdit(s.value(QStringLiteral("anonimizado/pasta"),
+                                          QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).toString());
+    auto* browse = new QPushButton(QStringLiteral("Escolher..."));
+    auto* dirRow = new QHBoxLayout;
+    dirRow->addWidget(dirEdit);
+    dirRow->addWidget(browse);
+    connect(browse, &QPushButton::clicked, &dlg, [&]() {
+        const QString d = QFileDialog::getExistingDirectory(&dlg, QStringLiteral("Pasta de destino"), dirEdit->text());
+        if (!d.isEmpty())
+            dirEdit->setText(d);
+    });
+    auto* warn = new QLabel(QStringLiteral("Nome, ID, nascimento, instituição e médicos são trocados ou apagados, e os UIDs são refeitos. "
+                                           "Texto gravado na própria imagem (comum em ultrassom e capturas de tela) <b>não</b> é removido: "
+                                           "confira antes de compartilhar."));
+    warn->setWordWrap(true);
+    auto* box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    box->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Exportar"));
+    form->addRow(QStringLiteral("Nome no lugar do paciente:"), name);
+    form->addRow(QStringLiteral("ID:"), id);
+    form->addRow(onlySeries);
+    form->addRow(keepDates);
+    form->addRow(privateTags);
+    form->addRow(QStringLiteral("Pasta:"), dirRow);
+    form->addRow(warn);
+    form->addRow(box);
+    connect(box, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(box, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted || dirEdit->text().trimmed().isEmpty())
+        return;
+    s.setValue(QStringLiteral("anonimizado/pasta"), dirEdit->text().trimmed());
+    anonymize::Options opt;
+    opt.patientName = name->text().trimmed().isEmpty() ? QStringLiteral("ANONIMO") : name->text().trimmed();
+    opt.patientId = id->text().trimmed().isEmpty() ? opt.patientName.left(16) : id->text().trimmed();
+    opt.keepDates = keepDates->isChecked();
+    opt.removePrivateTags = privateTags->isChecked();
+    const QStringList files = studyFilesForExport(onlySeries->isChecked());
+    if (files.isEmpty()) {
+        QMessageBox::information(this, dlg.windowTitle(), QStringLiteral("Nenhum arquivo DICOM para exportar."));
+        return;
+    }
+    const QString outDir = QDir(dirEdit->text().trimmed())
+                               .filePath(QStringLiteral("anonimo_") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
+    auto progress = std::make_shared<std::atomic<int>>(0);
+    auto* pd = new QProgressDialog(QStringLiteral("Exportando cópia anonimizada..."), QString(), 0, int(files.size()), this);
+    pd->setWindowModality(Qt::WindowModal);
+    pd->setMinimumDuration(300);
+    auto* timer = new QTimer(pd);
+    connect(timer, &QTimer::timeout, pd, [pd, progress]() { pd->setValue(progress->load()); });
+    timer->start(100);
+    auto* watcher = new QFutureWatcher<anonymize::Result>(this);
+    connect(watcher, &QFutureWatcher<anonymize::Result>::finished, this, [this, watcher, pd, outDir]() {
+        const anonymize::Result r = watcher->result();
+        watcher->deleteLater();
+        pd->deleteLater();
+        statusBar()->showMessage(QStringLiteral("%1 arquivo(s) anonimizado(s) em %2").arg(r.written).arg(QDir::toNativeSeparators(outDir)), 15000);
+        if (r.failed)
+            QMessageBox::warning(this, QStringLiteral("Exportar anonimizado"), r.errors.mid(0, 10).join(QLatin1Char('\n')));
+        emit anonymizedExported(outDir, r.written);
+    });
+    watcher->setFuture(QtConcurrent::run([files, outDir, opt, progress]() {
+        return anonymize::anonymizeFiles(files, outDir, opt, progress.get());
+    }));
+}
+
+void MainWindow::saveSession()
+{
+    if (m_secondary)
+        return;
+    QJsonArray studies;
+    for (const StudyPtr& st : m_studies) {
+        const QStringList paths = m_studyPaths.value(st->studyUid);
+        if (paths.isEmpty())
+            continue;
+        studies.append(QJsonObject{{QStringLiteral("uid"), st->studyUid}, {QStringLiteral("caminhos"), QJsonArray::fromStringList(paths)}});
+        studylayout::save(captureLayout(st->studyUid));   // a distribuição dos quadros volta junto
+    }
+    QJsonObject o;
+    o[QStringLiteral("exames")] = studies;
+    o[QStringLiteral("ativo")] = m_active && m_active->study() ? m_active->study()->studyUid : QString();
+    o[QStringLiteral("medidas")] = measure::toJson(MeasurementStore::all());
+    o[QStringLiteral("gravado")] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    session::write(o);
+}
+
+bool MainWindow::offerRecovery(bool ask)
+{
+    const bool crashed = session::wasRunning();
+    const QJsonObject o = session::read();
+    session::markRunning(true);
+    if (!crashed || m_secondary)
+        return false;
+    QStringList paths;
+    for (const QJsonValue& v : o.value(QStringLiteral("exames")).toArray())
+        for (const QJsonValue& p : v.toObject().value(QStringLiteral("caminhos")).toArray())
+            if (!paths.contains(p.toString()) && QFileInfo::exists(p.toString()))
+                paths << p.toString();
+    if (paths.isEmpty())
+        return false;
+    const QVector<Measurement> meas = measure::fromJson(o.value(QStringLiteral("medidas")).toArray());
+    if (ask) {
+        QMessageBox box(QMessageBox::Question, QStringLiteral("Recuperar"),
+                        QStringLiteral("O LaudoViewer foi fechado de forma inesperada.\n\n"
+                                       "Reabrir os %1 exame(s) que estavam abertos, com a distribuição dos quadros e as %2 medida(s)? "
+                                       "O rascunho do laudo também volta ao abrir o laudo.")
+                            .arg(o.value(QStringLiteral("exames")).toArray().size()).arg(meas.size()),
+                        QMessageBox::Yes | QMessageBox::No, this);
+        box.button(QMessageBox::Yes)->setText(QStringLiteral("Reabrir"));
+        box.button(QMessageBox::No)->setText(QStringLiteral("Começar do zero"));
+        if (box.exec() != QMessageBox::Yes) {
+            session::clear();
+            return false;
+        }
+    }
+    for (const Measurement& m : meas)
+        MeasurementStore::add(m.imageKey, m);
+    loadPaths(paths);
+    return true;
+}
+
 void MainWindow::setSync(bool on)
 {
     m_sync = on;
@@ -3372,6 +3870,7 @@ void MainWindow::closeEvent(QCloseEvent* e)
         QMainWindow::closeEvent(e);
         return;
     }
+    saveStudyLayouts();
     QSettings s;
     s.setValue(QStringLiteral("geometry"), saveGeometry());
     s.setValue(QStringLiteral("windowState"), saveState());

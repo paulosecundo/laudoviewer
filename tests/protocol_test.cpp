@@ -6,6 +6,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "core/StudyLayout.h"
 #include "TestDicom.h"
 #include "core/DicomUtils.h"
 #include "core/Settings.h"
@@ -60,6 +61,13 @@ class ProtocolTest : public QObject {
     Q_OBJECT
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);

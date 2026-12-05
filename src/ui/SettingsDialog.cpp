@@ -121,6 +121,15 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     m_importCopy = new QCheckBox(QStringLiteral("Importar copia os arquivos para a biblioteca (recomendado para CD)"));
     m_importCopy->setChecked(cur.importCopy);
     lf->addRow(m_importCopy);
+    m_cleanupDays = new QSpinBox;
+    m_cleanupDays->setObjectName(QStringLiteral("limpezaDias"));
+    m_cleanupDays->setRange(0, 3650);
+    m_cleanupDays->setSpecialValueText(QStringLiteral("nunca"));
+    m_cleanupDays->setSuffix(QStringLiteral(" dias"));
+    m_cleanupDays->setValue(cur.cleanupDays);
+    m_cleanupDays->setToolTip(QStringLiteral("Ao abrir o programa, apaga da biblioteca os exames importados ou recebidos há mais "
+                                             "tempo que isso (com as cópias dos arquivos). Pastas e CDs abertos direto não são tocados."));
+    lf->addRow(QStringLiteral("Apagar exames da biblioteca com mais de:"), m_cleanupDays);
     connect(browse, &QPushButton::clicked, this, [this]() {
         const QString d = QFileDialog::getExistingDirectory(this, QStringLiteral("Pasta da biblioteca"),
                                                             m_library->text().isEmpty() ? m_library->placeholderText()
@@ -282,6 +291,7 @@ AppSettings SettingsDialog::result() const
     a.magnifierFactor = m_magFactor->value();
     a.libraryDir = m_library->text().trimmed();
     a.importCopy = m_importCopy->isChecked();
+    a.cleanupDays = m_cleanupDays->value();
     a.localAeTitle = m_ae->text().trimmed().isEmpty() ? QStringLiteral("LAUDOVIEWER") : m_ae->text().trimmed();
     a.localPort = m_port->value();
     a.serverAutoStart = m_autoServer->isChecked();

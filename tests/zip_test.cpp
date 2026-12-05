@@ -4,6 +4,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "core/StudyLayout.h"
 #include <zlib.h>
 
 #include "TestDicom.h"
@@ -81,6 +82,13 @@ class ZipTest : public QObject {
     QString m_zip;
 
 private slots:
+    // cada teste começa sem a distribuição de quadros gravada por outro
+    void init()
+    {
+        QFile::remove(studylayout::storagePath());
+        QSettings().remove(QStringLiteral("ultimoLayout"));
+    }
+
     void initTestCase()
     {
         dicomutil::registerCodecs();
