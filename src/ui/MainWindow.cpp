@@ -14,6 +14,7 @@
 #include "KeyImages.h"
 #include "WelcomePage.h"
 #include "CalculatorDialog.h"
+#include "core/CurvedMpr.h"
 #include "core/RecentStudies.h"
 #include <QStackedWidget>
 #include <QStorageInfo>
@@ -1960,6 +1961,10 @@ void MainWindow::buildActions()
     QAction* a3d = recon->addAction(QStringLiteral("Volume 3D"), QKeySequence(QStringLiteral("Ctrl+R")), this,
                                     &MainWindow::open3D);
     a3d->setIconText(QStringLiteral("3D"));
+    QAction* aCpr = recon->addAction(QStringLiteral("MPR curvo pelo trajeto (polígono aberto)"),
+                                     QKeySequence(QStringLiteral("Ctrl+Shift+U")), this, [this]() { openCurvedMpr(); });
+    aCpr->setObjectName(QStringLiteral("mpr_curvo"));
+    aCpr->setIcon(icons::get(QStringLiteral("polyline")));
     recon->addSeparator();
     recon->addAction(QStringLiteral("Mapa ADC (difusão)"), QKeySequence(QStringLiteral("Ctrl+Shift+A")), this,
                      &MainWindow::openAdc);
@@ -3680,4 +3685,80 @@ void MainWindow::openCalculators(const QString& name)
     m_calculators->show();
     m_calculators->raise();
     m_calculators->activateWindow();
+}
+
+bool MainWindow::openCurvedMpr()
+{
+    Viewport* v = m_active;
+    const ImagePtr img = v ? v->currentImage() : nullptr;
+    if (!v || !img || !v->series()) {
+        statusBar()->showMessage(QStringLiteral("MPR curvo: abra uma série de TC ou RM."), 8000);
+        return false;
+    }
+    // último polígono aberto da imagem mostrada no quadro ativo
+    const Measurement* path = nullptr;
+    const QVector<Measurement>& list = MeasurementStore::forImage(v->currentImageKey());
+    for (auto it = list.crbegin(); it != list.crend(); ++it)
+        if (it->type == Tool::Polyline && it->pts.size() >= 2) {
+            path = &*it;
+            break;
+        }
+    if (!path || !img->hasOrientation || !img->hasPosition || !img->hasSpacing) {
+        const QString msg = QStringLiteral("Desenhe o trajeto (vaso, ureter, colédoco, coluna) com o Polígono aberto "
+                                           "(tecla U) numa imagem axial, coronal, sagital ou de reconstrução, e use "
+                                           "Reconstrução › MPR curvo (Ctrl+Shift+U) de novo.");
+        statusBar()->showMessage(msg, 12000);
+        if (!qEnvironmentVariableIsSet("LV_SEM_DIALOGOS"))
+            QMessageBox::information(this, QStringLiteral("MPR curvo"), msg);
+        return false;
+    }
+    // trajeto em mm: a mesma curva suave desenhada na tela
+    std::vector<Vec3> world;
+    for (const QPointF& q : measure::smoothPath(path->pts, false, 8))
+        world.push_back(img->position + img->rowDir * (q.x() * img->spacingX) + img->colDir * (q.y() * img->spacingY));
+    const Vec3 normal = img->rowDir.cross(img->colDir).normalized();
+    const StudyPtr study = v->study();
+    const double wc = v->windowCenter(), ww = v->windowWidth();
+    auto show = [this, v, world, normal, study, wc, ww](int volumeId) {
+        const int cid = cpr::registerCurve(volumeId, world, normal, 40.0);
+        const SeriesPtr s = cid > 0 ? cpr::makeSeries(cid) : nullptr;
+        if (!s) {
+            statusBar()->showMessage(QStringLiteral("MPR curvo: trajeto curto demais (mínimo de 5 mm)."), 8000);
+            return;
+        }
+        if (study) {
+            study->series.push_back(s);
+            m_browser->setStudies(m_studies);
+        }
+        // mostra ao lado do quadro do desenho
+        QVector<Viewport*> vps = visibleViewports();
+        if (vps.size() < 2) {
+            chooseLayout(1, 2);
+            vps = visibleViewports();
+        }
+        Viewport* target = nullptr;
+        for (Viewport* x : vps)
+            if (x != v) {
+                target = x;
+                break;
+            }
+        if (!target)
+            target = v;
+        target->setDisplayDefaults(false, false, 0);
+        target->setCaption(QString());
+        target->setSeries(study, s, 0);
+        target->setWindow(wc, ww);
+        setActive(target);
+        statusBar()->showMessage(QStringLiteral("MPR curvo: role as imagens para girar o corte em torno do trajeto "
+                                                "(10° por imagem). Distâncias ao longo e através do trajeto são reais."),
+                                 15000);
+        emit curvedMprReady(s->seriesUid);
+    };
+    mpr::Spec spec;
+    if (mpr::parseSeries(v->series(), &spec)) {
+        show(spec.volumeId);
+        return true;
+    }
+    withVolume(v->series(), show);
+    return true;
 }

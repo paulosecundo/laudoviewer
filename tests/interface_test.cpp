@@ -476,6 +476,39 @@ private slots:
         w.setTool(Tool::WindowLevel);
     }
 
+    void curvedMprFromPolyline()
+    {
+        qputenv("LV_SEM_DIALOGOS", "1");
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        w.chooseLayout(1, 1);
+        QTRY_VERIFY(v->isVisible() && v->currentImage());
+        MeasurementStore::clearAll();
+        auto* act = w.findChild<QAction*>(QStringLiteral("mpr_curvo"));
+        QVERIFY(act);
+        QCOMPARE(act->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+U")));
+        QVERIFY(!w.openCurvedMpr());   // sem trajeto desenhado: só orienta
+        // trajeto em "L" sobre a imagem (pixels)
+        Measurement m(Tool::Polyline, {QPointF(4, 4), QPointF(16, 10), QPointF(28, 26)});
+        MeasurementStore::add(v->currentImageKey(), m);
+        QSignalSpy ready(&w, &MainWindow::curvedMprReady);
+        QVERIFY(w.openCurvedMpr());
+        QVERIFY(ready.wait(20000) || ready.count() == 1);
+        const QString uid = ready.first().first().toString();
+        QVERIFY(uid.startsWith(QStringLiteral("cpr:")));
+        QCOMPARE(w.visibleViewports().size(), 2);
+        Viewport* t = w.activeViewport();
+        QVERIFY(t != v);
+        QCOMPARE(t->series()->seriesUid, uid);
+        QCOMPARE(int(t->series()->images.size()), 18);
+        QTRY_VERIFY(t->currentImage());
+        QVERIFY(t->currentImage()->spacingNote.contains(QStringLiteral("rotação 0°")));
+        QVERIFY(t->currentImage()->height > 20);
+        MeasurementStore::clearAll();
+        qunsetenv("LV_SEM_DIALOGOS");
+    }
+
     void doubleClickMaximize()
     {
         MainWindow w;

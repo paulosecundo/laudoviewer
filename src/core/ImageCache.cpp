@@ -1,6 +1,7 @@
 #include "ImageCache.h"
 #include "DerivedImages.h"
 #include "Mpr.h"
+#include "CurvedMpr.h"
 
 #include <QMutexLocker>
 #include <QSet>
@@ -40,6 +41,7 @@ std::shared_ptr<FrameList> ImageCache::getFile(const QString& path, QString* err
     }
     // Decodifica fora do lock (pode ser demorado)
     auto frames = mpr::isVirtualPath(path)       ? mpr::render(path, error)
+                  : cpr::isVirtualPath(path)     ? cpr::render(path, error)
                   : derived::isDerivedPath(path) ? derived::load(path, error)
                                                  : ImageLoader::loadFile(path, error);
     if (!frames)

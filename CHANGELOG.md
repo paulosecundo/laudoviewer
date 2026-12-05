@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.24.0] — 2026-12-05
+
+- **MPR curvo** (`Ctrl+Shift+U`, *Reconstrução › MPR curvo pelo trajeto*): desenhe o trajeto de um vaso, ureter,
+  colédoco ou da coluna com o polígono aberto e a reconstrução abre ao lado com o trajeto esticado. Rolar as imagens
+  gira o corte em torno do trajeto (10° por imagem). Distâncias ao longo e através do trajeto são reais.
+
 ## [0.23.1] — 2026-12-05
 
 - **Anotação de texto** (`Shift+T`, ícone "T"): clique e escreva; arrastando, cria uma seta apontando para o achado

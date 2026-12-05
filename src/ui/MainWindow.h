@@ -182,6 +182,7 @@ signals:
     // Busca automática do exame anterior no PACS terminou (studyUid vazio = nada baixado)
     void priorFetchFinished(const QString& studyUid, const QString& message);
     void mprReady(bool ok, const QString& error);
+    void curvedMprReady(const QString& seriesUid);
     void partialLoaded();   // parte do exame mostrada durante a leitura
     void volume3DReady(Volume3DWindow* window, const QString& error);
     void adcReady(bool ok, const QString& error);
@@ -247,6 +248,8 @@ public:
     bool welcomeVisible() const;
     class WelcomePage* welcomePage() const { return m_welcome; }
     void openCalculators(const QString& name = QString());   // Ferramentas › Calculadoras
+    // Reconstrução › MPR curvo: usa o último polígono aberto da imagem do quadro ativo (false se não houver)
+    bool openCurvedMpr();
     class CalculatorDialog* calculators() const { return m_calculators; }
 private:
     void exportImage();

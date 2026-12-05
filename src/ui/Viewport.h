@@ -15,6 +15,7 @@ class Viewport : public QWidget {
 public:
     // Textos dos cantos desenhados na última pintura (testes)
     const QVector<overlay::PlacedLine>& overlayLines() const { return m_lastOverlay; }
+    QString currentImageKey() const { return imageKey(); }   // chave das medidas da imagem mostrada
     explicit Viewport(QWidget* parent = nullptr);
     ~Viewport() override;
 

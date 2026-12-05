@@ -20,6 +20,7 @@
 #include "ui/Viewport.h"
 #include <QSignalSpy>
 #include <QElapsedTimer>
+#include "core/CurvedMpr.h"
 
 // Volume de teste (mm, LPS): fundo 100, esfera de raio 6 com valor 500 centrada em (15, 15, -10),
 // ponto claro (2000) em (5, 5, -3) e ponto escuro (0) em (25, 5, -3).
@@ -443,6 +444,84 @@ private slots:
 
     // Rolar uma espessura: só o corte que entra é calculado (cortes finos em cache) e o resultado é igual à
     // combinação dos cortes finos
+    void curvedMpr()
+    {
+        // tubo brilhante (raio 3 mm) em semicírculo de raio 40 mm no plano axial z = 30, sobre fundo 0
+        const int n = 60, w = 128;
+        const double sp = 1.0, R = 40, cx = 64, cy = 64, cz = 30;
+        auto vol = std::make_shared<Volume>();
+        vol->nx = vol->ny = w;
+        vol->sx = vol->sy = sp;
+        vol->row = Vec3(1, 0, 0);
+        vol->col = Vec3(0, 1, 0);
+        vol->normal = Vec3(0, 0, 1);
+        vol->sliceGap = 1;
+        auto src = std::make_shared<SeriesInfo>();
+        src->description = QStringLiteral("tubo");
+        for (int k = 0; k < n; ++k) {
+            auto img = std::make_shared<LoadedImage>();
+            img->width = img->height = w;
+            img->pixels.assign(size_t(w) * w, 0.f);
+            for (int y = 0; y < w; ++y)
+                for (int x = 0; x < w; ++x) {
+                    const double r = std::hypot(x - cx, y - cy);
+                    const double dz = k - cz, dr = r - R;
+                    if (y <= cy && std::hypot(dr, dz) <= 3)   // metade de cima do anel
+                        img->pixels[size_t(y) * w + x] = 1000.f;
+                }
+            vol->slices.push_back(img);
+            vol->origins.push_back(Vec3(0, 0, k));
+            vol->z.push_back(k);
+            ImageRef r;
+            r.position = Vec3(0, 0, k);
+            src->images.push_back(r);
+        }
+        vol->source = src;
+        const int id = mpr::registerVolume(vol);
+        // trajeto clicado no plano axial (poucos pontos ao longo do semicírculo)
+        std::vector<Vec3> ctrl;
+        for (int a = 0; a <= 12; ++a) {
+            const double t = M_PI + a * M_PI / 12;   // 180° → 360° (y <= cy)
+            ctrl.push_back(Vec3(cx + R * std::cos(t), cy + R * std::sin(t), cz));
+        }
+        QCOMPARE(cpr::registerCurve(id, {Vec3(0, 0, 0)}, Vec3(0, 0, 1)), -1);   // um ponto só
+        const int cid = cpr::registerCurve(id, ctrl, Vec3(0, 0, 1), 20, 18);
+        QVERIFY(cid > 0);
+        const auto c = cpr::curve(cid);
+        QVERIFY(std::abs(c->lengthMm - M_PI * R) < 2.0);   // polilinha de 12 lados ≈ semicírculo
+        const SeriesPtr s = cpr::makeSeries(cid);
+        QVERIFY(s);
+        QCOMPARE(int(s->images.size()), 18);
+        QVERIFY(s->description.startsWith(QStringLiteral("MPR curvo")));
+        for (int k : {0, 9}) {   // 0° (no plano do desenho) e 90° (perpendicular): o tubo fica reto no centro
+            auto f = cpr::render(s->images[size_t(k)].filePath);
+            QVERIFY(f && !f->empty());
+            const LoadedImage& im = *f->front();
+            QCOMPARE(im.width, 41);
+            QVERIFY(std::abs(im.height - int(c->points.size())) == 0);
+            QCOMPARE(im.spacingX, c->step);
+            int bright = 0, edge = 0;
+            for (int y = 2; y < im.height - 2; ++y) {
+                bright += im.valueAt(im.width / 2, y) > 500;
+                edge += im.valueAt(2, y) > 500 || im.valueAt(im.width - 3, y) > 500;
+            }
+            QVERIFY2(bright >= (im.height - 4) * 9 / 10, qPrintable(QStringLiteral("ângulo %1: %2 de %3").arg(k).arg(bright).arg(im.height - 4)));
+            QCOMPARE(edge, 0);
+            QVERIFY(im.spacingNote.contains(QStringLiteral("%1°").arg(k * 10)));
+            if (!qEnvironmentVariableIsEmpty("LV_CAPTURA") && k == 0) {   // conferência visual
+                QImage q(im.width, im.height, QImage::Format_Grayscale8);
+                for (int y = 0; y < im.height; ++y)
+                    for (int x = 0; x < im.width; ++x)
+                        q.setPixel(x, y, qRgb(0, 0, 0) | (im.valueAt(x, y) > 500 ? 0xffffff : 0x202020));
+                q.scaled(im.width * 4, im.height * 2).save(qEnvironmentVariable("LV_CAPTURA"));
+            }
+        }
+        QVERIFY(cpr::isVirtualPath(s->images[0].filePath));
+        mpr::releaseVolume(id);   // libera também os trajetos
+        QVERIFY(!cpr::curve(cid));
+        QVERIFY(!cpr::render(s->images[0].filePath));
+    }
+
     void slabScrollSpeed()
     {
         const int n = 160, w = 256;

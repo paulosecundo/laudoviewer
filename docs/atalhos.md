@@ -201,6 +201,20 @@ O fundo e os pixels com pico abaixo de 10% ficam sem cor; washout e tipo só apa
 para não colorir ruído. A elipse nos mapas mede só os pixels com valor. Repetir o comando substitui os mapas
 anteriores. Os mapas orientam; a classificação da lesão continua sendo a da curva da ROI e da morfologia.
 
+## MPR curvo
+
+Para "esticar" um trajeto curvo (aorta, ilíacas, ureter, colédoco, coluna) numa imagem só:
+
+1. Numa imagem axial, coronal, sagital ou de reconstrução, desenhe o trajeto com o **Polígono aberto** (`U`):
+   clique ponto a ponto ao longo do centro da estrutura e termine com duplo clique (ou clique com outro botão).
+2. `Ctrl+Shift+U` (*Reconstrução › MPR curvo pelo trajeto*). A reconstrução abre no quadro ao lado: o trajeto fica
+   reto, de cima para baixo, com 4 cm de cada lado.
+3. **Role as imagens** para girar o corte em torno do trajeto, 10° por imagem (0° é o plano em que o trajeto foi
+   desenhado; 90°, o perpendicular). O canto inferior direito mostra o ângulo.
+
+Distâncias ao longo e através do trajeto são reais, então dá para medir o comprimento de uma estenose ou de um
+segmento. A série entra na lista de séries do exame como "MPR curvo".
+
 ## Volume 3D
 
 `Ctrl+R` (ou o botão **3D**) abre a renderização de volume da série ativa numa janela separada.
@@ -334,6 +348,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+B` | banco de exames (exames deste computador) |
 | `Ctrl+I` | importar pasta ou CD para o banco |
 | `Ctrl+Shift+F` | consultar PACS |
+| `Ctrl+Shift+U` | MPR curvo pelo último polígono aberto do quadro ativo |
 | `Ctrl+Shift+K` | calculadoras (Fleischner, Lung-RADS, TI-RADS, BI-RADS, LI-RADS, PI-RADS, Bosniak, O-RADS) |
 | `Ctrl+C` | copiar imagem (com medidas) para colar no laudo |
 | `Ctrl+E` | exportar PNG/JPEG |

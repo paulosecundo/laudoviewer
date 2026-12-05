@@ -48,7 +48,7 @@
 - [x] MPR ortogonal com cruz (v0.6, sem VTK: reconstrução própria, com correção de gantry inclinado)
 - [x] MIP / MinIP / média com espessura ajustável, também no plano de aquisição
 - [x] MPR oblíquo: `Ctrl` + arrastar com a cruz gira os planos (v0.7)
-- [ ] MPR curvo
+- [x] MPR curvo pelo trajeto do polígono aberto, com rotação em torno do trajeto (v0.24)
 - [x] Renderização de volume 3D com presets (ray casting próprio, v0.9)
 - [x] 3D: caixa de recorte, corte frontal e remoção da mesa (v0.11)
 - [x] 3D na placa de vídeo (OpenGL 3.3), com volta automática para a CPU (v0.17)

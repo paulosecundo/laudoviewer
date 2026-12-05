@@ -1,4 +1,5 @@
 #include "Mpr.h"
+#include "CurvedMpr.h"
 #include "ImageCache.h"
 
 #include <QHash>
@@ -304,6 +305,7 @@ void mpr::releaseVolume(int id)
         s_volumes.remove(id);
     }
     dropThinSlices(id);
+    cpr::releaseCurvesOf(id);
 }
 
 QString mpr::planeName(Plane p)
