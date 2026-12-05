@@ -1273,7 +1273,9 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
     Measurement complete = m;
     if (complete.pts.size() < requiredPoints(m.type) && m.type != Tool::Bidimensional)
         return;
-    const QStringList lines = measure::describe(complete, *m_image);
+    QStringList lines = measure::describe(complete, *m_image);
+    if (!draft && !m.name.isEmpty() && !lines.isEmpty())
+        lines.prepend(m.name);   // nome da lesão (mesmo nome no exame anterior)
     if (lines.isEmpty())
         return;
     QFont f = font();

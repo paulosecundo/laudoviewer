@@ -62,6 +62,7 @@
 - [x] Volumetria hepática: pincel com alcance em mm nos cortes vizinhos (v0.20) e desfazer cálculo (v0.20.1)
 - [x] Medição automática de lesões: volume, eixos RECIST e diâmetros 3D com um clique (v0.18)
 - [x] Acompanhamento de lesões por RECIST 1.1 / mRECIST, com resposta e texto para o laudo (v0.27)
+- [x] Medidas com o mesmo nome entre exames: sugestão da lesão correspondente do anterior e variação (v0.29)
 - [x] Estatísticas das ROIs: histograma, mediana, CSV, cópia para as outras séries e washout adrenal (v0.27)
 - [x] Barra de reconstrução e atalhos de plano sem abrir o MPR; janelamento no 3D (v0.18)
 - [x] Leitura progressiva do exame (imagens e séries aparecem durante a leitura) (v0.18)

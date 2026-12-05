@@ -414,6 +414,15 @@ void MeasurementStore::clearAll()
     emit MeasurementNotifier::instance().changed();
 }
 
+Measurement* MeasurementStore::bySeq(quint64 seq)
+{
+    for (auto& list : storeMap())
+        for (Measurement& m : list)
+            if (m.seq == seq)
+                return &m;
+    return nullptr;
+}
+
 QVector<Measurement> MeasurementStore::all()
 {
     QVector<Measurement> out;
@@ -459,6 +468,10 @@ QJsonArray toJson(const QVector<Measurement>& list)
             outline << l.p1() << l.p2();
         o[QStringLiteral("contorno")] = pointsToJson(outline);
         o[QStringLiteral("texto")] = m.text;
+        if (!m.name.isEmpty())
+            o[QStringLiteral("nome")] = m.name;
+        if (!m.priorText.isEmpty())
+            o[QStringLiteral("anterior")] = m.priorText;
         out.append(o);
     }
     return out;
@@ -489,6 +502,8 @@ QVector<Measurement> fromJson(const QJsonArray& arr)
         if (m.imageKey.isEmpty() || m.pts.isEmpty())
             continue;
         m.context = o.value(QStringLiteral("contexto")).toString();
+        m.name = o.value(QStringLiteral("nome")).toString();
+        m.priorText = o.value(QStringLiteral("anterior")).toString();
         m.summary = strings(o.value(QStringLiteral("resumo")).toArray());
         m.extra = strings(o.value(QStringLiteral("extra")).toArray());
         for (const QJsonValue& d : o.value(QStringLiteral("diametros")).toArray())

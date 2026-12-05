@@ -1,5 +1,6 @@
 #pragma once
 #include "core/StudyLayout.h"
+#include "core/MeasureMatch.h"
 #include "ToolbarDialog.h"
 #include <QPointer>
 #include <QFuture>
@@ -113,6 +114,11 @@ public:
     // Recuperação após travamento: grava a sessão (exames, medidas, layout) e, se a última execução não terminou
     // normalmente, oferece reabrir. ask=false reabre sem perguntar. Devolve true se começou a reabrir.
     void saveSession();
+    // Medidas com o mesmo nome entre exames: gravação por exame, sugestão da lesão correspondente do anterior
+    void saveStudyMeasurements();
+    void matchNewMeasurements();
+    QStringList nameSuggestions(const Measurement& m) const;
+    bool nameMeasurement(quint64 seq, const QString& name);
     bool offerRecovery(bool ask = true);
     void showPage(int index);
     int pageIndex() const { return m_pageIndex; }
@@ -373,6 +379,14 @@ private:   // leitura em andamento já mostrada na tela
     class RecistDialog* m_recist = nullptr;
     QHash<QString, QStringList> m_studyPaths;   // exame → pastas/arquivos de onde foi aberto
     QTimer* m_sessionTimer = nullptr;
+    QTimer* m_measureTimer = nullptr;
+    bool m_matchQueued = false;
+    QSet<quint64> m_matchedSeq;            // medidas já comparadas com o anterior
+    QSet<QString> m_measuredStudies;       // exames que tiveram medidas nesta sessão (gravar mesmo se apagarem todas)
+    QHash<QString, Vec3> m_alignShifts;    // "atual|anterior" → deslocamento do alinhamento pela anatomia (mm)
+    StudyPtr studyForKey(const QString& imageKey) const;
+    bool recordFor(const Measurement& m, mmatch::Record* rec, StudyPtr* study) const;
+    bool priorRecords(const StudyPtr& study, mmatch::StudyRecords* prior, Vec3* shift) const;
     std::atomic<bool> m_cleanupCancel{false};
     void startLibraryCleanup();
     void waitLibraryCleanup();

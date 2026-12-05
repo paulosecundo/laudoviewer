@@ -33,6 +33,8 @@ struct Measurement {
     QStringList extra;            // linhas a mais no rótulo (ex.: volume da medição automática de lesão)
     QVector<QLineF> outline;      // contorno desenhado junto (pixels da imagem)
     QString text;                 // anotação de texto (ferramenta Texto)
+    QString name;                 // nome da lesão (ex.: "Lesão 1"), o mesmo entre exames
+    QString priorText;            // valor no exame anterior (ex.: "anterior 12,0 mm em 01/06/2026; +25,0%")
 };
 
 namespace measure {
@@ -84,6 +86,7 @@ public:
     static void clearImage(const QString& key);
     static void clearAll();
     static QVector<Measurement> all(); // todas, em ordem de criação
+    static Measurement* bySeq(quint64 seq);   // nullptr se não existir
 };
 
 // Avisa a interface quando medidas são criadas ou apagadas.

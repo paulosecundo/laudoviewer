@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0] — 2026-12-05
+
+- **Medidas com o mesmo nome entre exames:** as medidas com diâmetro ficam gravadas por exame; ao medir no
+  controle, a medida no mesmo lugar do exame anterior do paciente dá o nome (*Lesão 1*...) e o painel mostra o
+  valor anterior, a data e a variação. Nome pelo botão direito no painel de medidas; nome no rótulo da imagem e no
+  texto copiado para o laudo.
+
 ## [0.28.0] — 2026-12-05
 
 - **Volumetria de baço e rins** na janela de volumetria (`Ctrl+Shift+V`, campo *Órgão*): cada órgão com a própria

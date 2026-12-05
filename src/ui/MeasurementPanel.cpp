@@ -4,6 +4,8 @@
 #include <QClipboard>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
+#include <QMenu>
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
@@ -15,17 +17,33 @@ static QString num(double v, int prec = 1)
     return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(v, 'f', prec);
 }
 
+std::function<QString(QWidget*, const QStringList&, const QString&)> MeasurementPanel::s_namePrompt =
+    [](QWidget* parent, const QStringList& suggestions, const QString& current) {
+        QStringList items = suggestions;
+        if (!current.isEmpty() && !items.contains(current))
+            items.prepend(current);
+        bool ok = false;
+        const QString name = QInputDialog::getItem(parent, QStringLiteral("Nome da medida"),
+                                                   QStringLiteral("Nome (o mesmo do exame anterior liga as duas medidas):"),
+                                                   items, 0, true, &ok);
+        return ok ? name.trimmed() : QString();
+    };
+
 MeasurementPanel::MeasurementPanel(QWidget* parent) : QWidget(parent)
 {
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(4, 4, 4, 4);
     m_tree = new QTreeWidget;
-    m_tree->setHeaderLabels({QStringLiteral("Imagem"), QStringLiteral("Medida")});
+    m_tree->setHeaderLabels({QStringLiteral("Imagem"), QStringLiteral("Nome"), QStringLiteral("Medida"),
+                             QStringLiteral("Anterior")});
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tree->setRootIsDecorated(false);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_tree->setToolTip(QStringLiteral("Duplo clique: ir para a imagem. Selecione 3 diâmetros (ou uma bidimensional "
-                                      "e uma distância) para calcular o volume."));
+    m_tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_tree->setToolTip(QStringLiteral("Duplo clique: ir para a imagem. Botão direito: dar nome (o mesmo do exame "
+                                      "anterior compara as medidas). Selecione 3 diâmetros (ou uma bidimensional e "
+                                      "uma distância) para calcular o volume."));
     lay->addWidget(m_tree);
     m_volume = new QLabel;
     m_volume->setWordWrap(true);
@@ -59,6 +77,17 @@ MeasurementPanel::MeasurementPanel(QWidget* parent) : QWidget(parent)
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* it) {
         emit measurementActivated(m_items[it->data(0, Qt::UserRole).toInt()].imageKey);
     });
+    connect(m_tree, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        QTreeWidgetItem* it = m_tree->itemAt(pos);
+        if (!it)
+            return;
+        const int row = it->data(0, Qt::UserRole).toInt();
+        QMenu menu(this);
+        menu.addAction(QStringLiteral("Nomear medida..."), this, [this, row]() { promptName(row); });
+        if (!m_items[row].name.isEmpty())
+            menu.addAction(QStringLiteral("Tirar o nome"), this, [this, row]() { emit renameRequested(m_items[row].seq, QString()); });
+        menu.exec(m_tree->viewport()->mapToGlobal(pos));
+    });
     connect(&MeasurementNotifier::instance(), &MeasurementNotifier::changed, this, &MeasurementPanel::refresh);
     refresh();
 }
@@ -71,17 +100,32 @@ void MeasurementPanel::refresh()
         if (m.summary.isEmpty())
             continue; // seta e anotações sem valor
         // Coluna curta ("S2 Im 12"); descrição da série e detalhes ficam na dica
-        auto* it = new QTreeWidgetItem(m_tree, {m.context.section(QStringLiteral(" ("), 0, 0),
-                                                m.summary.join(QStringLiteral("; "))});
-        const QString tip = m.context + QLatin1Char('\n') + toolName(m.type) + QStringLiteral(":\n")
-                            + m.summary.join(QLatin1Char('\n'));
-        it->setToolTip(0, tip);
-        it->setToolTip(1, tip);
+        auto* it = new QTreeWidgetItem(m_tree, {m.context.section(QStringLiteral(" ("), 0, 0), m.name,
+                                                m.summary.join(QStringLiteral("; ")), m.priorText});
+        QString tip = m.context + QLatin1Char('\n') + toolName(m.type) + QStringLiteral(":\n")
+                      + m.summary.join(QLatin1Char('\n'));
+        if (!m.priorText.isEmpty())
+            tip += QStringLiteral("\n") + m.priorText;
+        for (int c = 0; c < 4; ++c)
+            it->setToolTip(c, tip);
         it->setData(0, Qt::UserRole, int(m_items.size()));
         m_items << m;
     }
     m_tree->scrollToBottom();
     updateVolume();
+}
+
+bool MeasurementPanel::promptName(int row)
+{
+    if (row < 0 || row >= m_items.size())
+        return false;
+    const Measurement m = m_items[row];
+    const QStringList suggestions = m_suggestions ? m_suggestions(m) : QStringList{};
+    const QString name = s_namePrompt(this, suggestions, m.name);
+    if (name.isEmpty())
+        return false;
+    emit renameRequested(m.seq, name);
+    return true;
 }
 
 void MeasurementPanel::selectAll()
@@ -146,8 +190,15 @@ QString MeasurementPanel::reportText() const
         for (QTreeWidgetItem* it : sel)
             include |= it->data(0, Qt::UserRole).toInt() == i;
         if (include)
-            lines << m_items[i].context + QStringLiteral(" — ") + toolName(m_items[i].type) + QStringLiteral(": ")
-                         + m_items[i].summary.join(QStringLiteral("; "));
+        {
+            const Measurement& m = m_items[i];
+            QString line = (m.name.isEmpty() ? QString() : m.name + QStringLiteral(" — ")) + m.context
+                           + QStringLiteral(" — ") + toolName(m.type) + QStringLiteral(": ")
+                           + m.summary.join(QStringLiteral("; "));
+            if (!m.priorText.isEmpty())
+                line += QStringLiteral(" (") + m.priorText + QLatin1Char(')');
+            lines << line;
+        }
     }
     const QString vol = volumeText();
     if (!vol.isEmpty())

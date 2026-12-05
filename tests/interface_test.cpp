@@ -35,6 +35,8 @@
 #include "ui/OverlayLayout.h"
 #include "core/DisplayOrientation.h"
 #include "core/StudyLayout.h"
+#include "core/MeasureMatch.h"
+#include "ui/MeasurementPanel.h"
 #include "core/Session.h"
 #include "core/DicomIndexer.h"
 #include "core/StudyDatabase.h"
@@ -79,6 +81,96 @@ private slots:
     {
         QFile::remove(studylayout::storagePath());
         QSettings().remove(QStringLiteral("ultimoLayout"));
+        QFile::remove(mmatch::storagePath());
+    }
+
+    // medida no controle ligada à do exame anterior pelo nome, com o valor anterior e a variação
+    void measurementNamesAcrossExams()
+    {
+        QTemporaryDir curDir, priorDir;
+        auto write = [](const QTemporaryDir& d, const QByteArray& study, const QByteArray& date) {
+            for (int i = 0; i < 10; ++i) {
+                TestImage t;
+                t.studyUid = study;
+                t.seriesUid = study + ".1";
+                t.studyDate = date;
+                t.patientId = "MM1";
+                t.description = "TORAX";
+                t.rows = t.cols = 64;
+                t.pixelSpacing = "1\\1";
+                t.instanceNumber = i + 1;
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                t.position = QByteArray("0\\0\\") + QByteArray::number(5.0 * i);
+                t.pixel = [](int x, int y) { return Uint16((x + y) % 50 + 1000); };
+                if (!writeTestImage(d.filePath(QStringLiteral("%1.dcm").arg(i)), t))
+                    return false;
+            }
+            return true;
+        };
+        QVERIFY(write(priorDir, "1.2.826.0.1.99.61", "20260601"));
+        QVERIFY(write(curDir, "1.2.826.0.1.99.62", "20261201"));
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({priorDir.path(), curDir.path()});
+        QVERIFY(loaded.wait(20000));
+        QCOMPARE(int(w.studies().size()), 2);
+        StudyPtr prior, cur;
+        for (const StudyPtr& st : w.studies())
+            (st->studyDate == QStringLiteral("20260601") ? prior : cur) = st;
+        QVERIFY(prior && cur);
+        Viewport* v = w.activeViewport();
+        auto lastSeq = []() { return MeasurementStore::all().last().seq; };
+
+        // anterior: 10 mm no corte 5
+        v->setSeries(prior, prior->series[0], 5);
+        QTRY_VERIFY(v->currentImage());
+        v->addMeasurement(Measurement(Tool::Length, {QPointF(20, 20), QPointF(30, 20)}));
+        QCoreApplication::processEvents();
+        const quint64 priorSeq = lastSeq();
+        QVERIFY(MeasurementStore::bySeq(priorSeq)->name.isEmpty());   // sem anterior gravado: sem nome
+        // atual: 15 mm no mesmo lugar (corte vizinho) → ligada à do anterior, que ganha o nome "Lesão 1"
+        v->setSeries(cur, cur->series[0], 6);
+        QTRY_VERIFY(v->currentImage());
+        v->addMeasurement(Measurement(Tool::Length, {QPointF(18, 21), QPointF(33, 21)}));
+        const quint64 curSeq = lastSeq();
+        QTRY_COMPARE(MeasurementStore::bySeq(curSeq)->name, QStringLiteral("Lesão 1"));
+        const QString pt = MeasurementStore::bySeq(curSeq)->priorText;
+        QVERIFY2(pt == QStringLiteral("anterior 10,0 mm em 01/06/2026; +50,0%"), qPrintable(pt));
+        QCOMPARE(MeasurementStore::bySeq(priorSeq)->name, QStringLiteral("Lesão 1"));
+        QCOMPARE(mmatch::load(prior->studyUid).records.value(0).name, QStringLiteral("Lesão 1"));
+
+        // longe de qualquer medida do anterior: sem nome; sugestões não repetem "Lesão 1" deste exame
+        v->addMeasurement(Measurement(Tool::Length, {QPointF(50, 50), QPointF(55, 50)}));
+        const quint64 farSeq = lastSeq();
+        QCoreApplication::processEvents();
+        QVERIFY(MeasurementStore::bySeq(farSeq)->name.isEmpty());
+        const QStringList sug = w.nameSuggestions(*MeasurementStore::bySeq(farSeq));
+        QCOMPARE(sug, QStringList{QStringLiteral("Lesão 2")});
+        // nome dado pelo painel (caixa trocada no teste)
+        MeasurementPanel* panel = w.measurementPanel();
+        MeasurementPanel::s_namePrompt = [](QWidget*, const QStringList& s, const QString&) { return s.value(0); };
+        QVERIFY(panel->promptName(2));
+        QCOMPARE(MeasurementStore::bySeq(farSeq)->name, QStringLiteral("Lesão 2"));
+        QVERIFY(MeasurementStore::bySeq(farSeq)->priorText.isEmpty());
+        // trocar o nome à mão para o do anterior traz o valor anterior
+        QVERIFY(w.nameMeasurement(farSeq, QStringLiteral("lesão 1")));
+        QVERIFY(MeasurementStore::bySeq(farSeq)->priorText.startsWith(QStringLiteral("anterior 10,0 mm")));
+        QVERIFY(w.nameMeasurement(farSeq, QString()));
+        panel->selectAll();
+        const QString report = panel->reportText();
+        QVERIFY2(report.contains(QStringLiteral("Lesão 1 — S")) &&
+                     report.contains(QStringLiteral("(anterior 10,0 mm em 01/06/2026; +50,0%)")),
+                 qPrintable(report));
+        // gravado por exame ao fechar: no próximo controle, o atual vira o anterior
+        QVERIFY(w.closeStudy(cur->studyUid));
+        const auto saved = mmatch::load(cur->studyUid);
+        QCOMPARE(saved.records.size(), 2);
+        QCOMPARE(saved.records[0].name, QStringLiteral("Lesão 1"));
+        QCOMPARE(saved.patientKey, QStringLiteral("id:MM1"));
+        MeasurementStore::clearAll();
     }
 
     void calculatorsDialog()

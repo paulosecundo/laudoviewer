@@ -364,6 +364,24 @@ O painel **Medidas** (à direita) lista todas as medidas da sessão, com série 
   distância no longitudinal.
 - **Copiar para o laudo:** copia as medidas (todas ou as selecionadas) e o volume como texto.
 
+### Mesmo nome entre exames (controle)
+
+As medidas com diâmetro (distância, bidimensional, lesão) ficam gravadas por exame, com a posição no paciente. Ao
+medir no **controle**, o programa procura no **exame anterior do mesmo paciente** a medida que está no mesmo lugar
+(até 30 mm, depois do deslocamento do alinhamento pela anatomia quando a comparação `K` foi usada):
+
+- a medida atual recebe o **mesmo nome** (ex.: *Lesão 1*); se a do anterior ainda não tinha nome, as duas ganham o
+  próximo *Lesão N*;
+- a coluna **Anterior** mostra o valor e a data do anterior e a variação do maior diâmetro
+  (ex.: *anterior 10,0 mm em 01/06/2026; +50,0%*); o nome aparece também no rótulo da medida na imagem;
+- **botão direito › Nomear medida...** escolhe outro nome: primeiro os do anterior mais perto, depois o próximo
+  *Lesão N*, ou digite um nome livre. Dar o nome de uma medida do anterior liga as duas. *Tirar o nome* desfaz;
+- **Copiar para o laudo** leva o nome e o valor anterior: *Lesão 1 — S2 Im 12 — Distância: 15,0 mm (anterior
+  10,0 mm em 01/06/2026; +50,0%)*.
+
+As medidas são gravadas a cada alteração e ao fechar o exame. Abrir de novo um exame sem medir não apaga o que já
+estava gravado.
+
 **Imagens-chave** (embaixo, na mesma coluna): `Ctrl+K` (ou *Arquivo › Marcar imagem-chave*, ícone de estrela) guarda
 a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acumulam com miniatura e legenda
 (série e imagem):

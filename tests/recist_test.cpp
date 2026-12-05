@@ -2,6 +2,8 @@
 #include <QtTest>
 
 #include "core/Recist.h"
+#include "core/MeasureMatch.h"
+#include <QFile>
 
 using namespace recist;
 
@@ -30,6 +32,73 @@ class RecistTest : public QObject {
 
 private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    // medidas com o mesmo nome entre exames: gravação, anteriores do paciente, candidatos e textos
+    void measureMatch()
+    {
+        QFile::remove(mmatch::storagePath());
+        QCOMPARE(mmatch::patientKey(QStringLiteral(" 123 "), QStringLiteral("X"), {}), QStringLiteral("id:123"));
+        QCOMPARE(mmatch::patientKey({}, QStringLiteral("Maria"), QStringLiteral("19600101")),
+                 QStringLiteral("nome:MARIA|19600101"));
+        QCOMPARE(mmatch::patientKey({}, {}, {}), QString());
+        auto rec = [](const QString& name, std::vector<double> d, Vec3 c, int type = 3) {
+            mmatch::Record r;
+            r.name = name;
+            r.type = type;
+            r.diametersMm = std::move(d);
+            r.hasCenter = true;
+            r.center = c;
+            return r;
+        };
+        mmatch::StudyRecords a{QStringLiteral("1.1"), QStringLiteral("id:9"), QStringLiteral("20250101"), {}, {}};
+        a.records << rec(QStringLiteral("Lesão 1"), {10}, Vec3(0, 0, 0)) << rec({}, {20, 12}, Vec3(100, 0, 0), 11);
+        mmatch::StudyRecords b{QStringLiteral("1.2"), QStringLiteral("id:9"), QStringLiteral("20250601"), {}, {}};
+        b.records << rec(QStringLiteral("Lesão 1"), {12}, Vec3(0, 0, 50));
+        mmatch::StudyRecords other{QStringLiteral("2.1"), QStringLiteral("id:7"), QStringLiteral("20250301"), {}, {}};
+        other.records << rec({}, {5}, Vec3());
+        QVERIFY(mmatch::save(a) && mmatch::save(b) && mmatch::save(other));
+        const auto loaded = mmatch::load(QStringLiteral("1.1"));
+        QCOMPARE(loaded.records.size(), 2);
+        QCOMPARE(loaded.records[1].diametersMm, (std::vector<double>{20, 12}));
+        QVERIFY(loaded.records[1].hasCenter && loaded.records[1].center.x == 100);
+        QVERIFY(mmatch::load(QStringLiteral("nada")).records.isEmpty());
+        // anteriores do paciente: mais recente primeiro, sem o próprio exame e sem os posteriores
+        auto pri = mmatch::priorStudies(QStringLiteral("id:9"), QStringLiteral("20251201"), QStringLiteral("1.3"));
+        QCOMPARE(pri.size(), 2);
+        QCOMPARE(pri[0].studyUid, QStringLiteral("1.2"));
+        pri = mmatch::priorStudies(QStringLiteral("id:9"), QStringLiteral("20250301"), QString());
+        QCOMPARE(pri.size(), 1);
+        QVERIFY(mmatch::priorStudies(QStringLiteral("id:9"), {}, QStringLiteral("1.2")).size() == 1);
+        QVERIFY(mmatch::renameRecord(QStringLiteral("1.1"), 1, QStringLiteral("Lesão 2")));
+        QCOMPARE(mmatch::load(QStringLiteral("1.1")).records[1].name, QStringLiteral("Lesão 2"));
+        QVERIFY(!mmatch::renameRecord(QStringLiteral("1.1"), 5, QStringLiteral("x")));
+
+        // candidatos: distância, deslocamento do alinhamento e tipo diferente
+        const mmatch::Record cur = rec({}, {15}, Vec3(3, 4, 0));
+        auto c = mmatch::candidates(cur, a);
+        QCOMPARE(c.size(), 1);
+        QCOMPARE(c[0].index, 0);
+        QCOMPARE(c[0].distanceMm, 5.0);
+        QVERIFY(mmatch::candidates(cur, b).isEmpty());                        // 50 mm: longe demais
+        QCOMPARE(mmatch::candidates(cur, b, Vec3(0, 0, 50)).size(), 1);      // com o alinhamento
+        const mmatch::Record bi = rec({}, {15}, Vec3(95, 0, 0), 3);
+        c = mmatch::candidates(bi, a);
+        QCOMPARE(c.size(), 1);
+        QCOMPARE(c[0].distanceMm, 15.0);   // 5 mm + 10 por ser outro tipo
+        mmatch::Record noCenter = cur;
+        noCenter.hasCenter = false;
+        QVERIFY(mmatch::candidates(noCenter, a).isEmpty());
+
+        QCOMPARE(mmatch::nextName({}), QStringLiteral("Lesão 1"));
+        QCOMPARE(mmatch::nextName({QStringLiteral("Lesão 3"), QStringLiteral("nódulo"), QStringLiteral("Lesão 1")}),
+                 QStringLiteral("Lesão 4"));
+        QCOMPARE(mmatch::changePercent(cur, a.records[0]), 50.0);
+        QCOMPARE(mmatch::priorText(cur, a.records[0], QStringLiteral("20250101")),
+                 QStringLiteral("anterior 10,0 mm em 01/01/2025; +50,0%"));
+        QCOMPARE(mmatch::priorText(rec({}, {8}, Vec3()), a.records[1], {}),
+                 QStringLiteral("anterior 20,0 × 12,0 mm; -60,0%"));
+        QFile::remove(mmatch::storagePath());
+    }
 
     void baseline()
     {

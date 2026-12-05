@@ -119,6 +119,17 @@ MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m
         m_sessionTimer->setInterval(3000);
         connect(m_sessionTimer, &QTimer::timeout, this, &MainWindow::saveSession);
         connect(&MeasurementNotifier::instance(), &MeasurementNotifier::changed, m_sessionTimer, qOverload<>(&QTimer::start));
+        m_measureTimer = new QTimer(this);
+        m_measureTimer->setSingleShot(true);
+        m_measureTimer->setInterval(1500);
+        connect(m_measureTimer, &QTimer::timeout, this, &MainWindow::saveStudyMeasurements);
+        connect(&MeasurementNotifier::instance(), &MeasurementNotifier::changed, this, [this]() {
+            m_measureTimer->start();
+            if (!m_matchQueued) {   // fora do sinal: a comparação também altera as medidas
+                m_matchQueued = true;
+                QTimer::singleShot(0, this, &MainWindow::matchNewMeasurements);
+            }
+        });
         auto* periodic = new QTimer(this);
         connect(periodic, &QTimer::timeout, this, [this]() {
             if (!m_studies.empty())
@@ -1606,6 +1617,8 @@ void MainWindow::buildUi()
 
     m_measPanel = new MeasurementPanel;
     connect(m_measPanel, &MeasurementPanel::measurementActivated, this, &MainWindow::goToImage);
+    m_measPanel->setSuggestionProvider([this](const Measurement& m) { return nameSuggestions(m); });
+    connect(m_measPanel, &MeasurementPanel::renameRequested, this, &MainWindow::nameMeasurement);
     m_keyPanel = new KeyImagePanel;
     connect(m_keyPanel, &KeyImagePanel::imageActivated, this, &MainWindow::goToImage);
     // medidas em cima e imagens-chave embaixo, na mesma coluna
@@ -3492,6 +3505,8 @@ void MainWindow::alignComparison(Viewport* cur, Viewport* prior)
         if (!pc || !pp || pc->series() != a || pp->series() != b)
             return;   // o usuário trocou as séries enquanto calculava
         const QLocale br(QLocale::Portuguese, QLocale::Brazil);
+        if (s.ok && a->studyUid != b->studyUid)
+            m_alignShifts.insert(a->studyUid + QLatin1Char('|') + b->studyUid, n * s.mm);
         if (s.ok) {
             double key = 0;
             if (pc->currentKey(n, key))
@@ -3634,6 +3649,8 @@ bool MainWindow::closeStudy(const QString& uidIn)
     }
     if (m_report)
         m_report->saveDraft();
+    if (!m_secondary)
+        saveStudyMeasurements();
     for (MainWindow* w : s_windows) {
         for (Viewport* v : w->m_viewports)
             if (v->study() && v->study()->studyUid == uid) {
@@ -3908,6 +3925,212 @@ bool MainWindow::offerRecovery(bool ask)
     return true;
 }
 
+// ---------------------------------------------------------------- medidas com o mesmo nome entre exames
+
+StudyPtr MainWindow::studyForKey(const QString& imageKey) const
+{
+    for (MainWindow* w : s_windows)
+        for (const StudyPtr& st : w->m_studies)
+            for (const SeriesPtr& s : st->series)
+                for (const ImageRef& r : s->images)
+                    if (r.key() == imageKey)
+                        return st;
+    return nullptr;
+}
+
+bool MainWindow::recordFor(const Measurement& m, mmatch::Record* rec, StudyPtr* study) const
+{
+    if (m.diametersMm.empty() || m.pts.isEmpty())
+        return false;
+    SeriesPtr series;
+    StudyPtr st;
+    const ImageRef* ref = nullptr;
+    for (MainWindow* w : s_windows)
+        for (const StudyPtr& s0 : w->m_studies)
+            for (const SeriesPtr& s : s0->series)
+                for (const ImageRef& r : s->images)
+                    if (!ref && r.key() == m.imageKey) {
+                        ref = &r;
+                        series = s;
+                        st = s0;
+                    }
+    if (!ref)
+        return false;
+    rec->seq = m.seq;
+    rec->name = m.name;
+    rec->type = int(m.type);
+    rec->diametersMm = m.diametersMm;
+    rec->summary = m.summary.join(QStringLiteral("; "));
+    rec->context = m.context;
+    rec->series = series->description;
+    rec->hasCenter = false;
+    if (const ImagePtr img = ImageCache::instance().get(*ref); img && img->hasPosition && img->hasOrientation) {
+        QPointF c;
+        for (const QPointF& p : m.pts)
+            c += p;
+        c /= m.pts.size();
+        rec->center = img->position + img->rowDir * ((c.x() - 0.5) * img->spacingX) +
+                      img->colDir * ((c.y() - 0.5) * img->spacingY);
+        rec->hasCenter = true;
+    }
+    if (study)
+        *study = st;
+    return true;
+}
+
+bool MainWindow::priorRecords(const StudyPtr& study, mmatch::StudyRecords* prior, Vec3* shift) const
+{
+    const QString key = mmatch::patientKey(study->patientId, study->patientName, study->patientBirthDate);
+    const auto list = mmatch::priorStudies(key, study->studyDate, study->studyUid);
+    if (list.isEmpty())
+        return false;
+    *prior = list.front();
+    *shift = m_alignShifts.value(study->studyUid + QLatin1Char('|') + prior->studyUid);
+    return true;
+}
+
+void MainWindow::matchNewMeasurements()
+{
+    m_matchQueued = false;
+    bool changed = false;
+    // o anterior aberto e medido nesta sessão precisa estar gravado antes de comparar
+    const QVector<Measurement> pending = MeasurementStore::all();
+    if (std::any_of(pending.begin(), pending.end(),
+                    [&](const Measurement& m) { return !m.diametersMm.empty() && !m_matchedSeq.contains(m.seq); }))
+        saveStudyMeasurements();
+    for (const Measurement& m : pending) {
+        if (m.diametersMm.empty() || m_matchedSeq.contains(m.seq))
+            continue;
+        m_matchedSeq.insert(m.seq);
+        if (!m.name.isEmpty())
+            continue;   // já tem nome (ex.: recuperada após travamento)
+        mmatch::Record rec;
+        StudyPtr study;
+        if (!recordFor(m, &rec, &study) || !rec.hasCenter)
+            continue;
+        mmatch::StudyRecords prior;
+        Vec3 shift;
+        if (!priorRecords(study, &prior, &shift))
+            continue;
+        // nomes já usados neste exame não são sugeridos de novo
+        QStringList used;
+        for (const Measurement& o : MeasurementStore::all())
+            if (!o.name.isEmpty() && studyForKey(o.imageKey) == study)
+                used << o.name;
+        for (const mmatch::Candidate& c : mmatch::candidates(rec, prior, shift)) {
+            mmatch::Record pr = prior.records[c.index];
+            if (!pr.name.isEmpty() && used.contains(pr.name))
+                continue;
+            if (pr.name.isEmpty()) {   // a medida do anterior ganha nome agora
+                QStringList all = used;
+                for (const mmatch::Record& r : prior.records)
+                    all << r.name;
+                pr.name = mmatch::nextName(all);
+                mmatch::renameRecord(prior.studyUid, c.index, pr.name);
+                // anterior aberto e medido nesta sessão: a medida dele também recebe o nome
+                if (m_measuredStudies.contains(prior.studyUid))
+                    if (Measurement* pm = MeasurementStore::bySeq(pr.seq);
+                        pm && studyForKey(pm->imageKey) && studyForKey(pm->imageKey)->studyUid == prior.studyUid)
+                        pm->name = pr.name;
+            }
+            if (Measurement* target = MeasurementStore::bySeq(m.seq)) {
+                target->name = pr.name;
+                target->priorText = mmatch::priorText(rec, pr, prior.studyDate);
+                changed = true;
+                statusBar()->showMessage(QStringLiteral("Medida ligada a \"%1\" do exame anterior (%2). "
+                                                        "Botão direito na lista de medidas para trocar.")
+                                             .arg(pr.name, target->priorText), 10000);
+            }
+            break;
+        }
+    }
+    if (changed) {
+        emit MeasurementNotifier::instance().changed();
+        Viewport::updateAll();
+    }
+}
+
+QStringList MainWindow::nameSuggestions(const Measurement& m) const
+{
+    QStringList out, used;
+    mmatch::Record rec;
+    StudyPtr study;
+    if (!recordFor(m, &rec, &study))
+        return {mmatch::nextName({})};
+    for (const Measurement& o : MeasurementStore::all())
+        if (!o.name.isEmpty() && o.seq != m.seq && studyForKey(o.imageKey) == study)
+            used << o.name;
+    mmatch::StudyRecords prior;
+    Vec3 shift;
+    QStringList priorNames;
+    if (priorRecords(study, &prior, &shift)) {
+        for (const mmatch::Candidate& c : mmatch::candidates(rec, prior, shift, 80))
+            if (!prior.records[c.index].name.isEmpty() && !used.contains(prior.records[c.index].name))
+                out << prior.records[c.index].name;
+        for (const mmatch::Record& r : prior.records)   // os outros nomes do anterior
+            if (!r.name.isEmpty() && !out.contains(r.name) && !used.contains(r.name))
+                out << r.name;
+        for (const mmatch::Record& r : prior.records)
+            priorNames << r.name;
+    }
+    const QString fresh = mmatch::nextName(used + priorNames);
+    if (!out.contains(fresh))
+        out << fresh;
+    out.removeDuplicates();
+    return out;
+}
+
+bool MainWindow::nameMeasurement(quint64 seq, const QString& nameIn)
+{
+    Measurement* m = MeasurementStore::bySeq(seq);
+    if (!m)
+        return false;
+    const QString name = nameIn.trimmed();
+    m->name = name;
+    m->priorText.clear();
+    m_matchedSeq.insert(seq);
+    mmatch::Record rec;
+    StudyPtr study;
+    if (!name.isEmpty() && recordFor(*m, &rec, &study)) {
+        mmatch::StudyRecords prior;
+        Vec3 shift;
+        if (priorRecords(study, &prior, &shift))
+            for (const mmatch::Record& r : prior.records)
+                if (r.name.compare(name, Qt::CaseInsensitive) == 0) {
+                    m->priorText = mmatch::priorText(rec, r, prior.studyDate);
+                    break;
+                }
+    }
+    emit MeasurementNotifier::instance().changed();
+    Viewport::updateAll();
+    return true;
+}
+
+void MainWindow::saveStudyMeasurements()
+{
+    if (m_secondary)
+        return;
+    const QVector<Measurement> all = MeasurementStore::all();
+    for (const StudyPtr& st : m_studies) {
+        mmatch::StudyRecords sr;
+        sr.studyUid = st->studyUid;
+        sr.patientKey = mmatch::patientKey(st->patientId, st->patientName, st->patientBirthDate);
+        sr.studyDate = st->studyDate;
+        sr.description = st->studyDescription;
+        for (const Measurement& m : all) {
+            mmatch::Record rec;
+            StudyPtr owner;
+            if (recordFor(m, &rec, &owner) && owner == st)
+                sr.records << rec;
+        }
+        if (!sr.records.isEmpty())
+            m_measuredStudies.insert(st->studyUid);
+        else if (!m_measuredStudies.contains(st->studyUid))
+            continue;   // não apaga o que foi gravado em outra vez que o exame foi aberto
+        mmatch::save(sr);
+    }
+}
+
 ImagePtr MainWindow::imageForKey(const QString& imageKey) const
 {
     for (MainWindow* w : s_windows)
@@ -4165,6 +4388,7 @@ void MainWindow::closeEvent(QCloseEvent* e)
         return;
     }
     saveStudyLayouts();
+    saveStudyMeasurements();
     QSettings s;
     s.setValue(QStringLiteral("geometry"), saveGeometry());
     s.setValue(QStringLiteral("windowState"), saveState());
