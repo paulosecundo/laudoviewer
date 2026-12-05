@@ -82,6 +82,7 @@
 - [x] Abrir CD/DVD procurando o DICOMDIR nas unidades (v0.22)
 - [x] Rolagem rápida em MIP/MinIP/média (cache de cortes finos) (v0.22)
 - [x] Textos dos cantos sem sobreposição em quadros estreitos (v0.22.2)
+- [x] Orientação automática dos cortes: anterior para cima, direita do paciente à esquerda (v0.25.1)
 
 ## Fase 5: laudo e inteligência
 

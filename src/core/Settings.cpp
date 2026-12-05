@@ -24,6 +24,7 @@ AppSettings AppSettings::load()
     s.beginGroup(QStringLiteral("preferencias"));
     a.cacheMb = s.value(QStringLiteral("cacheMb"), a.cacheMb).toInt();
     a.autoMammoProtocol = s.value(QStringLiteral("autoMammoProtocol"), a.autoMammoProtocol).toBool();
+    a.autoOrient = s.value(QStringLiteral("orientacaoAutomatica"), a.autoOrient).toBool();
     a.syncWindowDefault = s.value(QStringLiteral("syncWindow"), a.syncWindowDefault).toBool();
     a.syncZoomDefault = s.value(QStringLiteral("syncZoom"), a.syncZoomDefault).toBool();
     a.smoothInterpolation = s.value(QStringLiteral("smooth"), a.smoothInterpolation).toBool();
@@ -91,6 +92,7 @@ void AppSettings::save() const
     s.beginGroup(QStringLiteral("preferencias"));
     s.setValue(QStringLiteral("cacheMb"), cacheMb);
     s.setValue(QStringLiteral("autoMammoProtocol"), autoMammoProtocol);
+    s.setValue(QStringLiteral("orientacaoAutomatica"), autoOrient);
     s.setValue(QStringLiteral("syncWindow"), syncWindowDefault);
     s.setValue(QStringLiteral("syncZoom"), syncZoomDefault);
     s.setValue(QStringLiteral("smooth"), smoothInterpolation);

@@ -20,6 +20,7 @@ struct AppSettings {
     std::vector<WindowPreset> ctPresets = defaultCtPresets();
     int cacheMb = 2048;
     bool autoMammoProtocol = true;
+    bool autoOrient = true;          // cortes fora da orientação padrão giram/espelham sozinhos (anterior para cima...)
     bool syncWindowDefault = true;   // propaga janela/nível entre séries da mesma modalidade
     bool syncZoomDefault = false;    // propaga zoom/posição
     bool smoothInterpolation = true;

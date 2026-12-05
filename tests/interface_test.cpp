@@ -28,6 +28,7 @@
 #include "ui/ToolbarDialog.h"
 #include "ui/Viewport.h"
 #include "ui/OverlayLayout.h"
+#include "core/DisplayOrientation.h"
 #include "ui/CalculatorDialog.h"
 #include "ui/ReportEditor.h"
 #include <QTextEdit>
@@ -134,9 +135,9 @@ private slots:
                 for (const auto& l : lines)
                     QVERIFY(!l.text.endsWith(QStringLiteral("…")));
             }
-            if (sz == QSize(260, 240)) {   // estreito: abrevia, mas mostra o nome e a série
+            if (sz == QSize(260, 240)) {   // estreito: abrevia se precisar, mas mostra o nome e a série
                 QVERIFY(std::any_of(lines.begin(), lines.end(), [](const overlay::PlacedLine& l) {
-                    return l.text.startsWith(QStringLiteral("PACIENTE")) && l.text.endsWith(QStringLiteral("…"));
+                    return l.text.startsWith(QStringLiteral("PACIENTE"));
                 }));
                 QVERIFY(std::any_of(lines.begin(), lines.end(),
                                     [](const overlay::PlacedLine& l) { return l.text.startsWith(QStringLiteral("Série")); }));
@@ -411,6 +412,60 @@ private slots:
         const QList<QAction*> acts = tb->actions();
         const int hide = acts.indexOf(action("ocultar_paciente"));
         QVERIFY(hide >= 0 && hide < 5);
+    }
+
+    void autoOrientation()
+    {
+        // RM de mamas gravada com linha = posterior e coluna = esquerda (cortes axiais "deitados")
+        QTemporaryDir dir;
+        for (int i = 0; i < 4; ++i) {
+            TestImage t;
+            t.studyUid = "1.2.826.0.1.99.88";
+            t.seriesUid = "1.2.826.0.1.99.88.1";
+            t.modality = "MR";
+            t.instanceNumber = i + 1;
+            t.orientation = "0\\1\\0\\1\\0\\0";
+            t.position = QByteArray("0\\0\\") + QByteArray::number(-3.0 * i);
+            t.description = "AX MAMAS";
+            QVERIFY(writeTestImage(dir.filePath(QStringLiteral("%1.dcm").arg(i)), t));
+        }
+        for (bool enabled : {true, false}) {
+            appSettings().autoOrient = enabled;
+            MainWindow w;
+            w.resize(1000, 700);
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            QSignalSpy loaded(&w, &MainWindow::loadFinished);
+            w.loadPaths({dir.path()});
+            QVERIFY(loaded.wait(20000));
+            Viewport* v = w.activeViewport();
+            QVERIFY(QTest::qWaitFor([v]() { return v->currentImage() != nullptr; }, 5000));
+            QCOMPARE(v->autoOriented(), enabled);
+            orient::Transform t;
+            t.rotation = v->rotation();
+            t.flipH = v->flippedH();
+            t.flipV = v->flippedV();
+            const Vec3 row(0, 1, 0), col(1, 0, 0);
+            const Vec3 right = orient::screenToPatient(row, col, t, 1, 0), down = orient::screenToPatient(row, col, t, 0, 1);
+            if (enabled) {
+                QVERIFY(right.x > 0.99);   // direita da tela = esquerda do paciente
+                QVERIFY(down.y > 0.99);    // baixo = posterior (anterior para cima)
+                // "Restaurar visualização" volta para a orientação padrão, não para a gravada
+                v->rotate(90);
+                v->resetView();
+                QCOMPARE(v->rotation(), t.rotation);
+                QCOMPARE(v->flippedH(), t.flipH);
+            } else {
+                QVERIFY(t.isIdentity());
+            }
+        }
+        appSettings().autoOrient = true;
+        // série já na orientação padrão não muda
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        QVERIFY(!v->autoOriented());
+        QCOMPARE(v->rotation(), 0);
     }
 
     void reportEditor()

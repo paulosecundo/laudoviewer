@@ -70,11 +70,17 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     m_smooth = new QCheckBox(QStringLiteral("Interpolação suave ao ampliar"));
     m_overlay = new QCheckBox(QStringLiteral("Mostrar textos sobre a imagem (paciente, série, janela)"));
     m_autoMammo->setChecked(cur.autoMammoProtocol);
+    m_autoOrient = new QCheckBox(QStringLiteral("Orientar os cortes automaticamente (anterior para cima, direita do paciente à esquerda)"));
+    m_autoOrient->setObjectName(QStringLiteral("orientacaoAutomatica"));
+    m_autoOrient->setToolTip(QStringLiteral("Gira e espelha na tela as séries gravadas em outra orientação, como algumas RM de mamas. "
+                                            "Sagital: anterior à esquerda. Não altera os arquivos."));
+    m_autoOrient->setChecked(cur.autoOrient);
     m_syncWindow->setChecked(cur.syncWindowDefault);
     m_syncZoom->setChecked(cur.syncZoomDefault);
     m_smooth->setChecked(cur.smoothInterpolation);
     m_overlay->setChecked(cur.showOverlay);
     vf->addRow(m_autoMammo);
+    vf->addRow(m_autoOrient);
     vf->addRow(m_syncWindow);
     vf->addRow(m_syncZoom);
     vf->addRow(m_smooth);
@@ -266,6 +272,7 @@ AppSettings SettingsDialog::result() const
         a.ctPresets = defaultCtPresets();
     a.cacheMb = m_cache->value();
     a.autoMammoProtocol = m_autoMammo->isChecked();
+    a.autoOrient = m_autoOrient->isChecked();
     a.syncWindowDefault = m_syncWindow->isChecked();
     a.syncZoomDefault = m_syncZoom->isChecked();
     a.smoothInterpolation = m_smooth->isChecked();

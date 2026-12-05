@@ -8,6 +8,7 @@
 #include "core/DicomIndexer.h"
 #include "core/ImageCache.h"
 #include "core/Mpr.h"
+#include "core/DisplayOrientation.h"
 #include "core/VolumeRender.h"
 #include "core/GpuVolumeRender.h"
 #include "ui/Volume3DWindow.h"
@@ -100,6 +101,37 @@ class MprTest : public QObject {
     }
 
 private slots:
+    void displayOrientation()
+    {
+        using orient::Transform;
+        auto check = [](Vec3 row, Vec3 col, Vec3 wantRight, Vec3 wantDown) {
+            const Transform t = orient::standardDisplay(row, col);
+            const Vec3 r = orient::screenToPatient(row, col, t, 1, 0), d = orient::screenToPatient(row, col, t, 0, 1);
+            return r.dot(wantRight) > 0.9 && d.dot(wantDown) > 0.9;
+        };
+        const Vec3 L(1, 0, 0), P(0, 1, 0), H(0, 0, 1);
+        // já padrão: identidade
+        QVERIFY(orient::standardDisplay(L, P).isIdentity());
+        QVERIFY(orient::standardDisplay(L, -H).isIdentity());
+        QVERIFY(orient::standardDisplay(P, -H).isIdentity());
+        // axiais em todas as 8 combinações de giro/espelho
+        for (Vec3 row : {L, -L, P, -P})
+            for (Vec3 col : {L, -L, P, -P})
+                if (std::abs(row.dot(col)) < 0.5)
+                    QVERIFY(check(row, col, L, P));
+        // coronal e sagital deitados
+        QVERIFY(check(-H, L, L, -H));
+        QVERIFY(check(H, P, P, -H));
+        QVERIFY(check(-P, H, P, -H));
+        // giro de 90° simples (sem espelho) quando basta
+        const Transform t = orient::standardDisplay(P, -L);
+        QCOMPARE(t.flipH || t.flipV, false);
+        // oblíquo leve: vai para o axial
+        QVERIFY(check(Vec3(0.2, 0.98, 0).normalized(), Vec3(0.98, -0.2, 0).normalized(), L, P));
+        // orientação inválida
+        QVERIFY(orient::standardDisplay(Vec3(), Vec3()).isIdentity());
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);

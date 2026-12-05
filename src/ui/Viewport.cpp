@@ -4,6 +4,7 @@
 #include "core/Render.h"
 #include "core/Settings.h"
 #include "core/Vertebrae.h"
+#include "core/DisplayOrientation.h"
 #include "Icons.h"
 
 #include <QInputDialog>
@@ -57,6 +58,14 @@ void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int ind
     m_hasDraft = false;
     m_defFlipH = m_defFlipV = false;
     m_alignH = 0;
+    // cortes gravados fora da orientação padrão (ex.: RM de mamas) giram/espelham sozinhos
+    m_autoRotation = 0;
+    m_autoFlipH = false;
+    if (appSettings().autoOrient && series && series->hasOrientation && series->modality != QLatin1String("MG")) {
+        const orient::Transform t = orient::standardDisplay(series->rowDir, series->colDir);
+        m_autoRotation = t.rotation;
+        m_autoFlipH = t.flipH;
+    }
     m_caption.clear();
     resetView();
     const int n = imageCount();
@@ -314,8 +323,8 @@ void Viewport::resetView()
 {
     m_zoom = 1.0;
     m_pan = QPointF();
-    m_rotation = 0;
-    m_flipH = m_defFlipH;
+    m_rotation = m_autoRotation;
+    m_flipH = m_defFlipH != m_autoFlipH;
     m_flipV = m_defFlipV;
     update();
 }
@@ -869,9 +878,11 @@ void Viewport::drawOverlay(QPainter& p)
     br << img.spacingNote;
     if (!img.hasSpacing)
         br << QStringLiteral("Sem calibração (medidas em pixels)");
-    if (m_rotation)
-        br << QStringLiteral("Rotação: %1°").arg(m_rotation);
-    if (m_flipH || m_flipV)
+    if (autoOriented())
+        br << QStringLiteral("Orientação automática");
+    if (m_rotation != m_autoRotation)
+        br << QStringLiteral("Rotação: %1°").arg(((m_rotation - m_autoRotation) % 360 + 360) % 360);
+    if (m_flipH != m_autoFlipH || m_flipV)
         br << QStringLiteral("Espelhado");
 
     drawCorners(p, {tl, tr, bl, br});

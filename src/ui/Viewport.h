@@ -50,6 +50,10 @@ public:
     double zoom() const { return m_zoom; }
     QPointF pan() const { return m_pan; }
     int alignH() const { return m_alignH; }
+    int rotation() const { return m_rotation; }
+    bool flippedH() const { return m_flipH; }
+    bool flippedV() const { return m_flipV; }
+    bool autoOriented() const { return m_autoRotation != 0 || m_autoFlipH; }
     void setViewState(double zoom, const QPointF& pan);
 
     // Padrões do hanging protocol (restaurados com R)
@@ -191,6 +195,8 @@ private:
     int m_rotation = 0;
     bool m_flipH = false, m_flipV = false;
     bool m_defFlipH = false, m_defFlipV = false;
+    int m_autoRotation = 0;          // orientação padrão automática (anterior para cima...)
+    bool m_autoFlipH = false;
     int m_alignH = 0;
     QString m_caption;
 

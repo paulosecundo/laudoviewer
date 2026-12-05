@@ -24,6 +24,7 @@ private:
     QTableWidget* m_presets;
     QSpinBox* m_cache;
     QCheckBox* m_autoMammo;
+    QCheckBox* m_autoOrient;
     QCheckBox* m_syncWindow;
     QCheckBox* m_syncZoom;
     QCheckBox* m_smooth;

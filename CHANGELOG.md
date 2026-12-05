@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1] — 2026-12-05
+
+- **Orientação automática dos cortes:** séries gravadas em outra orientação (ex.: RM de mamas) aparecem com anterior
+  para cima e a direita do paciente à esquerda do quadro (coronal: cabeça para cima; sagital: anterior à esquerda).
+  `R` volta a essa orientação. Pode ser desligada em *Configurações*.
+- Teste do overlay ajustado às fontes do Windows.
+
 ## [0.25.0] — 2026-12-05
 
 - **Laudo** (`Ctrl+Shift+E`, *Ferramentas › Laudo*):

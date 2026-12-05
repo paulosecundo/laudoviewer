@@ -85,7 +85,7 @@ também podem receber atalho em *Arquivo › Atalhos de teclado*. `F` ou duplo c
 | `0` | janela original do DICOM |
 | `1`–`9` | presets de TC: cérebro (80/40), AVC (40/40), partes moles (400/40), pulmão (1500/−600), mediastino (350/50), osso (2000/500), fígado (160/60), angio (600/150), temporal (4000/700) |
 | `I` | inverter |
-| `R` | restaurar zoom, posição, rotação e janela |
+| `R` | restaurar zoom, posição, rotação e janela (volta à orientação padrão automática) |
 | `H` / `V` | espelhar horizontal / vertical |
 | `.` / `,` | girar 90° horário / anti-horário |
 | `↑` `↓` `PgUp` `PgDn` `Home` `End` | navegar nos cortes |
@@ -450,3 +450,11 @@ calculadoras apoiam a classificação; confira sempre os critérios na publicaç
 - **Exportar PDF** e **Exportar Word (.docx)** gravam o laudo com cabeçalho (clínica, paciente, data do exame) e
   rodapé. **Cabeçalho e assinatura...** define o nome da clínica, uma linha extra e o médico.
 - O rascunho de cada exame é guardado sozinho e volta quando o laudo do mesmo exame é reaberto.
+
+## Orientação automática dos cortes
+
+Séries gravadas fora da orientação padrão (por exemplo, algumas RM de mamas) são giradas e/ou espelhadas na tela ao
+abrir: no **axial**, anterior para cima e direita do paciente à esquerda do quadro; no **coronal**, cabeça para cima e
+direita do paciente à esquerda; no **sagital**, cabeça para cima e anterior à esquerda. O canto inferior direito mostra
+"Orientação automática" e as letras de orientação nas bordas acompanham. Os arquivos não são alterados. Para desligar:
+*Configurações › Orientar os cortes automaticamente*.
