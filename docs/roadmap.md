@@ -86,7 +86,7 @@
 ## Fase 5: laudo e inteligência
 
 - [ ] Modelos de laudo com macros
-- [ ] Calculadoras: BI-RADS, TI-RADS, LI-RADS, PI-RADS, Lung-RADS, Fleischner, Bosniak, O-RADS
+- [x] Calculadoras: BI-RADS, TI-RADS, LI-RADS, PI-RADS, Lung-RADS, Fleischner, Bosniak, O-RADS (v0.23)
 - [ ] Enviar medidas para o texto do laudo (imagens-chave copiáveis: v0.20)
 - [ ] Exportar laudo em PDF / DOCX
 - [ ] Ditado por voz offline (whisper.cpp)

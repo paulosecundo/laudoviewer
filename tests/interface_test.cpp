@@ -28,6 +28,11 @@
 #include "ui/ToolbarDialog.h"
 #include "ui/Viewport.h"
 #include "ui/OverlayLayout.h"
+#include "ui/CalculatorDialog.h"
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QPlainTextEdit>
 #include "ui/SeriesBrowser.h"
 #include "ui/Measurement.h"
 #include "core/Mpr.h"
@@ -54,6 +59,50 @@ class InterfaceTest : public QObject {
     }
 
 private slots:
+    void calculatorsDialog()
+    {
+        MainWindow w;
+        w.show();
+        auto* act = w.findChild<QAction*>(QStringLiteral("calculadoras"));
+        QVERIFY(act);
+        QCOMPARE(act->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+K")));
+        // uma medida bidimensional recente: Fleischner usa a média dos eixos
+        Measurement m(Tool::Bidimensional, {QPointF(0, 0), QPointF(10, 0), QPointF(5, -3), QPointF(5, 3)});
+        m.diametersMm = {9.0, 7.0};
+        MeasurementStore::add(QStringLiteral("calc#0"), m);
+        act->trigger();
+        CalculatorDialog* d = w.calculators();
+        QVERIFY(d && d->isVisible());
+        QCOMPARE(d->tabs()->count(), 8);
+        QCOMPARE(d->tabs()->tabText(0), QStringLiteral("Fleischner"));
+        auto* use = d->findChild<QPushButton*>(QStringLiteral("usarMedida"));
+        QVERIFY(use && use->isEnabled());
+        use->click();
+        QCOMPARE(d->findChild<QDoubleSpinBox*>(QStringLiteral("fleischnerTamanho"))->value(), 8.0);
+        QVERIFY(d->currentResult().category.contains(QStringLiteral("6 a 8 mm")));
+        QVERIFY(d->findChild<QPlainTextEdit*>(QStringLiteral("textoLaudo"))->toPlainText().contains(QStringLiteral("8,0 mm")));
+        // TI-RADS usa o maior eixo
+        d->showCalculator(QStringLiteral("TI-RADS"));
+        use->click();
+        QCOMPARE(d->findChild<QDoubleSpinBox*>(QStringLiteral("tiradsTamanho"))->value(), 9.0);
+        QVERIFY(d->currentResult().category.startsWith(QStringLiteral("ACR TI-RADS TR4")));
+        d->findChild<QCheckBox*>(QStringLiteral("tiradsPuntiformes"))->setChecked(true);
+        QVERIFY(d->currentResult().category.startsWith(QStringLiteral("ACR TI-RADS TR5")));
+        // O-RADS em cm
+        d->showCalculator(QStringLiteral("O-RADS"));
+        use->click();
+        QCOMPARE(d->findChild<QDoubleSpinBox*>(QStringLiteral("oradsTamanho"))->value(), 0.9);
+        // copiar
+        d->showCalculator(QStringLiteral("Lung-RADS"));
+        d->findChild<QDoubleSpinBox*>(QStringLiteral("lungTamanho"))->setValue(9.5);
+        QCOMPARE(d->findChild<QLabel*>(QStringLiteral("categoriaCalculada"))->text(), QStringLiteral("Lung-RADS 4A"));
+        d->findChild<QPushButton*>(QStringLiteral("copiarCalculo"))->click();
+        QVERIFY(QApplication::clipboard()->text().startsWith(QStringLiteral("Lung-RADS 4A")));
+        if (!qEnvironmentVariableIsEmpty("LV_CAPTURA"))   // captura para conferência visual
+            d->grab().save(qEnvironmentVariable("LV_CAPTURA"));
+        MeasurementStore::clearAll();
+    }
+
     void overlayNoOverlap()
     {
         overlay::Corners c;

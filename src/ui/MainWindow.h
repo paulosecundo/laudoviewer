@@ -246,6 +246,8 @@ public:
     void showWelcome(bool show);
     bool welcomeVisible() const;
     class WelcomePage* welcomePage() const { return m_welcome; }
+    void openCalculators(const QString& name = QString());   // Ferramentas › Calculadoras
+    class CalculatorDialog* calculators() const { return m_calculators; }
 private:
     void exportImage();
     void copyImage();
@@ -275,6 +277,7 @@ private:
     QWidget* m_gridHost = nullptr;
     class QStackedWidget* m_stack = nullptr;
     class WelcomePage* m_welcome = nullptr;
+    class CalculatorDialog* m_calculators = nullptr;
     QGridLayout* m_grid = nullptr;
     QVector<Viewport*> m_viewports;
     Viewport* m_active = nullptr;

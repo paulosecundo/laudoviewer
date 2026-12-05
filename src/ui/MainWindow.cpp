@@ -13,6 +13,7 @@
 #include "MeasurementPanel.h"
 #include "KeyImages.h"
 #include "WelcomePage.h"
+#include "CalculatorDialog.h"
 #include "core/RecentStudies.h"
 #include <QStackedWidget>
 #include <QStorageInfo>
@@ -1673,6 +1674,9 @@ void MainWindow::buildActions()
         });
         copyV->setObjectName(QStringLiteral("vertebra_copiar"));
     }
+    QAction* aCalc = tools->addAction(QStringLiteral("Calculadoras (Fleischner, Lung-RADS, TI-RADS...)"),
+                                      QKeySequence(QStringLiteral("Ctrl+Shift+K")), this, [this]() { openCalculators(); });
+    aCalc->setObjectName(QStringLiteral("calculadoras"));
     tools->addSeparator();
     // Ferramentas dos botões direito e do meio
     m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Vertebra)));
@@ -3656,4 +3660,24 @@ void MainWindow::goToImage(const QString& imageKey)
                     m_active->setSeries(st, s, i);
                     return;
                 }
+}
+
+void MainWindow::openCalculators(const QString& name)
+{
+    if (!m_calculators)
+        m_calculators = new CalculatorDialog(this);
+    // medida mais recente com diâmetros (distância ou bidimensional)
+    std::vector<double> last;
+    const QVector<Measurement> all = MeasurementStore::all();
+    for (auto it = all.crbegin(); it != all.crend(); ++it)
+        if (!it->diametersMm.empty()) {
+            last = it->diametersMm;
+            break;
+        }
+    m_calculators->setLastMeasurement(last);
+    if (!name.isEmpty())
+        m_calculators->showCalculator(name);
+    m_calculators->show();
+    m_calculators->raise();
+    m_calculators->activateWindow();
 }

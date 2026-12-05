@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0] — 2026-12-05
+
+- **Calculadoras** (`Ctrl+Shift+K`, *Ferramentas › Calculadoras*): Fleischner 2017, Lung-RADS v2022, ACR TI-RADS,
+  BI-RADS (5ª edição), LI-RADS TC/RM v2018, PI-RADS v2.1, Bosniak 2019 e O-RADS US v2022. Mostram a categoria, o
+  risco e a conduta sugerida, com uma frase editável para copiar para o laudo; **Usar última medida** preenche o
+  tamanho com a medida mais recente.
+
 ## [0.22.2] — 2026-12-05
 
 - **Textos dos cantos sem sobreposição** em quadros estreitos (MPR em 3 ou 4 quadros, grades 3×3): cada linha usa a

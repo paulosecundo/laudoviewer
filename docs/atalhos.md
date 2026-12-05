@@ -333,6 +333,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+B` | banco de exames (exames deste computador) |
 | `Ctrl+I` | importar pasta ou CD para o banco |
 | `Ctrl+Shift+F` | consultar PACS |
+| `Ctrl+Shift+K` | calculadoras (Fleischner, Lung-RADS, TI-RADS, BI-RADS, LI-RADS, PI-RADS, Bosniak, O-RADS) |
 | `Ctrl+C` | copiar imagem (com medidas) para colar no laudo |
 | `Ctrl+E` | exportar PNG/JPEG |
 | `Ctrl+L` | ligar/desligar sincronização de rolagem |
@@ -392,3 +393,23 @@ A mesma janela mostra o **identificador do computador**, para licenças presas a
 ou trocar a chave: *Ajuda › Licença e aviso de uso*. Faltando 15 dias ou menos, o programa avisa ao abrir.
 
 Detalhes, instalador e Gerenciador de licenças: [licencas.md](licencas.md).
+
+## Calculadoras
+
+`Ctrl+Shift+K` (*Ferramentas › Calculadoras*) abre uma janela com uma aba por sistema:
+
+| Aba | Versão | Entradas |
+|---|---|---|
+| Fleischner | 2017 | tipo, tamanho (média dos eixos), componente sólido, único/múltiplos, risco |
+| Lung-RADS | v2022 | tipo, diâmetro médio, componente sólido, evolução (basal, novo, crescendo, estável), 4X, S |
+| TI-RADS | ACR 2017 | composição, ecogenicidade, forma, margem, focos ecogênicos, maior dimensão |
+| BI-RADS | 5ª edição | exame, categoria, composição mamária |
+| LI-RADS | TC/RM v2018 | tamanho, achados maiores, auxiliares, LR-M, tumor em veia |
+| PI-RADS | v2.1 | zona, escores de T2 e difusão, contraste dinâmico |
+| Bosniak | 2019 | parede, septos, irregularidade, nódulo, ou massa homogênea (tipos da classe II) |
+| O-RADS US | v2022 | tipo de lesão, tamanho, escore de cor, projeções papilares, menopausa, ascite |
+
+O resultado mostra a categoria, o risco e a conduta sugerida, além de uma frase pronta (editável) para o laudo:
+**Copiar para o laudo** leva a frase para a área de transferência. **Usar última medida** preenche o tamanho com a
+medida mais recente: a média dos eixos da bidimensional para nódulo pulmonar, o maior eixo nos demais. As
+calculadoras apoiam a classificação; confira sempre os critérios na publicação original.
