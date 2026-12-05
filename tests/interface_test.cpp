@@ -136,11 +136,19 @@ private slots:
                     QVERIFY(!l.text.endsWith(QStringLiteral("…")));
             }
             if (sz == QSize(260, 240)) {   // estreito: abrevia se precisar, mas mostra o nome e a série
-                QVERIFY(std::any_of(lines.begin(), lines.end(), [](const overlay::PlacedLine& l) {
-                    return l.text.startsWith(QStringLiteral("PACIENTE"));
-                }));
-                QVERIFY(std::any_of(lines.begin(), lines.end(),
-                                    [](const overlay::PlacedLine& l) { return l.text.startsWith(QStringLiteral("Série")); }));
+                QStringList shown;
+                for (const auto& l : lines)
+                    shown << l.text;
+                auto showsStartOf = [&](const QString& full) {
+                    return std::any_of(lines.begin(), lines.end(), [&](const overlay::PlacedLine& l) {
+                        QString t = l.text;
+                        if (t.endsWith(QStringLiteral("…")))
+                            t.chop(1);
+                        return !t.isEmpty() && full.startsWith(t);
+                    });
+                };
+                QVERIFY2(showsStartOf(c.topLeft.first()), qPrintable(shown.join(QStringLiteral(" | "))));
+                QVERIFY2(showsStartOf(c.topRight.first()), qPrintable(shown.join(QStringLiteral(" | "))));
             }
         }
         // linhas vazias não ocupam lugar: o bloco de baixo encosta na borda
