@@ -81,7 +81,7 @@
 - [x] Tela inicial com atalhos para abrir e exames recentes (v0.22)
 - [x] Abrir CD/DVD procurando o DICOMDIR nas unidades (v0.22)
 - [x] Rolagem rápida em MIP/MinIP/média (cache de cortes finos) (v0.22)
-- [ ] Sobreposição de textos em quadros estreitos (evitar textos encavalados)
+- [x] Textos dos cantos sem sobreposição em quadros estreitos (v0.22.2)
 
 ## Fase 5: laudo e inteligência
 

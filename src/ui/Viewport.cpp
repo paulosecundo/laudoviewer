@@ -791,25 +791,26 @@ void Viewport::paintEvent(QPaintEvent*)
     p.drawRect(rect().adjusted(0, 0, -1, -1));
 }
 
-void Viewport::drawTextBlock(QPainter& p, const QStringList& lines, Qt::Alignment align)
+QFont Viewport::overlayFont() const
 {
     QFont f = font();
-    f.setPointSizeF(9);
+    // quadros pequenos (grade 3×3, MPR em 4 quadros): letra um pouco menor
+    const int side = std::min(width(), height());
+    f.setPointSizeF(side < 260 ? 7.5 : side < 400 ? 8.0 : 9.0);
+    return f;
+}
+
+void Viewport::drawCorners(QPainter& p, const overlay::Corners& corners)
+{
+    const QFont f = overlayFont();
     p.setFont(f);
     const QFontMetrics fm(f);
-    const int lh = fm.height();
-    const int margin = 6;
-    int y = (align & Qt::AlignBottom) ? height() - margin - lh * int(lines.size()) : margin;
-    for (const QString& line : lines) {
-        if (line.isEmpty())
-            continue;
-        const int w = fm.horizontalAdvance(line);
-        const int x = (align & Qt::AlignRight) ? width() - margin - w : margin;
+    m_lastOverlay = overlay::layout(corners, size(), fm);
+    for (const overlay::PlacedLine& l : m_lastOverlay) {
         p.setPen(Qt::black);
-        p.drawText(x + 1, y + fm.ascent() + 1, line);
+        p.drawText(l.baseline + QPoint(1, 1), l.text);
         p.setPen(QColor(225, 225, 225));
-        p.drawText(x, y + fm.ascent(), line);
-        y += lh;
+        p.drawText(l.baseline, l.text);
     }
 }
 
@@ -836,8 +837,6 @@ void Viewport::drawOverlay(QPainter& p)
         tl << demo.join(QStringLiteral("  "));
         tl << (formatDate(m_study->studyDate) + QLatin1Char(' ') + formatTime(m_study->studyTime)).trimmed();
         tl << m_study->studyDescription;
-        if (!hide)
-            tr << m_study->institution;
     }
     if (m_series) {
         tr << QStringLiteral("Série %1: %2").arg(m_series->seriesNumber).arg(m_series->description);
@@ -852,6 +851,8 @@ void Viewport::drawOverlay(QPainter& p)
         if (img.hasSliceLocation)
             tr << QStringLiteral("Posição: %1 mm").arg(num(img.sliceLocation, 1));
     }
+    if (m_study && !hide)
+        tr << m_study->institution;   // por último: é a primeira a sair em quadros baixos
     if (img.isColor)
         bl << QStringLiteral("Colorida");
     else
@@ -871,10 +872,7 @@ void Viewport::drawOverlay(QPainter& p)
     if (m_flipH || m_flipV)
         br << QStringLiteral("Espelhado");
 
-    drawTextBlock(p, tl, Qt::AlignTop | Qt::AlignLeft);
-    drawTextBlock(p, tr, Qt::AlignTop | Qt::AlignRight);
-    drawTextBlock(p, bl, Qt::AlignBottom | Qt::AlignLeft);
-    drawTextBlock(p, br, Qt::AlignBottom | Qt::AlignRight);
+    drawCorners(p, {tl, tr, bl, br});
 }
 
 void Viewport::drawMagnifier(QPainter& p)

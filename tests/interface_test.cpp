@@ -27,6 +27,7 @@
 #include "ui/ShortcutDialog.h"
 #include "ui/ToolbarDialog.h"
 #include "ui/Viewport.h"
+#include "ui/OverlayLayout.h"
 #include "ui/SeriesBrowser.h"
 #include "ui/Measurement.h"
 #include "core/Mpr.h"
@@ -53,6 +54,49 @@ class InterfaceTest : public QObject {
     }
 
 private slots:
+    void overlayNoOverlap()
+    {
+        overlay::Corners c;
+        c.topLeft = {QStringLiteral("PACIENTE COM UM NOME BEM COMPRIDO DA SILVA"), QStringLiteral("ID: 123456789"),
+                     QStringLiteral("01/01/1950  76 anos  M"), QStringLiteral("04/12/2026 10:22:31"),
+                     QStringLiteral("TC DE TÓRAX E ABDOME COM CONTRASTE")};
+        c.topRight = {QStringLiteral("Série 3: Coronal MIP 15 mm reconstruída"), QStringLiteral("CT"),
+                      QStringLiteral("Imagem 120 / 466"), QStringLiteral("Espessura: 15,00 mm"),
+                      QStringLiteral("HOSPITAL E CLÍNICA DE IMAGEM DIAGNÓSTICA")};
+        c.bottomLeft = {QStringLiteral("WL: 40  WW: 400"), QStringLiteral("Zoom: 87%"), QStringLiteral("512 × 512")};
+        c.bottomRight = {QStringLiteral("Espaçamento: 0,7 mm"), QStringLiteral("Rotação: 90°")};
+        const QFontMetrics fm(QFont(QStringLiteral("DejaVu Sans"), 9));
+        for (const QSize sz : {QSize(1200, 900), QSize(420, 380), QSize(260, 240), QSize(180, 120), QSize(120, 60)}) {
+            const auto lines = overlay::layout(c, sz, fm);
+            const QRect area(QPoint(0, 0), sz);
+            for (int i = 0; i < lines.size(); ++i) {
+                QVERIFY2(area.contains(lines[i].box), qPrintable(lines[i].text));
+                for (int j = i + 1; j < lines.size(); ++j)
+                    QVERIFY2(!lines[i].box.intersects(lines[j].box),
+                             qPrintable(QStringLiteral("%1x%2: \"%3\" × \"%4\"").arg(sz.width()).arg(sz.height())
+                                            .arg(lines[i].text, lines[j].text)));
+            }
+            if (sz.width() >= 1200) {
+                QCOMPARE(lines.size(), 15);   // tudo aparece, sem abreviar
+                for (const auto& l : lines)
+                    QVERIFY(!l.text.endsWith(QStringLiteral("…")));
+            }
+            if (sz == QSize(260, 240)) {   // estreito: abrevia, mas mostra o nome e a série
+                QVERIFY(std::any_of(lines.begin(), lines.end(), [](const overlay::PlacedLine& l) {
+                    return l.text.startsWith(QStringLiteral("PACIENTE")) && l.text.endsWith(QStringLiteral("…"));
+                }));
+                QVERIFY(std::any_of(lines.begin(), lines.end(),
+                                    [](const overlay::PlacedLine& l) { return l.text.startsWith(QStringLiteral("Série")); }));
+            }
+        }
+        // linhas vazias não ocupam lugar: o bloco de baixo encosta na borda
+        overlay::Corners d;
+        d.bottomLeft = {QStringLiteral("WL: 40  WW: 400"), QString()};
+        const auto one = overlay::layout(d, QSize(400, 300), fm);
+        QCOMPARE(one.size(), 1);
+        QCOMPARE(one[0].box.bottom(), 300 - 6 - 1);
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);

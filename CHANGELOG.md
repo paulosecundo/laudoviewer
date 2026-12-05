@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2] — 2026-12-05
+
+- **Textos dos cantos sem sobreposição** em quadros estreitos (MPR em 3 ou 4 quadros, grades 3×3): cada linha usa a
+  largura que sobra do canto oposto e é abreviada com "…" quando não cabe; em quadros baixos, saem primeiro as linhas
+  menos importantes (instituição, posição). O centro da borda fica livre para a letra de orientação, e a letra fica
+  um pouco menor em quadros pequenos.
+
 ## [0.22.1] — 2026-12-04
 
 - **Ativação mais tolerante:** aceita a mensagem inteira colada (texto antes e depois da chave) e a chave quebrada em

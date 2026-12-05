@@ -5,6 +5,7 @@
 #include <QWidget>
 #include <functional>
 #include "Measurement.h"
+#include "OverlayLayout.h"
 #include "core/DicomModel.h"
 #include "core/ImageLoader.h"
 
@@ -12,6 +13,8 @@
 class Viewport : public QWidget {
     Q_OBJECT
 public:
+    // Textos dos cantos desenhados na última pintura (testes)
+    const QVector<overlay::PlacedLine>& overlayLines() const { return m_lastOverlay; }
     explicit Viewport(QWidget* parent = nullptr);
     ~Viewport() override;
 
@@ -145,7 +148,9 @@ private:
     void drawColorBar(QPainter& p);   // legenda dos mapas coloridos
     void drawMeasurement(QPainter& p, const Measurement& m, bool draft);
     void drawReferenceLines(QPainter& p);
-    void drawTextBlock(QPainter& p, const QStringList& lines, Qt::Alignment align);
+    void drawCorners(QPainter& p, const overlay::Corners& corners);
+    QFont overlayFont() const;
+    QVector<overlay::PlacedLine> m_lastOverlay;
     void updateCursorInfo(const QPoint& pos);
     QString orientationLabel(const Vec3& v) const;
     bool patientDirections(Vec3& row, Vec3& col) const;

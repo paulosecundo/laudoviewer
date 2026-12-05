@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.22.1 LANGUAGES C CXX)
+project(LaudoViewer VERSION 0.22.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,7 +54,7 @@ set(CORE_SOURCES
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
     src/ui/KeyImages.h src/ui/KeyImages.cpp
     src/ui/LicenseDialog.h src/ui/LicenseDialog.cpp
-    src/ui/WelcomePage.h src/ui/WelcomePage.cpp
+    src/ui/WelcomePage.h src/ui/WelcomePage.cpp src/ui/OverlayLayout.h src/ui/OverlayLayout.cpp
     src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
