@@ -25,9 +25,9 @@
 - [x] Lupa
 - [x] Medida bidimensional (eixo maior × menor) e volume por elipsoide
 - [x] Painel de medidas com cópia para o laudo
-- [ ] Anotação de texto
+- [x] Anotação de texto, com ou sem seta (v0.23.1)
 - [x] Tela de configurações: presets de janela, cache, lupa, comportamento
-- [ ] Configurações: atalhos editáveis e layout padrão por modalidade
+- [x] Configurações: atalhos editáveis (Arquivo › Atalhos de teclado) e layout padrão por tipo de exame (protocolos, v0.19)
 - [ ] Salvar medidas (DICOM Presentation State) e exibir as que vêm do PACS
 
 ## Fase 3: dados e rede ✅ (v0.4 e v0.5)

@@ -102,6 +102,8 @@ public:
     using MouseHook = std::function<bool(Viewport& v, QMouseEvent* e)>;
     static void setPaintHook(PaintHook hook);
     static void setMouseHook(MouseHook hook);
+    // Pergunta o texto da anotação (testes trocam a caixa de diálogo); vazio descarta
+    static std::function<QString(QWidget*, const QString&)> s_textPrompt;
     static void updateAll();
     static QList<Viewport*> all();
 

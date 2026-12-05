@@ -146,6 +146,13 @@ const std::map<QString, Draw>& table()
         {QStringLiteral("arrow"), [](QPainter& p, const QColor&, const QColor&) {
              arrowLine(p, {20, 20}, {5, 5}, 6);
          }},
+        {QStringLiteral("text"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawLine(QPointF(5, 5), QPointF(19, 5));
+             p.drawLine(QPointF(12, 5), QPointF(12, 19));
+             p.drawLine(QPointF(9, 19), QPointF(15, 19));
+             p.setPen(QPen(a, 1.6));
+             p.drawLine(QPointF(17, 14), QPointF(21, 14));
+         }},
         {QStringLiteral("bidim"), [](QPainter& p, const QColor&, const QColor& a) {
              p.drawLine(QPointF(3, 12), QPointF(21, 12));
              p.drawLine(QPointF(3, 10), QPointF(3, 14));

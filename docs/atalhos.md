@@ -55,6 +55,7 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | `B` | ROI retangular | arrastar |
 | `X` | Sonda de pixel | clique: fixa o valor |
 | `S` | Seta | arrastar (a ponta fica onde começou) |
+| `Shift+T` | Texto | clique e escreva o texto; arrastando, cria uma seta com o texto na ponta de onde soltou. Arrastar um texto pronto o move; texto vazio cancela |
 | `Q` | Bidimensional | arrastar o eixo maior; depois arrastar o eixo menor (fica perpendicular automaticamente) |
 | `Y` | Polígono fechado | clicar os vértices; termina clicando no 1º ponto, com duplo clique ou `Enter`: perímetro, área, média, DP, mín/máx. Os lados fazem uma leve curva (a área e o perímetro seguem a curva) |
 | `U` | Polilinha (polígono aberto) | clicar os pontos; termina com duplo clique, `Enter` ou outro botão: comprimento total, pela linha curva |

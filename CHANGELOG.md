@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.1] — 2026-12-05
+
+- **Anotação de texto** (`Shift+T`, ícone "T"): clique e escreva; arrastando, cria uma seta apontando para o achado
+  com o texto na outra ponta. Aceita várias linhas. Arrastar um texto já colocado o move. As anotações entram na
+  lista de medidas e saem nas imagens copiadas e exportadas.
+
 ## [0.23.0] — 2026-12-05
 
 - **Calculadoras** (`Ctrl+Shift+K`, *Ferramentas › Calculadoras*): Fleischner 2017, Lung-RADS v2022, ACR TI-RADS,

@@ -6,6 +6,7 @@
 #include "core/Vertebrae.h"
 #include "Icons.h"
 
+#include <QInputDialog>
 #include <QDateTime>
 #include <QDragEnterEvent>
 #include <QLocale>
@@ -215,6 +216,7 @@ QCursor Viewport::toolCursor(Tool t)
     case Tool::Polygon: name = QStringLiteral("polygon"); break;
     case Tool::Polyline: name = QStringLiteral("polyline"); break;
     case Tool::Vertebra: name = QStringLiteral("vertebra"); break;
+    case Tool::Text: name = QStringLiteral("text"); break;
     }
     const int size = 32;
     const QPoint hot(7, 7);
@@ -1195,6 +1197,57 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
             handle(q);
         labelPos = s[1] + QPointF(8, -8);
         break;
+    case Tool::Text:
+        // seta da ponta (1º ponto) até o texto (2º ponto); só texto com 1 ponto
+        if (s.size() > 1) {
+            p.drawLine(s[0], s[1]);
+            const QPointF d = s[0] - s[1];
+            const double len = std::hypot(d.x(), d.y());
+            if (len > 1) {
+                const QPointF u = d / len, n(-u.y(), u.x());
+                QPolygonF head;
+                head << s[0] << s[0] - u * 12 + n * 5 << s[0] - u * 12 - n * 5;
+                p.setBrush(color);
+                p.drawPolygon(head);
+            }
+            labelPos = s[1] + QPointF(s[1].x() >= s[0].x() ? 4 : -4, -10);
+        } else {
+            labelPos = s[0];
+        }
+        if (draft) {
+            labelPos = QPointF();   // o texto ainda não existe
+        } else {
+            QFont f = font();
+            f.setPointSizeF(10);
+            p.setFont(f);
+            const QFontMetrics fm(f);
+            const QStringList lines = m.text.split(QLatin1Char('\n'));
+            int w = 0;
+            for (const QString& l : lines)
+                w = std::max(w, fm.horizontalAdvance(l));
+            QRectF box(QPointF(), QSizeF(w + 10, fm.height() * lines.size() + 6));
+            // texto do lado da seta: à esquerda da cauda se a seta aponta para a direita
+            if (s.size() > 1 && s[1].x() < s[0].x())
+                box.moveTopRight(labelPos);
+            else
+                box.moveTopLeft(labelPos);
+            if (box.right() > width())
+                box.moveRight(width() - 2);
+            if (box.left() < 0)
+                box.moveLeft(2);
+            if (box.bottom() > height())
+                box.moveBottom(height() - 2);
+            if (box.top() < 0)
+                box.moveTop(2);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 170));
+            p.drawRoundedRect(box, 3, 3);
+            p.setPen(color);
+            for (int i = 0; i < lines.size(); ++i)
+                p.drawText(QPointF(box.left() + 5, box.top() + 3 + fm.ascent() + i * fm.height()), lines[i]);
+            return;
+        }
+        break;
     case Tool::Probe:
         p.drawLine(s[0] - QPointF(6, 0), s[0] + QPointF(6, 0));
         p.drawLine(s[0] - QPointF(0, 6), s[0] + QPointF(0, 6));
@@ -1324,10 +1377,31 @@ void Viewport::finishPolygon()
     update();
 }
 
+std::function<QString(QWidget*, const QString&)> Viewport::s_textPrompt;
+
 void Viewport::finishDraft()
 {
     const bool had = m_hasDraft;
     m_hasDraft = false;
+    if (had && m_draft.type == Tool::Text) {
+        // anotação: pede o texto (vazio ou cancelar descarta)
+        const QString title = m_draft.pts.size() > 1 ? QStringLiteral("Seta com texto") : QStringLiteral("Texto");
+        QString text;
+        if (s_textPrompt) {
+            text = s_textPrompt(this, title);
+        } else {
+            bool ok = false;
+            text = QInputDialog::getMultiLineText(this, title, QStringLiteral("Texto da anotação:"), QString(), &ok);
+            if (!ok)
+                text.clear();
+        }
+        text = text.trimmed();
+        if (text.isEmpty()) {
+            update();
+            return;
+        }
+        m_draft.text = text;
+    }
     if (had)
         storeMeasurement(m_draft);
     update();
@@ -1595,8 +1669,14 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
     }
     if (e->button() == m_dragButton && m_hasDraft && !isClickTool(m_draft.type)) {
         const QPoint d = e->pos() - m_pressPos;
-        if (std::abs(d.x()) + std::abs(d.y()) > 3)
+        if (std::abs(d.x()) + std::abs(d.y()) > 3) {
+            m_dragButton = Qt::NoButton;
             finishDraft();
+        } else if (m_draft.type == Tool::Text) {
+            m_draft.pts.resize(1);   // clique simples: só o texto, sem seta
+            m_dragButton = Qt::NoButton;
+            finishDraft();
+        }
         else
             m_hasDraft = false;
         update();

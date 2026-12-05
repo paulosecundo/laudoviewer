@@ -8,7 +8,7 @@
 #include <QVector>
 #include "core/ImageLoader.h"
 
-enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair, Scroll, Polygon, Polyline, Vertebra };
+enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair, Scroll, Polygon, Polyline, Vertebra, Text };
 
 QString toolName(Tool t);
 bool isMeasurementTool(Tool t);
@@ -31,6 +31,7 @@ struct Measurement {
     std::vector<double> diametersMm; // distância (1) ou eixos da bidimensional (2)
     QStringList extra;            // linhas a mais no rótulo (ex.: volume da medição automática de lesão)
     QVector<QLineF> outline;      // contorno desenhado junto (pixels da imagem)
+    QString text;                 // anotação de texto (ferramenta Texto)
 };
 
 namespace measure {

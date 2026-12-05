@@ -1625,7 +1625,7 @@ void MainWindow::buildActions()
         {Tool::Polygon, "Polígono", "Y", "polygon", "poligono"}, {Tool::Polyline, "Polilinha", "U", "polyline", "polilinha"},
         {Tool::Arrow, "Seta", "S", "arrow", "seta"},           {Tool::Bidimensional, "Bidimensional", "Q", "bidim", "bidimensional"},
         {Tool::Magnifier, "Lupa", "L", "magnifier", "lupa"},   {Tool::Crosshair, "Cruz (MPR)", "J", "crosshair", "cruz"},
-        {Tool::Vertebra, "Vértebras", "Shift+V", "vertebra", "vertebras"},
+        {Tool::Vertebra, "Vértebras", "Shift+V", "vertebra", "vertebras"}, {Tool::Text, "Texto", "Shift+T", "text", "texto"},
     };
     for (const ToolDef& d : defs) {
         QAction* a = tools->addAction(toolName(d.t));
@@ -1679,8 +1679,8 @@ void MainWindow::buildActions()
     aCalc->setObjectName(QStringLiteral("calculadoras"));
     tools->addSeparator();
     // Ferramentas dos botões direito e do meio
-    m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Vertebra)));
-    m_middleTool = Tool(std::clamp(appSettings().middleButtonTool, 0, int(Tool::Vertebra)));
+    m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Text)));
+    m_middleTool = Tool(std::clamp(appSettings().middleButtonTool, 0, int(Tool::Text)));
     for (int which = 0; which < 2; ++which) {
         const Qt::MouseButton button = which == 0 ? Qt::RightButton : Qt::MiddleButton;
         QMenu* sub = tools->addMenu(which == 0 ? QStringLiteral("Botão direito do mouse") : QStringLiteral("Botão do meio do mouse"));

@@ -27,6 +27,7 @@ QString toolName(Tool t)
     case Tool::Polygon: return QStringLiteral("Polígono fechado");
     case Tool::Polyline: return QStringLiteral("Polígono aberto");
     case Tool::Vertebra: return QStringLiteral("Contador de vértebras");
+    case Tool::Text: return QStringLiteral("Texto");
     }
     return {};
 }
@@ -51,6 +52,7 @@ int requiredPoints(Tool t)
 {
     switch (t) {
     case Tool::Probe: return 1;
+    case Tool::Text: return 1;     // só o texto (1 ponto) ou seta com texto (2 pontos)
     case Tool::Bidimensional: return 4;
     case Tool::Angle: return 3;
     case Tool::Cobb: return 4;
@@ -270,6 +272,10 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
                 }
             }
         }
+        break;
+    case Tool::Text:
+        if (!m.text.isEmpty())
+            out << m.text.split(QLatin1Char('\n'));
         break;
     default:
         break;

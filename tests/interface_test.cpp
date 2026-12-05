@@ -409,6 +409,73 @@ private slots:
         QVERIFY(hide >= 0 && hide < 5);
     }
 
+    void textAnnotation()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        w.chooseLayout(1, 1);
+        QTRY_VERIFY(v->isVisible());
+        MeasurementStore::clearAll();
+        QString answer = QStringLiteral("Lesão A\nhipodensa");
+        QString asked;
+        Viewport::s_textPrompt = [&](QWidget*, const QString& title) {
+            asked = title;
+            return answer;
+        };
+        auto* act = w.findChild<QAction*>(QStringLiteral("ferramenta_texto"));
+        QVERIFY(act);
+        QCOMPARE(act->shortcut(), QKeySequence(QStringLiteral("Shift+T")));
+        act->trigger();
+        const QPoint c = v->rect().center();
+        // clique simples: só o texto
+        QTest::mousePress(v, Qt::LeftButton, {}, c);
+        QTest::mouseRelease(v, Qt::LeftButton, {}, c);
+        QCOMPARE(asked, QStringLiteral("Texto"));
+        auto list = MeasurementStore::all();
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(list[0].type, Tool::Text);
+        QCOMPARE(list[0].pts.size(), 1);
+        QCOMPARE(list[0].text, QStringLiteral("Lesão A\nhipodensa"));
+        QCOMPARE(list[0].summary, (QStringList{QStringLiteral("Lesão A"), QStringLiteral("hipodensa")}));
+        // arrastar: seta da ponta até o texto
+        answer = QStringLiteral("cisto");
+        const QPoint tip = c + QPoint(-80, 50), tail = tip + QPoint(60, -40);
+        auto drag = [&](QPoint from, QPoint to) {
+            QTest::mousePress(v, Qt::LeftButton, {}, from);
+            QMouseEvent move(QEvent::MouseMove, QPointF(to), v->mapToGlobal(QPointF(to)), Qt::NoButton, Qt::LeftButton,
+                             Qt::NoModifier);
+            QApplication::sendEvent(v, &move);
+            QTest::mouseRelease(v, Qt::LeftButton, {}, to);
+        };
+        drag(tip, tail);
+        QCOMPARE(asked, QStringLiteral("Seta com texto"));
+        list = MeasurementStore::all();
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(list[1].pts.size(), 2);
+        QCOMPARE(list[1].text, QStringLiteral("cisto"));
+        // arrastar o texto já colocado o move (sem pedir texto de novo)
+        asked.clear();
+        const QPointF before = MeasurementStore::all()[0].pts[0];
+        drag(c, c + QPoint(30, 20));
+        QVERIFY(asked.isEmpty());
+        QCOMPARE(MeasurementStore::all().size(), 2);
+        QVERIFY(MeasurementStore::all()[0].pts[0] != before);
+        QCOMPARE(MeasurementStore::all()[0].text, QStringLiteral("Lesão A\nhipodensa"));
+        // texto vazio (ou cancelar) não cria nada
+        answer = QStringLiteral("   ");
+        QTest::mousePress(v, Qt::LeftButton, {}, c + QPoint(-120, -90));
+        QTest::mouseRelease(v, Qt::LeftButton, {}, c + QPoint(-120, -90));
+        QCOMPARE(MeasurementStore::all().size(), 2);
+        // desenha sem erro (com e sem seta)
+        v->repaint();
+        if (!qEnvironmentVariableIsEmpty("LV_CAPTURA"))
+            v->grab().save(qEnvironmentVariable("LV_CAPTURA"));
+        Viewport::s_textPrompt = nullptr;
+        MeasurementStore::clearAll();
+        w.setTool(Tool::WindowLevel);
+    }
+
     void doubleClickMaximize()
     {
         MainWindow w;
