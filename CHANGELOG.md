@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.25.0] — 2026-12-05
+
+- **Laudo** (`Ctrl+Shift+E`, *Ferramentas › Laudo*):
+  - **Modelos** por tipo de exame, escolhidos pela modalidade e pela descrição, com campos preenchidos sozinhos
+    (paciente, idade, sexo, data, exame, medidas, médico...). Oito modelos de exame normal para começar, editáveis.
+  - **Macros:** `@chave` e espaço inserem a frase (ex.: `@normal`, `@esteatose`).
+  - **Inserir medidas**, **imagens-chave** e o resultado das **calculadoras** (*Inserir no laudo*).
+  - **Exportar PDF e Word (.docx)** com cabeçalho da clínica e do paciente e rodapé.
+  - Rascunho guardado por exame.
+
 ## [0.24.0] — 2026-12-05
 
 - **MPR curvo** (`Ctrl+Shift+U`, *Reconstrução › MPR curvo pelo trajeto*): desenhe o trajeto de um vaso, ureter,

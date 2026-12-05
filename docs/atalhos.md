@@ -349,6 +349,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+I` | importar pasta ou CD para o banco |
 | `Ctrl+Shift+F` | consultar PACS |
 | `Ctrl+Shift+U` | MPR curvo pelo último polígono aberto do quadro ativo |
+| `Ctrl+Shift+E` | laudo: modelos, macros, medidas, imagens-chave, PDF e Word |
 | `Ctrl+Shift+K` | calculadoras (Fleischner, Lung-RADS, TI-RADS, BI-RADS, LI-RADS, PI-RADS, Bosniak, O-RADS) |
 | `Ctrl+C` | copiar imagem (com medidas) para colar no laudo |
 | `Ctrl+E` | exportar PNG/JPEG |
@@ -429,3 +430,23 @@ O resultado mostra a categoria, o risco e a conduta sugerida, além de uma frase
 **Copiar para o laudo** leva a frase para a área de transferência. **Usar última medida** preenche o tamanho com a
 medida mais recente: a média dos eixos da bidimensional para nódulo pulmonar, o maior eixo nos demais. As
 calculadoras apoiam a classificação; confira sempre os critérios na publicação original.
+
+## Laudo
+
+`Ctrl+Shift+E` (*Ferramentas › Laudo*) abre o editor de laudo do exame do quadro ativo.
+
+- **Modelo:** vem escolhido pela modalidade e pela descrição do exame (TC de crânio, tórax e abdome; RM de crânio; US
+  de abdome e de tireoide; mamografia; RX de tórax). **Aplicar modelo** preenche o texto com os campos do exame, e o
+  cursor fica no começo da análise.
+- **Campos dos modelos:** `{paciente}`, `{id}`, `{idade}`, `{sexo}`, `{nascimento}`, `{data_exame}`, `{exame}`,
+  `{modalidade}`, `{instituicao}`, `{hoje}`, `{medidas}` e `{medico}`. Uma linha só com `{medidas}` some quando não
+  há medidas.
+- **Modelos...:** crie, duplique, edite ou apague modelos. Linhas em MAIÚSCULAS terminadas em ":" viram títulos.
+- **Macros:** digite `@chave` e espaço para inserir uma frase, por exemplo `@normal`, `@esteatose`, `@ateroma` ou
+  `@correl`. **Macros...** edita a lista.
+- **Inserir medidas** e **Inserir imagens-chave** levam para o texto o que está no painel de medidas e as imagens
+  marcadas com `Ctrl+K`. Nas calculadoras, **Inserir no laudo** leva a frase da classificação.
+- `Ctrl+B`, `Ctrl+I` e `Ctrl+U` (dentro do laudo): negrito, itálico e sublinhado.
+- **Exportar PDF** e **Exportar Word (.docx)** gravam o laudo com cabeçalho (clínica, paciente, data do exame) e
+  rodapé. **Cabeçalho e assinatura...** define o nome da clínica, uma linha extra e o médico.
+- O rascunho de cada exame é guardado sozinho e volta quando o laudo do mesmo exame é reaberto.

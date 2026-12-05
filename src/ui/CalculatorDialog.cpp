@@ -112,8 +112,12 @@ CalculatorDialog::CalculatorDialog(QWidget* parent) : QDialog(parent)
     copy->setObjectName(QStringLiteral("copiarCalculo"));
     copy->setDefault(true);
     auto* close = new QPushButton(QStringLiteral("Fechar"));
+    auto* toReport = new QPushButton(QStringLiteral("Inserir no laudo"));
+    toReport->setObjectName(QStringLiteral("inserirNoLaudo"));
+    toReport->setToolTip(QStringLiteral("Abre o laudo (Ctrl+Shift+E) e insere a frase na posição do cursor"));
     buttons->addWidget(m_useMeasure);
     buttons->addStretch(1);
+    buttons->addWidget(toReport);
     buttons->addWidget(copy);
     buttons->addWidget(close);
     lay->addLayout(buttons);
@@ -127,6 +131,10 @@ CalculatorDialog::CalculatorDialog(QWidget* parent) : QDialog(parent)
     connect(m_useMeasure, &QPushButton::clicked, this, &CalculatorDialog::useMeasurement);
     connect(copy, &QPushButton::clicked, this, [this]() { QApplication::clipboard()->setText(m_report->toPlainText()); });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
+    connect(toReport, &QPushButton::clicked, this, [this]() {
+        if (!m_report->toPlainText().trimmed().isEmpty())
+            emit insertIntoReport(m_report->toPlainText().trimmed());
+    });
     update();
 }
 

@@ -23,6 +23,9 @@ public:
     calc::Result currentResult() const;
     QTabWidget* tabs() const { return m_tabs; }
 
+signals:
+    void insertIntoReport(const QString& text);   // "Inserir no laudo"
+
 private:
     struct Page {
         std::function<calc::Result()> compute;

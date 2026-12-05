@@ -250,6 +250,8 @@ public:
     void openCalculators(const QString& name = QString());   // Ferramentas › Calculadoras
     // Reconstrução › MPR curvo: usa o último polígono aberto da imagem do quadro ativo (false se não houver)
     bool openCurvedMpr();
+    void openReport();   // Ferramentas › Laudo
+    class ReportEditor* reportEditor() const { return m_report; }
     class CalculatorDialog* calculators() const { return m_calculators; }
 private:
     void exportImage();
@@ -281,6 +283,8 @@ private:
     class QStackedWidget* m_stack = nullptr;
     class WelcomePage* m_welcome = nullptr;
     class CalculatorDialog* m_calculators = nullptr;
+    class ReportEditor* m_report = nullptr;
+    void updateReportStudy();
     QGridLayout* m_grid = nullptr;
     QVector<Viewport*> m_viewports;
     Viewport* m_active = nullptr;

@@ -29,6 +29,8 @@
 #include "ui/Viewport.h"
 #include "ui/OverlayLayout.h"
 #include "ui/CalculatorDialog.h"
+#include "ui/ReportEditor.h"
+#include <QTextEdit>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -115,6 +117,8 @@ private slots:
         c.bottomLeft = {QStringLiteral("WL: 40  WW: 400"), QStringLiteral("Zoom: 87%"), QStringLiteral("512 × 512")};
         c.bottomRight = {QStringLiteral("Espaçamento: 0,7 mm"), QStringLiteral("Rotação: 90°")};
         const QFontMetrics fm(QFont(QStringLiteral("DejaVu Sans"), 9));
+        if (fm.height() <= 0 || fm.horizontalAdvance(QStringLiteral("MMMM")) <= 0)
+            QSKIP("sem fontes nesta plataforma (offscreen)");
         for (const QSize sz : {QSize(1200, 900), QSize(420, 380), QSize(260, 240), QSize(180, 120), QSize(120, 60)}) {
             const auto lines = overlay::layout(c, sz, fm);
             const QRect area(QPoint(0, 0), sz);
@@ -407,6 +411,79 @@ private slots:
         const QList<QAction*> acts = tb->actions();
         const int hide = acts.indexOf(action("ocultar_paciente"));
         QVERIFY(hide >= 0 && hide < 5);
+    }
+
+    void reportEditor()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        MeasurementStore::clearAll();
+        KeyImageStore::instance().clear();
+        Measurement m(Tool::Length, {QPointF(2, 2), QPointF(20, 2)});
+        m.context = QStringLiteral("S1 Im 1");
+        m.summary = {QStringLiteral("18,0 mm")};
+        MeasurementStore::add(v->currentImageKey(), m);
+        auto* act = w.findChild<QAction*>(QStringLiteral("laudo_acao"));
+        QVERIFY(act);
+        QCOMPARE(act->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+E")));
+        act->trigger();
+        ReportEditor* r = w.reportEditor();
+        QVERIFY(r && r->isVisible());
+        QVERIFY(r->windowTitle().contains(QStringLiteral("TESTE PACIENTE")));
+        QTextEdit* ed = r->editor();
+        ed->clear();
+        // modelo de TC (o exame de teste é CT) com a medida no lugar de {medidas}
+        const int tc = r->templateBox()->findText(QStringLiteral("TC de abdome total"));
+        QVERIFY(tc >= 0);
+        r->applyTemplate(tc, false);
+        QVERIFY(ed->toPlainText().startsWith(QStringLiteral("TOMOGRAFIA COMPUTADORIZADA DO ABDOME TOTAL")));
+        QVERIFY(ed->toPlainText().contains(QStringLiteral("Distância")));
+        QVERIFY(!ed->toPlainText().contains(QStringLiteral("{medidas}")));
+        // macro: @normal + espaço
+        QTextCursor c = ed->textCursor();
+        c.movePosition(QTextCursor::End);
+        ed->setTextCursor(c);
+        ed->setFocus();
+        QTest::keyClicks(ed, QStringLiteral("@normal"));
+        QTest::keyClick(ed, Qt::Key_Space);
+        QVERIFY(ed->toPlainText().contains(QStringLiteral("Exame dentro dos limites da normalidade. ")));
+        QVERIFY(!ed->toPlainText().contains(QStringLiteral("@normal")));
+        // imagens-chave
+        KeyImage k;
+        k.context = QStringLiteral("S1 Im 1");
+        k.image = QImage(64, 64, QImage::Format_RGB32);
+        k.image.fill(Qt::gray);
+        KeyImageStore::instance().add(k);
+        r->insertKeyImages();
+        QVERIFY(ed->toHtml().contains(QStringLiteral("<img")));
+        // resultado da calculadora no laudo
+        w.openCalculators(QStringLiteral("Lung-RADS"));
+        w.calculators()->findChild<QDoubleSpinBox*>(QStringLiteral("lungTamanho"))->setValue(7);
+        w.calculators()->findChild<QPushButton*>(QStringLiteral("inserirNoLaudo"))->click();
+        QVERIFY(ed->toPlainText().contains(QStringLiteral("Lung-RADS 3")));
+        if (!qEnvironmentVariableIsEmpty("LV_CAPTURA"))
+            r->grab().save(qEnvironmentVariable("LV_CAPTURA"));
+        // exportar
+        QTemporaryDir dir;
+        QVERIFY(r->exportPdf(dir.filePath(QStringLiteral("l.pdf"))));
+        QVERIFY(r->exportDocx(dir.filePath(QStringLiteral("l.docx"))));
+        QVERIFY(QFileInfo(dir.filePath(QStringLiteral("l.pdf"))).size() > 2000);
+        QVERIFY(QFileInfo(dir.filePath(QStringLiteral("l.docx"))).size() > 1000);
+        QVERIFY(r->footerText().contains(QStringLiteral("ANVISA")));
+        QVERIFY(r->headerLines().join(QLatin1Char(' ')).contains(QStringLiteral("TESTE PACIENTE")));
+        // rascunho: volta ao reabrir o mesmo exame
+        const QString text = ed->toPlainText();
+        r->saveDraft();
+        r->setStudy(QStringLiteral("outro"), report::Context());
+        QVERIFY(ed->toPlainText().isEmpty());
+        w.openReport();
+        QCOMPARE(ed->toPlainText(), text);
+        ed->clear();
+        r->saveDraft();
+        r->close();
+        MeasurementStore::clearAll();
+        KeyImageStore::instance().clear();
     }
 
     void textAnnotation()

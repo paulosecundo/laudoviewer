@@ -85,9 +85,9 @@
 
 ## Fase 5: laudo e inteligência
 
-- [ ] Modelos de laudo com macros
+- [x] Modelos de laudo com campos automáticos e macros (v0.25)
 - [x] Calculadoras: BI-RADS, TI-RADS, LI-RADS, PI-RADS, Lung-RADS, Fleischner, Bosniak, O-RADS (v0.23)
-- [ ] Enviar medidas para o texto do laudo (imagens-chave copiáveis: v0.20)
-- [ ] Exportar laudo em PDF / DOCX
+- [x] Enviar medidas, imagens-chave e calculadoras para o texto do laudo (v0.25)
+- [x] Exportar laudo em PDF / DOCX (v0.25)
 - [ ] Ditado por voz offline (whisper.cpp)
 - [ ] IA local (ONNX Runtime): segmentação de órgãos, nódulos pulmonares

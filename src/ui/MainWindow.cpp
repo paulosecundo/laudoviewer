@@ -14,6 +14,7 @@
 #include "KeyImages.h"
 #include "WelcomePage.h"
 #include "CalculatorDialog.h"
+#include "ReportEditor.h"
 #include "core/CurvedMpr.h"
 #include "core/RecentStudies.h"
 #include <QStackedWidget>
@@ -1678,6 +1679,9 @@ void MainWindow::buildActions()
     QAction* aCalc = tools->addAction(QStringLiteral("Calculadoras (Fleischner, Lung-RADS, TI-RADS...)"),
                                       QKeySequence(QStringLiteral("Ctrl+Shift+K")), this, [this]() { openCalculators(); });
     aCalc->setObjectName(QStringLiteral("calculadoras"));
+    QAction* aReport = tools->addAction(QStringLiteral("Laudo (modelos, macros, medidas, PDF e Word)..."),
+                                        QKeySequence(QStringLiteral("Ctrl+Shift+E")), this, [this]() { openReport(); });
+    aReport->setObjectName(QStringLiteral("laudo_acao"));
     tools->addSeparator();
     // Ferramentas dos botões direito e do meio
     m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Text)));
@@ -2427,6 +2431,8 @@ void MainWindow::setActive(Viewport* v)
     if (m_active == v)
         return;
     m_active = v;
+    if (m_report && m_report->isVisible())
+        updateReportStudy();
     for (Viewport* x : m_viewports)
         x->setActive(x == v);
     for (Viewport* x : m_viewports)
@@ -3669,8 +3675,13 @@ void MainWindow::goToImage(const QString& imageKey)
 
 void MainWindow::openCalculators(const QString& name)
 {
-    if (!m_calculators)
+    if (!m_calculators) {
         m_calculators = new CalculatorDialog(this);
+        connect(m_calculators, &CalculatorDialog::insertIntoReport, this, [this](const QString& text) {
+            openReport();
+            m_report->insertText(text);
+        });
+    }
     // medida mais recente com diâmetros (distância ou bidimensional)
     std::vector<double> last;
     const QVector<Measurement> all = MeasurementStore::all();
@@ -3761,4 +3772,44 @@ bool MainWindow::openCurvedMpr()
     }
     withVolume(v->series(), show);
     return true;
+}
+
+void MainWindow::updateReportStudy()
+{
+    if (!m_report)
+        return;
+    const StudyPtr st = m_active ? m_active->study() : nullptr;
+    report::Context c;
+    if (st) {
+        c.patientName = st->patientName;
+        c.patientId = st->patientId;
+        c.age = dicomutil::formatAge(st->patientBirthDate, st->studyDate);
+        c.sex = st->patientSex;
+        c.birthDate = dicomutil::formatDate(st->patientBirthDate);
+        c.studyDate = dicomutil::formatDate(st->studyDate);
+        c.studyDescription = st->studyDescription;
+        c.institution = st->institution;
+        c.modality = m_active->series() ? m_active->series()->modality : st->modalities.value(0);
+        if (c.modality == QLatin1String("CR") || c.modality == QLatin1String("DX"))
+            c.modality = QStringLiteral("DX");
+    }
+    m_report->setStudy(st ? st->studyUid : QString(), c);
+}
+
+void MainWindow::openReport()
+{
+    if (!m_report) {
+        m_report = new ReportEditor(this);
+        m_report->setMeasurementsProvider([this]() { return m_measPanel ? m_measPanel->reportText() : QString(); });
+        m_report->setKeyImagesProvider([]() {
+            QVector<QPair<QString, QImage>> out;
+            for (const KeyImage& k : KeyImageStore::instance().all())
+                out.push_back({k.context, k.image});
+            return out;
+        });
+    }
+    updateReportStudy();
+    m_report->show();
+    m_report->raise();
+    m_report->activateWindow();
 }
