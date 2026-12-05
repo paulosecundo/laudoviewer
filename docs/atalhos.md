@@ -267,9 +267,9 @@ resolução menor e refeita ao soltar.
 todos os núcleos do processador. O rodapé mostra "GPU: <placa>" ou "CPU: n núcleos". Para forçar a CPU, desmarque
 *Configurações › Usar a placa de vídeo (GPU) no Volume 3D*.
 
-## Volumetria hepática
+## Volumetria de órgãos (fígado, baço, rins)
 
-`Ctrl+Shift+V` (ou o ícone do fígado) abre a janela **Volumetria hepática**. Use TC com contraste, de preferência
+`Ctrl+Shift+V` (ou o ícone do fígado) abre a janela **Volumetria de órgãos**. Use TC com contraste, de preferência
 na fase portal.
 
 1. **Marcar ponto no fígado** e clique no parênquima (longe de vasos grandes e lesões). Pode ser num corte original
@@ -294,6 +294,23 @@ na fase portal.
    mostra também o volume por **Cavalieri** (soma das áreas dos cortes-chave × espaçamento).
 
 **Copiar resultados** copia o texto para o laudo. Confira a máscara em todos os cortes antes de usar os valores.
+
+### Baço e rins
+
+Na mesma janela, o campo **Órgão** troca entre **Fígado, Baço, Rim direito e Rim esquerdo**. Cada órgão guarda a
+própria segmentação, ponto, faixa de densidade, correções e desfazer. Os já calculados continuam desenhados mais
+apagados (fígado verde, baço roxo, rim direito amarelo, rim esquerdo azul-claro). O fluxo é o mesmo: **Marcar
+ponto**, ajustar e corrigir com o pincel.
+
+- **Baço:** volume, eixos principais (comprimento × largura × espessura, pela análise de componentes principais da
+  máscara), **índice esplênico** (C × L × E, referência 120 a 480 cm³) e volume estimado pelo índice (Prassopoulos:
+  30 + 0,58 × índice). Aponta esplenomegalia se o volume passa de 314,5 mL, o índice de 480 cm³ ou o comprimento de
+  13 cm.
+- **Rins:** volume, eixos e densidade média de cada rim. Por padrão o seio renal fica de fora (volume do
+  parênquima); marque *Incluir o seio renal* para o rim inteiro. Com os dois rins calculados, sai o **volume renal
+  relativo** (% direito e esquerdo).
+
+Os resultados e o texto copiado reúnem todos os órgãos calculados.
 
 ## Medição automática de lesões
 

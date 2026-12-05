@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.28.0] — 2026-12-05
+
+- **Volumetria de baço e rins** na janela de volumetria (`Ctrl+Shift+V`, campo *Órgão*): cada órgão com a própria
+  segmentação e correções; baço com eixos principais, índice esplênico e alerta de esplenomegalia; rins com volume,
+  eixos e volume renal relativo. Os resultados reúnem todos os órgãos calculados.
+
 ## [0.27.0] — 2026-12-05
 
 - **Comparação com exame anterior** (`K`): se o anterior não estiver aberto, é aberto da biblioteca (mesmo paciente);

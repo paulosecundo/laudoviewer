@@ -37,6 +37,16 @@ constexpr QRgb kLiverColor = qRgb(60, 210, 90);
 constexpr QRgb kSideAColor = qRgb(255, 170, 40);
 constexpr QRgb kSideBColor = qRgb(70, 160, 255);
 
+QRgb organColor(organ::Kind k)
+{
+    switch (k) {
+    case organ::Kind::Spleen: return qRgb(190, 110, 255);
+    case organ::Kind::KidneyRight: return qRgb(255, 215, 60);
+    case organ::Kind::KidneyLeft: return qRgb(60, 215, 255);
+    default: return kLiverColor;
+    }
+}
+
 // Pixel da imagem (coordenadas contínuas) → ponto do paciente
 bool imageToWorld(const LoadedImage& img, const QPointF& p, Vec3* out)
 {
@@ -51,10 +61,22 @@ bool imageToWorld(const LoadedImage& img, const QPointF& p, Vec3* out)
 LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewport active, QWidget* parent)
     : QDialog(parent), m_provider(std::move(provider)), m_active(std::move(active))
 {
-    setWindowTitle(QStringLiteral("Volumetria hepática"));
+    setWindowTitle(QStringLiteral("Volumetria de órgãos"));
     setObjectName(QStringLiteral("volumetriaHepatica"));
     setModal(false);
     auto* root = new QVBoxLayout(this);
+
+    auto* organRow = new QHBoxLayout;
+    organRow->addWidget(new QLabel(QStringLiteral("Órgão:")));
+    m_organBox = new QComboBox;
+    m_organBox->setObjectName(QStringLiteral("orgao"));
+    for (int i = 0; i < organ::kKindCount; ++i)
+        m_organBox->addItem(organ::title(organ::Kind(i)));
+    m_organBox->setToolTip(QStringLiteral("Cada órgão guarda a própria segmentação; os resultados reúnem todos os "
+                                          "órgãos calculados"));
+    organRow->addWidget(m_organBox);
+    organRow->addStretch();
+    root->addLayout(organRow);
 
     m_series = new QLabel(QStringLiteral("Clique em \"Marcar ponto no fígado\" e depois no parênquima hepático, "
                                          "numa TC com contraste (fase portal)."));
@@ -204,8 +226,8 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
     connect(nextKey, &QPushButton::clicked, this, [this]() { goToKey(+1); });
 
     // Ressecção e paciente
-    auto* resBox = new QGroupBox(QStringLiteral("Ressecção e fígado remanescente"));
-    auto* res = new QFormLayout(resBox);
+    m_resBox = new QGroupBox(QStringLiteral("Ressecção e fígado remanescente"));
+    auto* res = new QFormLayout(m_resBox);
     auto* planeRow = new QHBoxLayout;
     auto* usePlane = new QPushButton(QStringLiteral("Plano pela última linha (Distância)"));
     usePlane->setToolTip(QStringLiteral("Desenhe com a ferramenta Distância a linha de ressecção numa imagem axial: "
@@ -232,7 +254,7 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
     body->addWidget(m_weight);
     body->addWidget(m_height);
     res->addRow(QStringLiteral("Paciente:"), body);
-    root->addWidget(resBox);
+    root->addWidget(m_resBox);
 
     m_results = new QLabel;
     m_results->setObjectName(QStringLiteral("resultados"));
@@ -294,6 +316,8 @@ LiverVolumetryDialog::LiverVolumetryDialog(VolumeProvider provider, ActiveViewpo
     connect(m_height, &QDoubleSpinBox::valueChanged, this, [this]() { updateResults(); });
     connect(copy, &QPushButton::clicked, this, [this]() { QApplication::clipboard()->setText(reportText()); });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
+    connect(m_organBox, &QComboBox::currentIndexChanged, this, [this](int i) { setOrgan(organ::Kind(i)); });
+    applyOrganTexts();
     updateResults();
 }
 
@@ -344,7 +368,8 @@ void LiverVolumetryDialog::setMode(Mode m)
     if (m == Mode::Navigate)
         for (Viewport* v : Viewport::all())
             v->unsetCursor();
-    m_status->setText(m == Mode::PickSeed ? QStringLiteral("Clique no parênquima hepático (evite vasos e lesões).")
+    m_status->setText(m == Mode::PickSeed ? QStringLiteral("Clique no parênquima do %1 (evite vasos e lesões).")
+                                                .arg(organ::name(m_organ))
                       : brush && !m_seg  ? QStringLiteral("Calcule a segmentação antes de corrigir.")
                                          : QString());
     Viewport::updateAll();
@@ -581,7 +606,20 @@ void LiverVolumetryDialog::paintOverlay(QPainter& p, const Viewport& v)
             Cached c;
             c.image = img;
             c.version = version;
-            const auto lab = liver::labelsForImage(*m_seg, *img, m_plane);
+            auto lab = liver::labelsForImage(*m_seg, *img, m_plane);
+            // outros órgãos já segmentados: rótulo 10 + órgão, desenhados mais apagados
+            for (const auto& [kind, st] : m_organs) {
+                if (!st.seg || st.seg->vol != m_seg->vol)
+                    continue;
+                const auto other = liver::labelsForImage(*st.seg, *img);
+                if (other.size() != lab.size() && !lab.empty())
+                    continue;
+                if (lab.empty())
+                    lab.assign(other.size(), 0);
+                for (size_t i = 0; i < other.size(); ++i)
+                    if (other[i] && !lab[i])
+                        lab[i] = uint8_t(10 + kind);
+            }
             if (!lab.empty() && std::find_if(lab.begin(), lab.end(), [](uint8_t l) { return l != 0; }) != lab.end()) {
                 const int w = img->width, h = img->height;
                 // no ajuste por cortes-chave, os cortes interpolados aparecem mais apagados
@@ -600,8 +638,12 @@ void LiverVolumetryDialog::paintOverlay(QPainter& p, const Viewport& v)
                         };
                         const bool edge = at(x - 1, y) != l || at(x + 1, y) != l || at(x, y - 1) != l ||
                                           at(x, y + 1) != l;
-                        const QRgb c0 = !m_plane.valid ? kLiverColor : l == 1 ? kSideAColor : kSideBColor;
-                        const int a = faint ? (edge ? 120 : 30) : (edge ? 235 : 70);
+                        const bool otherOrgan = l >= 10;
+                        const QRgb c0 = otherOrgan          ? organColor(organ::Kind(l - 10))
+                                        : !m_plane.valid    ? organColor(m_organ)
+                                        : l == 1            ? kSideAColor
+                                                            : kSideBColor;
+                        const int a = otherOrgan ? (edge ? 150 : 25) : faint ? (edge ? 120 : 30) : (edge ? 235 : 70);
                         line[x] = qPremultiply(qRgba(qRed(c0), qGreen(c0), qBlue(c0), a));
                     }
                 }
@@ -624,7 +666,7 @@ void LiverVolumetryDialog::paintOverlay(QPainter& p, const Viewport& v)
         const double rx = QLineF(cs, t.map(c + QPointF(m_brush->value() / img->spacingX, 0))).length();
         const double ry = QLineF(cs, t.map(c + QPointF(0, m_brush->value() / img->spacingY))).length();
         p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(QPen(m_mode == Mode::BrushAdd ? QColor(kLiverColor) : QColor(255, 80, 80), 1.5));
+        p.setPen(QPen(m_mode == Mode::BrushAdd ? QColor(organColor(m_organ)) : QColor(255, 80, 80), 1.5));
         p.setBrush(Qt::NoBrush);
         p.drawEllipse(cs, rx, ry);
         p.drawLine(cs - QPointF(3, 0), cs + QPointF(3, 0));
@@ -635,6 +677,7 @@ void LiverVolumetryDialog::paintOverlay(QPainter& p, const Viewport& v)
 void LiverVolumetryDialog::setSeed(const VolumePtr& vol, const Vec3& seed)
 {
     if (vol != m_vol) {
+        m_organs.clear();
         m_limitTop = m_limitBottom = -1;
         m_limits->setText(QStringLiteral("todos os cortes"));
         m_seg.reset();
@@ -879,24 +922,27 @@ double LiverVolumetryDialog::rangeHigh() const
     return m_hi->value();
 }
 
-QString LiverVolumetryDialog::reportText() const
+QString LiverVolumetryDialog::organText(organ::Kind k, const liver::SegPtr& seg, const liver::Plane& plane,
+                                        bool current) const
 {
-    if (!m_seg)
+    if (!seg)
         return QString();
+    if (k != organ::Kind::Liver)
+        return organ::reportText(k, *seg);
     QStringList out;
-    const double total = m_seg->volumeMl();
+    const double total = seg->volumeMl();
     out << QStringLiteral("Volumetria hepática (TC): volume total %1 mL").arg(num(total));
-    if (!m_keys.empty())
+    if (current && !m_keys.empty())
         out << QStringLiteral("Cavalieri (%1 cortes-chave a cada %2 mm): %3 mL")
                    .arg(m_keys.size())
                    .arg(num(m_keySpacing->value()), num(cavalieriMl()));
     out << QStringLiteral("Densidade média %1 HU; extensão craniocaudal %2 cm")
-               .arg(num(m_seg->meanValue()), num(m_seg->heightMm() / 10, 1));
+               .arg(num(seg->meanValue()), num(seg->heightMm() / 10, 1));
     const double bsa = liver::bodySurfaceArea(m_weight->value(), m_height->value());
     const double stlv = liver::standardLiverVolume(bsa);
-    if (m_plane.valid) {
-        const auto s = liver::splitByPlane(*m_seg, m_plane.point, m_plane.normal);
-        const QString na = liver::sideName(m_plane.normal), nb = liver::sideName(-m_plane.normal);
+    if (plane.valid) {
+        const auto s = liver::splitByPlane(*seg, plane.point, plane.normal);
+        const QString na = liver::sideName(plane.normal), nb = liver::sideName(-plane.normal);
         const double sum = std::max(1e-9, s.volumeA + s.volumeB);
         out << QStringLiteral("Lado %1 do plano: %2 mL (%3%); lado %4: %5 mL (%6%)")
                    .arg(na, num(s.volumeA), num(100 * s.volumeA / sum, 1), nb, num(s.volumeB),
@@ -913,20 +959,142 @@ QString LiverVolumetryDialog::reportText() const
         out << QStringLiteral("Superfície corporal %1 m² (Mosteller); volume hepático padrão %2 mL (Vauthey)")
                    .arg(num(bsa, 2), num(stlv));
     out << QStringLiteral("Faixa %1 a %2 HU; separação %3 mm.")
-               .arg(num(m_seg->params.lo), num(m_seg->params.hi), num(m_seg->params.separationMm, 1));
+               .arg(num(seg->params.lo), num(seg->params.hi), num(seg->params.separationMm, 1));
     return out.join('\n');
+}
+
+liver::SegPtr LiverVolumetryDialog::segmentationFor(organ::Kind k) const
+{
+    if (k == m_organ)
+        return m_seg;
+    const auto it = m_organs.find(int(k));
+    return it == m_organs.end() ? nullptr : it->second.seg;
+}
+
+QString LiverVolumetryDialog::reportText() const
+{
+    QStringList blocks;
+    for (int i = 0; i < organ::kKindCount; ++i) {
+        const auto k = organ::Kind(i);
+        const bool current = k == m_organ;
+        const auto it = m_organs.find(i);
+        const liver::Plane plane = current ? m_plane : it != m_organs.end() ? it->second.plane : liver::Plane{};
+        const QString t = organText(k, segmentationFor(k), plane, current);
+        if (!t.isEmpty())
+            blocks << t;
+    }
+    const auto r = segmentationFor(organ::Kind::KidneyRight), l = segmentationFor(organ::Kind::KidneyLeft);
+    if (r && l)
+        blocks << organ::kidneySplitText(r->volumeMl(), l->volumeMl());
+    return blocks.join('\n');
+}
+
+void LiverVolumetryDialog::storeOrgan(OrganState& st) const
+{
+    st.seg = m_seg;
+    st.undo = m_undo;
+    st.history = m_computeHistory;
+    st.seed = m_seed;
+    st.hasSeed = m_hasSeed;
+    st.limitTop = m_limitTop;
+    st.limitBottom = m_limitBottom;
+    st.lo = m_lo->value();
+    st.hi = m_hi->value();
+    st.separation = m_separation->value();
+    st.vessels = m_vessels->isChecked();
+    st.plane = m_plane;
+}
+
+void LiverVolumetryDialog::restoreOrgan(const OrganState& st)
+{
+    m_seg = st.seg;
+    m_undo = st.undo;
+    m_computeHistory = st.history;
+    m_seed = st.seed;
+    m_hasSeed = st.hasSeed;
+    m_limitTop = st.limitTop;
+    m_limitBottom = st.limitBottom;
+    m_lo->setValue(st.lo);
+    m_hi->setValue(st.hi);
+    m_separation->setValue(st.separation);
+    m_vessels->setChecked(st.vessels);
+    m_plane = st.plane;
+}
+
+void LiverVolumetryDialog::setOrgan(organ::Kind k)
+{
+    if (m_busy) {   // não troca no meio de um cálculo
+        const QSignalBlocker b(m_organBox);
+        m_organBox->setCurrentIndex(int(m_organ));
+        return;
+    }
+    if (k != m_organ) {
+        OrganState old;
+        storeOrgan(old);
+        m_organs[int(m_organ)] = old;
+        m_organ = k;
+        auto it = m_organs.find(int(k));
+        if (it != m_organs.end()) {
+            restoreOrgan(it->second);
+            m_organs.erase(it);
+        } else {
+            OrganState fresh;
+            const organ::Defaults d = organ::defaults(k);
+            fresh.separation = d.separationMm;
+            fresh.vessels = d.fillVessels;
+            fresh.lo = m_lo->value();
+            fresh.hi = m_hi->value();
+            restoreOrgan(fresh);
+        }
+        // a série segue a mesma: um clique novo no órgão escolhe o ponto
+        m_compute->setEnabled(m_vol && m_hasSeed);
+    }
+    {
+        const QSignalBlocker b(m_organBox);
+        m_organBox->setCurrentIndex(int(k));
+    }
+    m_undoButton->setEnabled(!m_undo.empty());
+    m_undoCompute->setEnabled(!m_computeHistory.empty());
+    m_remnant->setEnabled(m_plane.valid);
+    updateLimitsText(false);
+    applyOrganTexts();
+    m_cache.clear();
+    setMode(Mode::Navigate);
+    refreshKeys();
+    invalidateOverlay();
+    updateResults();
+}
+
+void LiverVolumetryDialog::applyOrganTexts()
+{
+    const bool liverOrgan = m_organ == organ::Kind::Liver;
+    const bool kidney = m_organ == organ::Kind::KidneyRight || m_organ == organ::Kind::KidneyLeft;
+    m_pick->setText(QStringLiteral("Marcar ponto no %1").arg(organ::name(m_organ)));
+    m_vessels->setText(kidney ? QStringLiteral("Incluir o seio renal (volume do rim inteiro)")
+                              : QStringLiteral("Incluir vasos e lesões internas"));
+    m_resBox->setVisible(liverOrgan);
+    if (!m_seg && !m_vol)
+        m_series->setText(QStringLiteral("Escolha o órgão, clique em \"Marcar ponto no %1\" e depois no parênquima, "
+                                         "numa TC com contraste (fase portal).")
+                              .arg(organ::name(m_organ)));
 }
 
 void LiverVolumetryDialog::updateResults()
 {
-    if (!m_seg) {
+    const QString all = reportText();
+    if (all.isEmpty()) {
         m_results->setText(QStringLiteral("<i>Sem segmentação.</i>"));
         return;
     }
-    QStringList lines = reportText().split('\n');
-    if (!lines.isEmpty())
-        lines[0] = QStringLiteral("<b>Volume hepático total: %1 mL</b>").arg(num(m_seg->volumeMl()));
-    for (int i = 1; i < lines.size(); ++i)
-        lines[i] = lines[i].toHtmlEscaped();
+    QStringList lines;
+    if (m_seg)
+        lines << QStringLiteral("<b>%1: %2 mL</b>")
+                     .arg(m_organ == organ::Kind::Liver ? QStringLiteral("Volume hepático total")
+                                                        : QStringLiteral("Volume do %1").arg(organ::name(m_organ)),
+                          num(m_seg->volumeMl()));
+    else
+        lines << QStringLiteral("<i>%1 sem segmentação.</i>").arg(organ::title(m_organ));
+    for (const QString& l : all.split('\n'))
+        lines << l.toHtmlEscaped();
     m_results->setText(lines.join(QStringLiteral("<br>")));
 }

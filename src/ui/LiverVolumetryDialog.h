@@ -7,11 +7,14 @@
 #include <functional>
 #include <memory>
 #include "core/LiverVolumetry.h"
+#include "core/OrganVolumetry.h"
+#include <map>
 
 class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QGroupBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -19,7 +22,7 @@ class QSpinBox;
 class QTimer;
 class Viewport;
 
-// Volumetria hepática: ponto inicial com um clique, segmentação automática 3D, correção com pincel, plano de
+// Volumetria de órgãos (fígado, baço, rins). Fígado: ponto inicial com um clique, segmentação automática 3D, correção com pincel, plano de
 // ressecção (última linha de Distância) e fígado remanescente futuro em relação ao volume total e ao padrão (Vauthey).
 class LiverVolumetryDialog : public QDialog {
     Q_OBJECT
@@ -53,6 +56,10 @@ public:
     // Alcance do pincel nos cortes acima (direção da cabeça) e abaixo, em mm (0 = só o corte atual)
     void setBrushDepth(double aboveMm, double belowMm);
     QString reportText() const;
+    // Órgão em segmentação: cada órgão guarda a própria máscara, ponto e parâmetros; o texto reúne todos
+    void setOrgan(organ::Kind k);
+    organ::Kind organ() const { return m_organ; }
+    liver::SegPtr segmentationFor(organ::Kind k) const;
     // Ajuste por cortes-chave (ex.: a cada 10 mm): corrige-se só neles; o resto é interpolado
     void setKeyMode(bool on, double spacingMm = 10);
     bool keyMode() const;
@@ -78,7 +85,14 @@ private:
     void setLimit(bool top);
     void invalidateOverlay();
 
+    QString organText(organ::Kind k, const liver::SegPtr& seg, const liver::Plane& plane, bool current) const;
+    struct OrganState;
+    void storeOrgan(OrganState& st) const;
+    void restoreOrgan(const OrganState& st);
+    void applyOrganTexts();
+
     VolumeProvider m_provider;
+    organ::Kind m_organ = organ::Kind::Liver;
     ActiveViewport m_active;
     VolumePtr m_vol;
     liver::SegPtr m_seg;
@@ -113,6 +127,19 @@ private:
     };
     std::vector<ComputeState> m_computeHistory;
     void updateLimitsText(bool pending);
+    struct OrganState {
+        liver::SegPtr seg;
+        std::vector<Undo> undo;
+        std::vector<ComputeState> history;
+        Vec3 seed;
+        bool hasSeed = false;
+        int limitTop = -1, limitBottom = -1;
+        int lo = 60, hi = 200;
+        double separation = 5;
+        bool vessels = true;
+        liver::Plane plane;
+    };
+    std::map<int, OrganState> m_organs;   // órgãos fora do atual
 
     struct Cached {
         ImagePtr image;
@@ -138,6 +165,8 @@ private:
     QDoubleSpinBox* m_weight = nullptr;
     QDoubleSpinBox* m_height = nullptr;
     QComboBox* m_remnant = nullptr;
+    QComboBox* m_organBox = nullptr;
+    QGroupBox* m_resBox = nullptr;
     QCheckBox* m_showMask = nullptr;
     QCheckBox* m_keyMode = nullptr;
     QDoubleSpinBox* m_keySpacing = nullptr;

@@ -69,7 +69,7 @@
 - [x] Barra de ferramentas personalizável, série em tela inteira, troca de série pelo botão direito, Girar no 3D (v0.19)
 - [x] Contador de vértebras (TC/RM), imagens-chave, ajuste de medidas e do sinal de referência da lesão (v0.20)
 - [x] MPR oblíquo em 3 planos pelas linhas de referência e oblíquo orbital no quadro (v0.20)
-- [ ] Segmentação de outros órgãos (baço, rins)
+- [x] Segmentação de outros órgãos: baço (índice esplênico) e rins (volume relativo) (v0.28)
 
 ## Distribuição
 

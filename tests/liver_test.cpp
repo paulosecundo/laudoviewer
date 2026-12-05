@@ -6,8 +6,11 @@
 #include <QtTest>
 #include "core/StudyLayout.h"
 #include <cmath>
+#include <functional>
 #include "TestDicom.h"
 #include "core/LiverVolumetry.h"
+#include "core/OrganVolumetry.h"
+#include <QComboBox>
 #include "ui/LiverVolumetryDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/Measurement.h"
@@ -39,7 +42,7 @@ float phantom(const Vec3& p)
     return -100;
 }
 
-VolumePtr makeVolume()
+VolumePtr makeVolume(const std::function<float(const Vec3&)>& f = phantom)
 {
     auto vol = std::make_shared<Volume>();
     vol->nx = vol->ny = kN;
@@ -59,7 +62,7 @@ VolumePtr makeVolume()
         img->pixels.resize(size_t(kN) * kN);
         for (int y = 0; y < kN; ++y)
             for (int x = 0; x < kN; ++x)
-                img->pixels[size_t(y) * kN + x] = phantom(Vec3(x, y, k * kGap));
+                img->pixels[size_t(y) * kN + x] = f(Vec3(x, y, k * kGap));
         vol->slices.push_back(img);
         vol->origins.push_back(img->position);
         vol->z.push_back(k * kGap);
@@ -432,9 +435,77 @@ private slots:
         dlg->setKeyMode(false);
         QVERIFY(dlg->keySlices().empty());
 
+        // baço: outro órgão na mesma janela, sem perder o fígado
+        const double liverMl = dlg->segmentation()->volumeMl();
+        auto* organBox = dlg->findChild<QComboBox*>(QStringLiteral("orgao"));
+        QVERIFY(organBox);
+        organBox->setCurrentIndex(int(organ::Kind::Spleen));
+        QCOMPARE(dlg->organ(), organ::Kind::Spleen);
+        QVERIFY(!dlg->segmentation());
+        dlg->setMode(LiverVolumetryDialog::Mode::PickSeed);
+        QTest::mouseClick(v, Qt::LeftButton, {}, v->imageToScreen().map(QPointF(80.5, 50.5)).toPoint());
+        QTRY_VERIFY_WITH_TIMEOUT(dlg->segmentation() != nullptr, 20000);
+        const double spleenMl = dlg->segmentation()->volumeMl();
+        QVERIFY2(std::abs(spleenMl - sphereMl(kSpleenR)) / sphereMl(kSpleenR) < 0.12, qPrintable(QString::number(spleenMl)));
+        const QString both = dlg->reportText();
+        QVERIFY2(both.contains(QStringLiteral("Volumetria hepática")) && both.contains(QStringLiteral("Baço (TC)")) &&
+                     both.contains(QStringLiteral("Índice esplênico")),
+                 qPrintable(both));
+        // baço em roxo, fígado (outro órgão) ainda desenhado em verde
+        QTRY_VERIFY([&]() {
+            const QImage shot = v->grab().toImage();
+            const QColor s = shot.pixelColor(v->imageToScreen().map(QPointF(80.5, 50.5)).toPoint());
+            return s.blue() > s.green() + 20 && s.red() > s.green();
+        }());
+        organBox->setCurrentIndex(int(organ::Kind::Liver));
+        QVERIFY(dlg->segmentation());
+        QVERIFY(std::abs(dlg->segmentation()->volumeMl() - liverMl) < 1e-9);
+        QVERIFY(std::abs(dlg->segmentationFor(organ::Kind::Spleen)->volumeMl() - spleenMl) < 1e-9);
+
         dlg->close();
         QTRY_VERIFY(!w.liverDialog());
         MeasurementStore::clearAll();
+    }
+
+    // eixos principais de um elipsoide girado no plano axial, índice esplênico e textos dos rins
+    void organDimensions()
+    {
+        const double a = 30, b = 15, c = 10, ang = 30 * M_PI / 180;
+        const Vec3 center(50, 50, 60);
+        auto vol = makeVolume([&](const Vec3& p) {
+            const Vec3 q = p - center;
+            const double u = q.x * std::cos(ang) + q.y * std::sin(ang), w = -q.x * std::sin(ang) + q.y * std::cos(ang);
+            return (u * u) / (a * a) + (w * w) / (b * b) + (q.z * q.z) / (c * c) <= 1 ? 120.f : -100.f;
+        });
+        liver::Params p;
+        p.seed = center;
+        p.lo = 60;
+        p.hi = 200;
+        p.separationMm = 0;
+        auto seg = liver::segment(vol, p);
+        QVERIFY(seg);
+        const double expected = 4.0 / 3.0 * M_PI * a * b * c / 1000;
+        QVERIFY(std::abs(seg->volumeMl() - expected) / expected < 0.06);
+        const organ::Dimensions d = organ::dimensions(*seg);
+        QVERIFY(d.valid);
+        QVERIFY2(std::abs(d.lengthMm - 2 * a) < 3 && std::abs(d.widthMm - 2 * b) < 3 && std::abs(d.thicknessMm - 2 * c) < 3,
+                 qPrintable(QStringLiteral("%1 %2 %3").arg(d.lengthMm).arg(d.widthMm).arg(d.thicknessMm)));
+        const double idx = organ::splenicIndex(d);
+        QVERIFY(std::abs(idx - 6 * 3 * 2) < 6);
+        QVERIFY(std::abs(organ::spleenVolumeFromIndex(100) - 88) < 1e-9);
+        QVERIFY(!organ::spleenEnlarged(seg->volumeMl(), d));
+        organ::Dimensions big{true, 140, 80, 50};
+        QVERIFY(organ::spleenEnlarged(200, big));
+        QVERIFY(organ::spleenEnlarged(400, organ::Dimensions{true, 100, 60, 40}));
+        const QString spleen = organ::reportText(organ::Kind::Spleen, *seg);
+        QVERIFY2(spleen.startsWith(QStringLiteral("Baço (TC): volume")) && spleen.contains(QStringLiteral("limites habituais")),
+                 qPrintable(spleen));
+        const QString kidney = organ::reportText(organ::Kind::KidneyLeft, *seg);
+        QVERIFY(kidney.startsWith(QStringLiteral("Rim esquerdo (TC)")) && !kidney.contains(QStringLiteral("esplênico")));
+        QCOMPARE(organ::kidneySplitText(150, 0), QString());
+        QCOMPARE(organ::kidneySplitText(150, 50),
+                 QStringLiteral("Volume renal total 200 mL; relativo: direito 75,0%, esquerdo 25,0%."));
+        QVERIFY(!organ::defaults(organ::Kind::KidneyRight).fillVessels);
     }
 
     void bodySize()

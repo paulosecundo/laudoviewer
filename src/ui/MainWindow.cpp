@@ -667,7 +667,7 @@ void MainWindow::openLiverVolumetry()
     m_liverDialog->show();
     m_liverDialog->raise();
     m_liverDialog->activateWindow();
-    statusBar()->showMessage(QStringLiteral("Volumetria: clique em \"Marcar ponto no fígado\" e depois no parênquima."), 8000);
+    statusBar()->showMessage(QStringLiteral("Volumetria: escolha o órgão, clique em \"Marcar ponto\" e depois no parênquima."), 8000);
 }
 
 void MainWindow::replaceSeries(Viewport* v, const SeriesPtr& series)
@@ -2115,7 +2115,7 @@ void MainWindow::buildActions()
     recon->addAction(QStringLiteral("Mapas coloridos do dinâmico (pico, wash-in, washout, tipo)"),
                      QKeySequence(QStringLiteral("Ctrl+Shift+D")), this, &MainWindow::openDceMaps);
     recon->addSeparator();
-    QAction* aLiver = recon->addAction(QStringLiteral("Volumetria hepática (TC)"), QKeySequence(QStringLiteral("Ctrl+Shift+V")),
+    QAction* aLiver = recon->addAction(QStringLiteral("Volumetria de órgãos: fígado, baço, rins (TC)"), QKeySequence(QStringLiteral("Ctrl+Shift+V")),
                                        this, &MainWindow::openLiverVolumetry);
     aLiver->setObjectName(QStringLiteral("volumetria_hepatica"));
     aLiver->setIcon(icons::get(QStringLiteral("liver")));

@@ -33,7 +33,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
   e comparação com exame anterior em TC/RM/RX com sincronização de rolagem.
 - **RM:** mapa ADC da difusão; no dinâmico, curva de realce da ROI (tipo I, II ou III), subtração automática e mapas
   coloridos de pico, wash-in, washout e tipo de curva.
-- **Volumetria hepática:** segmentação 3D com um clique, correção com pincel (também só em cortes-chave a cada
+- **Volumetria de órgãos (fígado, baço, rins):** segmentação 3D com um clique, correção com pincel (também só em cortes-chave a cada
   10 mm, com Cavalieri), plano de ressecção e fígado remanescente futuro (% do total e do volume padrão de Vauthey).
 - **Lesões:** medição automática com um clique: volume, eixo longo × curto, craniocaudal e eixos 3D.
 - **Reconstrução:** volume 3D (ossos, vasos, pele, MIP) na placa de vídeo quando houver, senão em todos os núcleos, MPR axial, coronal e sagital com cruz de navegação, MPR oblíquo em 3 planos (arrastar as linhas de referência), oblíquo orbital no quadro (`Shift+B`), e MIP/MinIP/média com espessura ajustável
