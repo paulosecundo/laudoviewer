@@ -24,6 +24,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Lupa** e **sincronização** de rolagem, janela/nível e zoom entre viewports.
 - **Calibração:** TC/RM, detector de RX/MG (sinalizada na tela) e regiões de ultrassom.
 - **Laudo:** `Ctrl+C` copia a imagem com as medidas para colar no laudo, e há exportação PNG/JPEG e visualizador de tags.
+- **Vídeo:** cine da série e rotação do 3D exportados em MP4, GIF ou AVI (`Ctrl+Alt+E`).
 - **Interface:** barra de ferramentas com ícones, ferramenta de rolar imagens (`G`), atalhos de teclado
   personalizáveis, ferramenta escolhida para cada botão do mouse e várias janelas sincronizadas (duas telas).
 - **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
@@ -34,8 +35,10 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **RM:** mapa ADC da difusão; no dinâmico, curva de realce da ROI (tipo I, II ou III), subtração automática e mapas
   coloridos de pico, wash-in, washout e tipo de curva.
 - **Volumetria de órgãos (fígado, baço, rins):** segmentação 3D com um clique, correção com pincel (também só em cortes-chave a cada
-  10 mm, com Cavalieri), plano de ressecção e fígado remanescente futuro (% do total e do volume padrão de Vauthey).
-- **Lesões:** medição automática com um clique: volume, eixo longo × curto, craniocaudal e eixos 3D.
+  10 mm, com Cavalieri), plano de ressecção e fígado remanescente futuro (% do total e do volume padrão de Vauthey); baço com índice
+  esplênico e rins com volume relativo.
+- **Lesões:** medição automática com um clique: volume, eixo longo × curto, craniocaudal e eixos 3D. No controle, a
+  medida no mesmo lugar do exame anterior recebe o mesmo nome, com o valor anterior e a variação.
 - **Reconstrução:** volume 3D (ossos, vasos, pele, MIP) na placa de vídeo quando houver, senão em todos os núcleos, MPR axial, coronal e sagital com cruz de navegação, MPR oblíquo em 3 planos (arrastar as linhas de referência), oblíquo orbital no quadro (`Shift+B`), e MIP/MinIP/média com espessura ajustável
   (também no plano de aquisição, para procurar nódulos).
 - **Banco de exames:** histórico dos exames deste computador com busca por nome, ID, data e modalidade; importação

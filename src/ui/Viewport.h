@@ -71,6 +71,7 @@ public:
     void flipVertical();
     void toggleCine();
     bool isPlaying() const { return m_cine.isActive(); }
+    double cineFps() const { return m_fps; }
     void deleteMeasurementNear(const QPoint& screenPos);
     void deleteAllMeasurements();
     // Ponta de medida sob o cursor (para ajustar arrastando): índices na lista da imagem e do ponto

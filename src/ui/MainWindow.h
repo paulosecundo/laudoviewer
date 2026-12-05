@@ -1,6 +1,7 @@
 #pragma once
 #include "core/StudyLayout.h"
 #include "core/MeasureMatch.h"
+#include "core/VideoWriter.h"
 #include "ToolbarDialog.h"
 #include <QPointer>
 #include <QFuture>
@@ -116,6 +117,10 @@ public:
     void saveSession();
     // Medidas com o mesmo nome entre exames: gravação por exame, sugestão da lesão correspondente do anterior
     void saveStudyMeasurements();
+    // Vídeo do quadro ativo (imagens first..last como estão na tela); ida e volta repete de trás para frente
+    bool exportSeriesVideo(const QString& path, video::Format format, double fps, int first, int last,
+                           bool pingPong = false, QString* error = nullptr);
+    void exportVideoDialog();
     void matchNewMeasurements();
     QStringList nameSuggestions(const Measurement& m) const;
     bool nameMeasurement(quint64 seq, const QString& name);

@@ -36,6 +36,7 @@
 #include "core/DisplayOrientation.h"
 #include "core/StudyLayout.h"
 #include "core/MeasureMatch.h"
+#include <QImageReader>
 #include "ui/MeasurementPanel.h"
 #include "core/Session.h"
 #include "core/DicomIndexer.h"
@@ -82,6 +83,45 @@ private slots:
         QFile::remove(studylayout::storagePath());
         QSettings().remove(QStringLiteral("ultimoLayout"));
         QFile::remove(mmatch::storagePath());
+    }
+
+    // vídeo do quadro ativo: todas as imagens como estão na tela, ida e volta, e a imagem atual preservada
+    void seriesVideo()
+    {
+        QTemporaryDir dir;
+        for (int i = 0; i < 8; ++i) {
+            TestImage t;
+            t.studyUid = "1.2.826.0.1.99.71";
+            t.seriesUid = "1.2.826.0.1.99.71.1";
+            t.rows = t.cols = 32;
+            t.instanceNumber = i + 1;
+            t.pixel = [i](int, int) { return Uint16(1000 + i * 100); };
+            QVERIFY(writeTestImage(dir.filePath(QStringLiteral("%1.dcm").arg(i)), t));
+        }
+        MainWindow w;
+        w.resize(800, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(loaded.wait(20000));
+        Viewport* v = w.activeViewport();
+        QTRY_COMPARE(v->imageCount(), 8);
+        v->setIndex(3);
+        const QString gif = dir.filePath(QStringLiteral("cine.gif"));
+        QString err;
+        QVERIFY2(w.exportSeriesVideo(gif, video::Format::Gif, 8, 0, 7, true, &err), qPrintable(err));
+        QCOMPARE(v->index(), 3);
+        QImageReader r(gif);
+        QCOMPARE(r.imageCount(), 8 + 6);   // 0..7 e volta 6..1
+        QCOMPARE(r.read().width(), v->width());   // como na tela
+        QVERIFY(w.exportSeriesVideo(dir.filePath(QStringLiteral("trecho.avi")), video::Format::Avi, 5, 5, 2, false, &err));
+        QFile avi(dir.filePath(QStringLiteral("trecho.avi")));
+        QVERIFY(avi.open(QIODevice::ReadOnly));
+        QCOMPARE(avi.readAll().count("00dc"), 4 + 4);   // 4 quadros (2..5) + 4 entradas no índice
+        QVERIFY(!w.exportSeriesVideo(QStringLiteral("/pasta/que/nao/existe/x.gif"), video::Format::Gif, 5, 0, 1, false, &err));
+        QVERIFY(!err.isEmpty());
+        QVERIFY(w.findChild<QAction*>(QStringLiteral("exportar_video")));
     }
 
     // medida no controle ligada à do exame anterior pelo nome, com o valor anterior e a variação

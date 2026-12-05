@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.29.0 LANGUAGES C CXX)
+project(LaudoViewer VERSION 0.30.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,7 +42,7 @@ set(CORE_SOURCES
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
     src/core/Vertebrae.h src/core/Vertebrae.cpp
-    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp src/core/Recist.h src/core/Recist.cpp src/core/ProfileAlign.h src/core/ProfileAlign.cpp src/core/OrganVolumetry.h src/core/OrganVolumetry.cpp src/core/MeasureMatch.h src/core/MeasureMatch.cpp
+    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp src/core/Recist.h src/core/Recist.cpp src/core/ProfileAlign.h src/core/ProfileAlign.cpp src/core/OrganVolumetry.h src/core/OrganVolumetry.cpp src/core/MeasureMatch.h src/core/MeasureMatch.cpp src/core/VideoWriter.h src/core/VideoWriter.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -54,7 +54,7 @@ set(CORE_SOURCES
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
     src/ui/KeyImages.h src/ui/KeyImages.cpp
     src/ui/LicenseDialog.h src/ui/LicenseDialog.cpp
-    src/ui/WelcomePage.h src/ui/WelcomePage.cpp src/ui/OverlayLayout.h src/ui/OverlayLayout.cpp src/ui/CalculatorDialog.h src/ui/CalculatorDialog.cpp src/ui/ReportEditor.h src/ui/ReportEditor.cpp src/ui/RoiDialog.h src/ui/RoiDialog.cpp src/ui/RecistDialog.h src/ui/RecistDialog.cpp
+    src/ui/WelcomePage.h src/ui/WelcomePage.cpp src/ui/OverlayLayout.h src/ui/OverlayLayout.cpp src/ui/CalculatorDialog.h src/ui/CalculatorDialog.cpp src/ui/ReportEditor.h src/ui/ReportEditor.cpp src/ui/RoiDialog.h src/ui/RoiDialog.cpp src/ui/RecistDialog.h src/ui/RecistDialog.cpp src/ui/VideoDialog.h src/ui/VideoDialog.cpp
     src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
@@ -79,6 +79,10 @@ add_library(laudo_core STATIC ${CORE_SOURCES})
 target_include_directories(laudo_core PUBLIC src)
 target_link_libraries(laudo_core PUBLIC laudo_license Qt6::Widgets Qt6::Concurrent Qt6::Sql Qt6::OpenGL DCMTK::DCMTK openjp2 ZLIB::ZLIB)
 target_include_directories(laudo_core PRIVATE ${OPENJPEG_INCLUDE_DIRS})
+if(WIN32)
+    # MP4 (H.264) pelo Media Foundation do Windows
+    target_link_libraries(laudo_core PUBLIC mfplat mfreadwrite mfuuid ole32)
+endif()
 if(MSVC)
     target_compile_options(laudo_core PUBLIC /utf-8 /W3)
     target_compile_definitions(laudo_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
@@ -171,6 +175,10 @@ if(LAUDO_BUILD_TESTS)
     add_executable(recist_test tests/recist_test.cpp)
     target_link_libraries(recist_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME recist_test COMMAND recist_test)
+    add_executable(video_test tests/video_test.cpp)
+    target_link_libraries(video_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME video_test COMMAND video_test)
+    set_tests_properties(video_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(report_test tests/report_test.cpp)
     target_link_libraries(report_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME report_test COMMAND report_test)

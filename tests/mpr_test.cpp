@@ -15,6 +15,8 @@
 #include "core/VolumeRender.h"
 #include "core/GpuVolumeRender.h"
 #include "ui/Volume3DWindow.h"
+#include <QPushButton>
+#include <QImageReader>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QSlider>
@@ -305,6 +307,35 @@ private slots:
         const QPointF b = pixelOf(img2, bright);
         QVERIFY(img2->valueAt(int(std::lround(b.x())), int(std::lround(b.y()))) > 400.0f);
         mpr::releaseVolume(id);
+    }
+
+    // vídeo de uma volta do 3D: quadros diferentes entre si e câmera de volta à posição inicial
+    void rotationVideo()
+    {
+        const VolumePtr vol = mpr::buildVolume(m_series);
+        QVERIFY(vol);
+        Volume3DWindow win(vr::buildGrid(*vol, 48), QStringLiteral("teste"));
+        win.resize(400, 320);
+        win.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win));
+        QTRY_VERIFY(!win.canvas()->lastImage().isNull());
+        win.canvas()->setView(vr::View::Right);
+        const vr::Camera before = win.canvas()->camera();
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("volta.gif"));
+        QString err;
+        QVERIFY2(win.exportRotation(path, video::Format::Gif, 12, 12, &err), qPrintable(err));
+        QImageReader r(path);
+        QCOMPARE(r.imageCount(), 12);
+        QImage f0 = r.read();
+        QImage f3;
+        for (int i = 0; i < 3; ++i)
+            f3 = r.read();
+        QVERIFY(!f0.isNull() && f0 != f3);   // girou
+        const vr::Camera after = win.canvas()->camera();
+        QCOMPARE(QByteArray(reinterpret_cast<const char*>(&after), sizeof after),
+                 QByteArray(reinterpret_cast<const char*>(&before), sizeof before));
+        QVERIFY(win.findChild<QPushButton*>(QStringLiteral("video3d")));
     }
 
     // GPU (OpenGL): mesma imagem que a CPU; sem OpenGL 3.3, a janela 3D usa a CPU sem erro

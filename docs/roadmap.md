@@ -9,6 +9,7 @@
 - [x] Ferramenta por botão do mouse, botão de reconstrução e várias janelas sincronizadas (duas telas) (v0.16)
 - [x] JPEG, JPEG-LS, RLE, MONOCHROME1, cor, multiframe
 - [x] Layouts, miniaturas, cine, sincronização, linhas de referência
+- [x] Exportação de vídeo (MP4, GIF, AVI) do cine e da rotação 3D (v0.30)
 - [x] Janela/nível, presets de TC, inverter, girar, espelhar
 - [x] Distância, ângulo, Cobb, ROIs com HU, sonda, seta
 - [x] Calibração de RX/MG e de US

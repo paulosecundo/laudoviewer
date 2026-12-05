@@ -252,7 +252,8 @@ segmento. A série entra na lista de séries do exame como "MPR curvo".
 alargam/estreitam a curva do preset (largura em %, 100 % = preset original). **Janela padrão** volta ao preset.
 
 Presets: **Ossos**, **Vasos (angio TC)**, **Pele**, **Tecidos moles** (em HU, para TC), **Realce (RM, PET)** e
-**MIP** (relativos à faixa de valores do exame). "Salvar imagem..." grava um PNG. Volumes grandes são reamostrados
+**MIP** (relativos à faixa de valores do exame). "Salvar imagem..." grava um PNG; **Vídeo...** grava uma volta
+completa (MP4, GIF ou AVI; número de quadros por volta e velocidade à escolha). Volumes grandes são reamostrados
 (no máximo 384 voxels por eixo; o tamanho do voxel aparece no rodapé); durante o arrasto a imagem é calculada em
 resolução menor e refeita ao soltar.
 
@@ -410,6 +411,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+Shift+K` | calculadoras (Fleischner, Lung-RADS, TI-RADS, BI-RADS, LI-RADS, PI-RADS, Bosniak, O-RADS) |
 | `Ctrl+C` | copiar imagem (com medidas) para colar no laudo |
 | `Ctrl+E` | exportar PNG/JPEG |
+| `Ctrl+Alt+E` | exportar vídeo (cine) do quadro ativo: MP4, GIF ou AVI |
 | `Ctrl+L` | ligar/desligar sincronização de rolagem |
 | `Ctrl+Shift+W` | sincronizar janela/nível entre séries da mesma modalidade |
 | `Ctrl+Shift+Z` | sincronizar zoom e posição |
@@ -565,3 +567,22 @@ nas colunas, com soma dos diâmetros, variação em relação ao basal e ao nadi
 
 O acompanhamento fica gravado por paciente (ID) e volta nos próximos exames. Avisos aparecem se houver mais de 5
 lesões-alvo, mais de 2 por órgão ou lesões abaixo do tamanho mínimo no basal.
+
+## Cine e vídeo
+
+**Cine:** `Espaço` toca/pausa a série do quadro ativo; `+` / `−` mudam a velocidade (séries com tempo de quadro,
+como US e angiografia, começam na velocidade gravada).
+
+**Exportar vídeo** (`Ctrl+Alt+E`, *Arquivo › Exportar vídeo (cine)...*): grava as imagens do quadro ativo como estão
+na tela (janela, zoom, medidas, anotações e textos). Escolha:
+
+- **Formato:** **MP4 (H.264)**, que abre em qualquer celular, PowerPoint ou WhatsApp; **GIF animado**, que repete
+  sozinho e cola em apresentações; **AVI (Motion JPEG)**, sem perda visível. No Windows o MP4 usa o codificador do
+  próprio sistema (Media Foundation). Nas edições "N" sem o pacote de mídia, use GIF ou AVI.
+- **Velocidade** (quadros/s), padrão igual à do cine;
+- **Imagens:** de/até (trecho da série); **ida e volta** para um GIF que vai e volta sem salto.
+
+No **Volume 3D**, o botão **Vídeo...** grava uma volta completa em torno do eixo vertical da tela, a partir da vista
+atual.
+
+Para enviar para fora do serviço, oculte antes os dados do paciente (`Ctrl+Shift+H`).

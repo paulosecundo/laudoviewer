@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0] — 2026-12-05
+
+- **Exportar vídeo** (`Ctrl+Alt+E`): o cine do quadro ativo como está na tela, em **MP4 (H.264)**, **GIF animado** ou
+  **AVI (Motion JPEG)**, com velocidade, trecho de imagens e ida e volta. MP4 pelo Media Foundation do Windows,
+  sem instalar nada.
+- **Vídeo da rotação 3D:** botão *Vídeo...* no Volume 3D grava uma volta completa.
+
 ## [0.29.0] — 2026-12-05
 
 - **Medidas com o mesmo nome entre exames:** as medidas com diâmetro ficam gravadas por exame; ao medir no

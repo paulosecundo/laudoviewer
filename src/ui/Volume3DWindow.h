@@ -2,6 +2,7 @@
 #include <QWidget>
 #include "core/VolumeRender.h"
 
+#include "core/VideoWriter.h"
 class QCheckBox;
 class QComboBox;
 class QSlider;
@@ -90,6 +91,8 @@ public:
     Volume3DCanvas* canvas() const { return m_canvas; }
     QComboBox* presetBox() const { return m_presets; }
     bool saveImage(const QString& path) const;
+    // Vídeo de uma volta completa em torno do eixo vertical da tela (a câmera volta à posição inicial)
+    bool exportRotation(const QString& path, video::Format format, int frames, double fps, QString* error = nullptr);
     QCheckBox* removeTableBox() const { return m_removeTable; }
     QSlider* levelSlider() const { return m_level; }
     QSlider* widthSlider() const { return m_width; }

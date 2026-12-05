@@ -2,6 +2,10 @@
 #include "core/GpuVolumeRender.h"
 #include "core/Settings.h"
 #include "Icons.h"
+#include "VideoDialog.h"
+#include <QFile>
+#include <QMessageBox>
+#include <QProgressDialog>
 #include <QThread>
 
 #include <QApplication>
@@ -374,6 +378,19 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
             saveImage(path);
     });
     bar->addWidget(save);
+    auto* videoButton = new QPushButton(QStringLiteral("Vídeo..."), this);
+    videoButton->setObjectName(QStringLiteral("video3d"));
+    videoButton->setToolTip(QStringLiteral("Grava uma volta completa do 3D em MP4, GIF ou AVI"));
+    connect(videoButton, &QPushButton::clicked, this, [this]() {
+        VideoExportDialog dlg(VideoExportDialog::Source::Rotation, 0, 0, 24, QStringLiteral("rotacao_3d"), this);
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+        const VideoOptions o = dlg.options();
+        QString err;
+        if (!exportRotation(o.path, o.format, o.frames, o.fps, &err) && err != QStringLiteral("Cancelado."))
+            QMessageBox::warning(this, QStringLiteral("Vídeo 3D"), err);
+    });
+    bar->addWidget(videoButton);
     bar->addStretch();
 
     // Janelamento: nível e largura da função de transferência
@@ -537,6 +554,55 @@ void Volume3DWindow::updateInfo()
     m_info->setText(QStringLiteral("Arrastar: girar · Shift+arrastar ou W: janela (vertical nível, horizontal largura) · "
                                    "botão direito ou roda: zoom · meio: mover · 1–6: vistas · voxel %1 mm · %2")
                         .arg(br.toString(m_grid ? m_grid->spacing : 0, 'f', 2), m_canvas->backend()));
+}
+
+bool Volume3DWindow::exportRotation(const QString& path, video::Format format, int frames, double fps, QString* error)
+{
+    const bool spinning = m_canvas->spinning();
+    m_canvas->setSpinning(false);
+    const vr::Camera start = m_canvas->camera();
+    const QImage first = m_canvas->renderFull();
+    if (first.isNull()) {
+        if (error)
+            *error = QStringLiteral("Sem imagem 3D.");
+        return false;
+    }
+    video::Writer writer;
+    QString err;
+    bool ok = writer.open(path, format, first.size(), fps, &err);
+    QProgressDialog progress(QStringLiteral("Gravando a rotação..."), QStringLiteral("Cancelar"), 0, frames, this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(500);
+    constexpr double kTwoPi = 6.283185307179586;
+    for (int i = 0; ok && i < frames; ++i) {
+        vr::Camera c = start;
+        c.rotate(kTwoPi * i / frames, 0);
+        m_canvas->setCamera(c);
+        ok = writer.addFrame(i == 0 ? first : m_canvas->renderFull());
+        if (!ok)
+            err = QStringLiteral("Falha ao gravar o quadro %1.").arg(i + 1);
+        progress.setValue(i + 1);
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        if (progress.wasCanceled()) {
+            ok = false;
+            err = QStringLiteral("Cancelado.");
+        }
+    }
+    if (writer.isOpen()) {
+        QString closeErr;
+        if (!writer.close(&closeErr) && ok) {
+            ok = false;
+            err = closeErr;
+        }
+    }
+    m_canvas->setCamera(start);
+    m_canvas->setSpinning(spinning);
+    if (!ok) {
+        QFile::remove(path);
+        if (error)
+            *error = err;
+    }
+    return ok;
 }
 
 bool Volume3DWindow::saveImage(const QString& path) const

@@ -16,6 +16,9 @@
 #include "EnhancementCurveDialog.h"
 #include "LiverVolumetryDialog.h"
 #include "MeasurementPanel.h"
+#include "VideoDialog.h"
+#include <QProgressDialog>
+#include <QRegularExpression>
 #include "KeyImages.h"
 #include "WelcomePage.h"
 #include "CalculatorDialog.h"
@@ -1688,6 +1691,9 @@ void MainWindow::buildActions()
                                      this, [this]() { openStudyBrowser(1); });
     file->addSeparator();
     file->addAction(QStringLiteral("Exportar imagem..."), QKeySequence(QStringLiteral("Ctrl+E")), this, &MainWindow::exportImage);
+    file->addAction(QStringLiteral("Exportar vídeo (cine)..."), QKeySequence(QStringLiteral("Ctrl+Alt+E")), this,
+                    &MainWindow::exportVideoDialog)
+        ->setObjectName(QStringLiteral("exportar_video"));
     file->addAction(QStringLiteral("Copiar imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this, &MainWindow::copyImage);
     m_keyImageAction = new QAction(icons::get(QStringLiteral("key_image")), QStringLiteral("Marcar imagem-chave"), this);
     m_keyImageAction->setObjectName(QStringLiteral("imagem_chave"));
@@ -4477,6 +4483,86 @@ bool MainWindow::addKeyImage(Viewport* v)
                                  .arg(k.context),
                              5000);
     return true;
+}
+
+bool MainWindow::exportSeriesVideo(const QString& path, video::Format format, double fps, int first, int last,
+                                   bool pingPong, QString* error)
+{
+    Viewport* v = m_active;
+    if (!v || v->imageCount() == 0) {
+        if (error)
+            *error = QStringLiteral("Nenhuma série no quadro ativo.");
+        return false;
+    }
+    first = std::clamp(first, 0, v->imageCount() - 1);
+    last = std::clamp(last, 0, v->imageCount() - 1);
+    if (last < first)
+        std::swap(first, last);
+    std::vector<int> order;
+    for (int i = first; i <= last; ++i)
+        order.push_back(i);
+    if (pingPong)
+        for (int i = last - 1; i > first; --i)
+            order.push_back(i);
+    const bool playing = v->isPlaying();
+    if (playing)
+        v->toggleCine();
+    const int keep = v->index();
+    video::Writer writer;
+    QString err;
+    bool ok = writer.open(path, format, v->size(), fps, &err);
+    QProgressDialog progress(QStringLiteral("Gravando o vídeo..."), QStringLiteral("Cancelar"), 0, int(order.size()), this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(500);
+    for (size_t k = 0; ok && k < order.size(); ++k) {
+        v->setIndex(order[k]);
+        ok = writer.addFrame(v->grab().toImage());
+        if (!ok)
+            err = QStringLiteral("Falha ao gravar o quadro %1.").arg(k + 1);
+        progress.setValue(int(k + 1));
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        if (progress.wasCanceled()) {
+            ok = false;
+            err = QStringLiteral("Cancelado.");
+        }
+    }
+    if (writer.isOpen()) {
+        QString closeErr;
+        if (!writer.close(&closeErr) && ok) {
+            ok = false;
+            err = closeErr;
+        }
+    }
+    v->setIndex(keep);
+    if (playing)
+        v->toggleCine();
+    if (!ok) {
+        QFile::remove(path);
+        if (error)
+            *error = err;
+    }
+    return ok;
+}
+
+void MainWindow::exportVideoDialog()
+{
+    if (!m_active || m_active->imageCount() == 0) {
+        QMessageBox::information(this, QStringLiteral("Exportar vídeo"), QStringLiteral("Abra uma série no quadro ativo."));
+        return;
+    }
+    const SeriesPtr s = m_active->series();
+    QString base = s && !s->description.isEmpty() ? s->description : QStringLiteral("serie");
+    base.replace(QRegularExpression(QStringLiteral("[^\\w\\- ]")), QStringLiteral("_"));
+    VideoExportDialog dlg(VideoExportDialog::Source::Series, m_active->imageCount(), m_active->index(),
+                          m_active->cineFps(), base.trimmed(), this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const VideoOptions o = dlg.options();
+    QString err;
+    if (exportSeriesVideo(o.path, o.format, o.fps, o.first, o.last, o.pingPong, &err))
+        statusBar()->showMessage(QStringLiteral("Vídeo gravado: %1").arg(QDir::toNativeSeparators(o.path)), 10000);
+    else if (err != QStringLiteral("Cancelado."))
+        QMessageBox::warning(this, QStringLiteral("Exportar vídeo"), err);
 }
 
 void MainWindow::copyImage()
