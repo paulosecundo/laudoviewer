@@ -50,9 +50,11 @@ double cobbDeg(const QPointF& a1, const QPointF& a2, const QPointF& b1, const QP
 
 struct RoiStats {
     int count = 0;
-    double mean = 0, sd = 0, min = 0, max = 0, areaMm2 = 0;
+    double mean = 0, sd = 0, min = 0, max = 0, areaMm2 = 0, median = 0;
 };
-RoiStats roiStats(const Measurement& m, const LoadedImage& img);
+bool isRoi(Tool t);   // elipse, retângulo ou polígono fechado
+// values: se não for nulo, recebe os valores dos pixels dentro da ROI (histograma)
+RoiStats roiStats(const Measurement& m, const LoadedImage& img, QVector<double>* values = nullptr);
 
 // Ponto final do eixo curto, perpendicular (em mm) ao eixo longo a-b, partindo de start.
 QPointF perpendicularEnd(const QPointF& a, const QPointF& b, const QPointF& start, const QPointF& p,

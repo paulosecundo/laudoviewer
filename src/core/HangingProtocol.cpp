@@ -1,4 +1,5 @@
 #include "HangingProtocol.h"
+#include <QDate>
 #include "DicomUtils.h"
 #include "ImageCache.h"
 
@@ -129,6 +130,26 @@ QString studyCaption(const StudyPtr& study, bool prior)
     return (prior ? QStringLiteral("ANTERIOR ") : QStringLiteral("ATUAL ")) + dicomutil::formatDate(study->studyDate);
 }
 
+QString intervalText(const QString& fromDate, const QString& toDate)
+{
+    const QDate a = QDate::fromString(fromDate, QStringLiteral("yyyyMMdd")), b = QDate::fromString(toDate, QStringLiteral("yyyyMMdd"));
+    if (!a.isValid() || !b.isValid() || b < a)
+        return {};
+    const qint64 days = a.daysTo(b);
+    if (days < 45)
+        return days == 1 ? QStringLiteral("há 1 dia") : QStringLiteral("há %1 dias").arg(days);
+    int months = (b.year() - a.year()) * 12 + (b.month() - a.month());
+    if (b.day() < a.day())
+        --months;
+    const int years = months / 12, rest = months % 12;
+    if (years == 0)
+        return months == 1 ? QStringLiteral("há 1 mês") : QStringLiteral("há %1 meses").arg(months);
+    QString t = years == 1 ? QStringLiteral("há 1 ano") : QStringLiteral("há %1 anos").arg(years);
+    if (rest > 0)
+        t += rest == 1 ? QStringLiteral(" e 1 mês") : QStringLiteral(" e %1 meses").arg(rest);
+    return t;
+}
+
 std::vector<HangingPage> mammoPages(const StudyPtr& current, const StudyPtr& prior)
 {
     std::vector<HangingPage> pages;
@@ -243,6 +264,9 @@ HangingPage comparePage(const StudyPtr& current, const SeriesPtr& series, const 
     b.study = prior;
     b.series = bestMatch(series, prior);
     b.caption = b.series ? studyCaption(prior, true) : QStringLiteral("Sem série correspondente no anterior");
+    const QString interval = intervalText(prior->studyDate, current->studyDate);
+    if (b.series && !interval.isEmpty())
+        b.caption += QStringLiteral(" (") + interval + QLatin1Char(')');
     page.views = {a, b};
     return page;
 }

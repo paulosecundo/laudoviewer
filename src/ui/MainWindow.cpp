@@ -1,6 +1,9 @@
 #include "MainWindow.h"
 #include "core/Anonymizer.h"
 #include "core/Session.h"
+#include "RoiDialog.h"
+#include "RecistDialog.h"
+#include "core/ProfileAlign.h"
 #include "LicenseDialog.h"
 #include <condition_variable>
 #include <deque>
@@ -1767,6 +1770,12 @@ void MainWindow::buildActions()
     QAction* aReport = tools->addAction(QStringLiteral("Laudo (modelos, macros, medidas, PDF e Word)..."),
                                         QKeySequence(QStringLiteral("Ctrl+Shift+E")), this, [this]() { openReport(); });
     aReport->setObjectName(QStringLiteral("laudo_acao"));
+    QAction* aRoi = tools->addAction(QStringLiteral("Estatísticas das ROIs (histograma, washout)..."),
+                                     QKeySequence(QStringLiteral("Ctrl+Shift+R")), this, &MainWindow::openRoiStats);
+    aRoi->setObjectName(QStringLiteral("roi_estatisticas"));
+    QAction* aRecist = tools->addAction(QStringLiteral("Acompanhamento de lesões (RECIST 1.1 / mRECIST)..."),
+                                        QKeySequence(QStringLiteral("Ctrl+Alt+R")), this, &MainWindow::openRecist);
+    aRecist->setObjectName(QStringLiteral("recist_acao"));
     tools->addSeparator();
     // Ferramentas dos botões direito e do meio
     m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Text)));
@@ -1960,8 +1969,29 @@ void MainWindow::buildActions()
                                      QStringLiteral("Nenhuma mamografia com lateralidade/incidência identificável."));
     });
     aMammo->setShortcut(QKeySequence(QStringLiteral("M")));
-    QAction* aCompare = proto->addAction(QStringLiteral("Comparar com exame anterior"), this, &MainWindow::compareWithPrior);
+    QAction* aCompare = proto->addAction(QStringLiteral("Comparar com exame anterior"), this, [this]() { compareWithPrior(); });
     aCompare->setShortcut(QKeySequence(QStringLiteral("K")));
+    QMenu* compareWith = proto->addMenu(QStringLiteral("Comparar com..."));
+    compareWith->setObjectName(QStringLiteral("comparar_com"));
+    connect(compareWith, &QMenu::aboutToShow, this, [this, compareWith]() {
+        compareWith->clear();
+        const StudyPtr cur = m_active ? m_active->study() : nullptr;
+        for (const PriorEntry& e : priorCandidates()) {
+            const QString interval = cur ? hanging::intervalText(e.date, cur->studyDate) : QString();
+            QAction* a = compareWith->addAction(QStringLiteral("%1  %2  %3%4%5")
+                                                    .arg(dicomutil::formatDate(e.date), e.modalities, e.description,
+                                                         interval.isEmpty() ? QString() : QStringLiteral("  (") + interval + QLatin1Char(')'),
+                                                         e.open ? QString() : QStringLiteral("  — biblioteca")));
+            const QString uid = e.studyUid;
+            connect(a, &QAction::triggered, this, [this, uid]() { compareWithPrior(uid); });
+        }
+        if (compareWith->isEmpty())
+            compareWith->addAction(QStringLiteral("Nenhum exame anterior deste paciente"))->setEnabled(false);
+    });
+    QAction* aAlign = proto->addAction(QStringLiteral("Alinhar o anterior à mão (desliga/religa o vínculo)"), this,
+                                       &MainWindow::toggleManualAlign);
+    aAlign->setObjectName(QStringLiteral("alinhar_anterior"));
+    aAlign->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+K")));
     proto->addSeparator();
     proto->addAction(QStringLiteral("Próxima página"), QKeySequence(QStringLiteral("N")), this,
                      [this]() { showPage(m_pageIndex + 1); });
@@ -2962,6 +2992,18 @@ void MainWindow::loadPaths(const QStringList& paths)
             onIndexed(r.studies);
         if (!r.studies.empty() && !r.warnings.isEmpty())
             statusBar()->showMessage(r.warnings.first(), 15000);
+        if (!m_compareAfterLoad.isEmpty()) {   // anterior aberto da biblioteca para comparar
+            const QString prior = m_compareAfterLoad, cur = m_compareCurrent;
+            m_compareAfterLoad.clear();
+            QTimer::singleShot(0, this, [this, prior, cur]() {
+                for (Viewport* v : visibleViewports())   // volta o foco ao exame atual
+                    if (v->study() && v->study()->studyUid == cur) {
+                        setActive(v);
+                        break;
+                    }
+                compareWithPrior(prior);
+            });
+        }
         for (const StudyPtr& st : r.studies)   // para reabrir depois de um travamento
             for (const QString& p : paths)
                 if (!m_studyPaths[st->studyUid].contains(p))
@@ -3341,7 +3383,34 @@ bool MainWindow::applyMammoProtocol(const StudyPtr& study, int startPage)
     return true;
 }
 
-bool MainWindow::compareWithPrior()
+QVector<MainWindow::PriorEntry> MainWindow::priorCandidates() const
+{
+    QVector<PriorEntry> out;
+    const StudyPtr current = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!current)
+        return out;
+    QSet<QString> seen{current->studyUid};
+    const QString curKey = current->studyDate + current->studyTime;
+    for (const StudyPtr& s : m_studies)
+        if (!seen.contains(s->studyUid) && hanging::samePatient(s, current) && s->studyDate + s->studyTime <= curKey) {
+            seen.insert(s->studyUid);
+            out.push_back({s->studyUid, s->studyDate, s->studyDescription, s->modalities.join(QLatin1Char('/')), true});
+        }
+    if (m_db && !current->patientId.trimmed().isEmpty()) {
+        StudyQuery q;
+        q.patientId = current->patientId.trimmed();
+        for (const StudyRow& r : m_db->search(q))
+            if (!seen.contains(r.studyUid) && r.patientId.trimmed() == q.patientId
+                && r.studyDate + r.studyTime <= curKey) {
+                seen.insert(r.studyUid);
+                out.push_back({r.studyUid, r.studyDate, r.description, r.modalities, false});
+            }
+    }
+    std::sort(out.begin(), out.end(), [](const PriorEntry& a, const PriorEntry& b) { return a.date > b.date; });
+    return out;
+}
+
+bool MainWindow::compareWithPrior(const QString& priorUid)
 {
     if (!m_active || !m_active->study()) {
         QMessageBox::information(this, QStringLiteral("Comparar"), QStringLiteral("Abra um exame primeiro."));
@@ -3349,11 +3418,41 @@ bool MainWindow::compareWithPrior()
     }
     const StudyPtr current = m_active->study();
     const SeriesPtr series = m_active->series();
+    StudyPtr prior;
+    if (!priorUid.isEmpty()) {
+        for (const StudyPtr& s : m_studies)
+            if (s->studyUid == priorUid)
+                prior = s;
+    }
+    // anterior escolhido (ou nenhum aberto) que está só na biblioteca: abre e compara quando terminar
+    if (!prior) {
+        const bool anyOpen = priorUid.isEmpty() && (hanging::isMammoStudy(current) ? bool(hanging::findPrior(current, m_studies, QStringLiteral("MG")))
+                                                                                     : series && hanging::findPrior(current, m_studies, series->modality));
+        if (!anyOpen && m_db) {
+            QString uid = priorUid;
+            if (uid.isEmpty())
+                for (const PriorEntry& e : priorCandidates())
+                    if (!e.open && (!series || e.modalities.contains(series->modality))) {
+                        uid = e.studyUid;
+                        break;
+                    }
+            const QStringList files = uid.isEmpty() ? QStringList() : m_db->studyFiles(uid);
+            if (!files.isEmpty() && !m_loading) {
+                m_compareAfterLoad = uid;
+                m_compareCurrent = current->studyUid;
+                statusBar()->showMessage(QStringLiteral("Abrindo o exame anterior da biblioteca para comparar..."), 8000);
+                loadPaths(files);
+                return true;
+            }
+        }
+    }
     if (hanging::isMammoStudy(current) && series && series->modality == QLatin1String("MG")) {
         if (hanging::findPrior(current, m_studies, QStringLiteral("MG")))
             return applyMammoProtocol(current, 1);
     } else if (series) {
-        if (const StudyPtr prior = hanging::findPrior(current, m_studies, series->modality)) {
+        if (!prior)
+            prior = hanging::findPrior(current, m_studies, series->modality);
+        if (prior) {
             const int index = m_active->index();
             const int count = m_active->imageCount();
             m_pages = {hanging::comparePage(current, series, prior)};
@@ -3361,17 +3460,70 @@ bool MainWindow::compareWithPrior()
             applyPage(m_pages[0]);
             const auto vps = visibleViewports();
             vps[0]->setIndex(index);
-            // Posição relativa equivalente no anterior; depois o deslocamento fica fixo
+            // Posição relativa equivalente no anterior (estimativa até o alinhamento pela anatomia terminar)
             if (vps.size() > 1 && vps[1]->imageCount() > 0 && count > 1)
                 vps[1]->setIndex(int(std::lround(double(index) / (count - 1) * (vps[1]->imageCount() - 1))));
             rebuildLinks();
+            if (vps.size() > 1 && vps[1]->series())
+                alignComparison(vps[0], vps[1]);
             return true;
         }
     }
     QMessageBox::information(this, QStringLiteral("Comparar"),
-                             QStringLiteral("Nenhum exame anterior deste paciente está aberto.\n"
-                                            "Abra também a pasta do exame anterior (Ctrl+O)."));
+                             QStringLiteral("Nenhum exame anterior deste paciente está aberto nem na biblioteca.\n"
+                                            "Abra também a pasta do exame anterior (Ctrl+O) ou baixe do PACS."));
     return false;
+}
+
+void MainWindow::alignComparison(Viewport* cur, Viewport* prior)
+{
+    if (!cur || !prior || !cur->series() || !prior->series() || !cur->series()->hasOrientation || !prior->series()->hasOrientation)
+        return;
+    const Vec3 n = cur->series()->normal.normalized();
+    if (std::abs(prior->series()->normal.normalized().dot(n)) < 0.99)
+        return;
+    const SeriesPtr a = cur->series(), b = prior->series();
+    statusBar()->showMessage(QStringLiteral("Alinhando o exame anterior pela anatomia..."));
+    auto* watcher = new QFutureWatcher<align::Shift>(this);
+    QPointer<Viewport> pc(cur), pp(prior);
+    connect(watcher, &QFutureWatcher<align::Shift>::finished, this, [this, watcher, pc, pp, a, b, n]() {
+        const align::Shift s = watcher->result();
+        watcher->deleteLater();
+        if (!pc || !pp || pc->series() != a || pp->series() != b)
+            return;   // o usuário trocou as séries enquanto calculava
+        const QLocale br(QLocale::Portuguese, QLocale::Brazil);
+        if (s.ok) {
+            double key = 0;
+            if (pc->currentKey(n, key))
+                pp->scrollToKey(n, key + s.mm);
+            rebuildLinks();
+            statusBar()->showMessage(QStringLiteral("Anterior alinhado pela anatomia (deslocamento de %1 mm, encaixe de %2%). "
+                                                    "Ctrl+Alt+K para ajustar à mão.")
+                                         .arg(br.toString(s.mm, 'f', 0), br.toString(s.score * 100, 'f', 0)), 10000);
+        } else {
+            statusBar()->showMessage(QStringLiteral("Alinhamento automático incerto: role até a mesma anatomia usando "
+                                                    "Ctrl+Alt+K (desliga e religa o vínculo)."), 12000);
+        }
+        emit comparisonAligned(s.ok, s.mm);
+    });
+    watcher->setFuture(QtConcurrent::run([a, b, n]() {
+        const align::Profile pa = align::seriesProfile(*a, n), pb = align::seriesProfile(*b, n);
+        return align::bestShift(pa, pb);
+    }));
+}
+
+void MainWindow::toggleManualAlign()
+{
+    if (!m_manualAlign) {
+        m_manualAlign = true;
+        setSync(false);
+        statusBar()->showMessage(QStringLiteral("Vínculo desligado: role o exame anterior até a mesma anatomia do atual e "
+                                                "pressione Ctrl+Alt+K de novo."), 30000);
+    } else {
+        m_manualAlign = false;
+        setSync(true);   // os vínculos são refeitos com as posições atuais
+        statusBar()->showMessage(QStringLiteral("Exames alinhados na posição atual."), 6000);
+    }
 }
 
 // ---------------------------------------------------------------- fechar exame e layouts gravados
@@ -3754,6 +3906,148 @@ bool MainWindow::offerRecovery(bool ask)
         MeasurementStore::add(m.imageKey, m);
     loadPaths(paths);
     return true;
+}
+
+ImagePtr MainWindow::imageForKey(const QString& imageKey) const
+{
+    for (MainWindow* w : s_windows)
+        for (const StudyPtr& st : w->m_studies)
+            for (const SeriesPtr& s : st->series)
+                for (const ImageRef& r : s->images)
+                    if (r.key() == imageKey)
+                        return ImageCache::instance().get(r);
+    return nullptr;
+}
+
+void MainWindow::openRoiStats()
+{
+    if (!m_roiDialog) {
+        m_roiDialog = new RoiDialog([this](const QString& key) { return imageForKey(key); },
+                                    [this](const Measurement& m) { return propagateRoi(m); }, this);
+        connect(m_roiDialog, &RoiDialog::insertIntoReport, this, [this](const QString& text) {
+            openReport();
+            if (m_report)
+                m_report->insertText(text);
+        });
+        connect(m_roiDialog, &RoiDialog::washoutRequested, this, [this](double pre, double portal, double delayed) {
+            openCalculators();
+            if (m_calculators)
+                m_calculators->setWashoutValues(pre, portal, delayed);
+        });
+    }
+    m_roiDialog->refresh();
+    m_roiDialog->show();
+    m_roiDialog->raise();
+}
+
+int MainWindow::propagateRoi(const Measurement& roi)
+{
+    if (!measure::isRoi(roi.type) || roi.pts.size() < 2)
+        return 0;
+    // de onde a ROI veio
+    StudyPtr study;
+    SeriesPtr source;
+    for (const StudyPtr& st : m_studies)
+        for (const SeriesPtr& s : st->series)
+            for (const ImageRef& r : s->images)
+                if (r.key() == roi.imageKey) {
+                    study = st;
+                    source = s;
+                }
+    const ImagePtr src = imageForKey(roi.imageKey);
+    if (!study || !src || !src->hasOrientation || !src->hasPosition || !src->hasSpacing)
+        return 0;
+    const Vec3 n = src->rowDir.cross(src->colDir).normalized();
+    auto toWorld = [&](const QPointF& p) {
+        return src->position + src->rowDir * (p.x() * src->spacingX) + src->colDir * (p.y() * src->spacingY);
+    };
+    QPointF center;
+    for (const QPointF& p : roi.pts)
+        center += p / double(roi.pts.size());
+    const Vec3 c = toWorld(center);
+    int added = 0;
+    for (const SeriesPtr& s : study->series) {
+        if (s == source || s->seriesUid.contains(QLatin1Char(':')) || !s->hasOrientation)
+            continue;
+        if (s->frameOfReferenceUid.isEmpty() || s->frameOfReferenceUid != source->frameOfReferenceUid)
+            continue;
+        if (std::abs(s->normal.normalized().dot(n)) < 0.99)   // outro plano
+            continue;
+        // imagem mais próxima do centro da ROI ao longo da normal
+        int best = -1;
+        double bestDist = 1e9;
+        for (int i = 0; i < int(s->images.size()); ++i) {
+            const ImageRef& r = s->images[size_t(i)];
+            if (!r.hasPosition)
+                continue;
+            const double d = std::abs((r.position - c).dot(n));
+            if (d < bestDist) {
+                bestDist = d;
+                best = i;
+            }
+        }
+        if (best < 0 || bestDist > 10.0)
+            continue;
+        const ImageRef& ref = s->images[size_t(best)];
+        const ImagePtr dst = ImageCache::instance().get(ref);
+        if (!dst || !dst->hasOrientation || !dst->hasPosition || !dst->hasSpacing)
+            continue;
+        Measurement m(roi.type, {});
+        for (const QPointF& p : roi.pts) {
+            const Vec3 d = toWorld(p) - dst->position;
+            m.pts << QPointF(d.dot(dst->rowDir) / dst->spacingX, d.dot(dst->colDir) / dst->spacingY);
+        }
+        // já existe a mesma ROI ali? (copiar duas vezes não duplica)
+        bool dup = false;
+        for (const Measurement& e : MeasurementStore::forImage(ref.key()))
+            if (e.type == m.type && e.pts.size() == m.pts.size()
+                && QLineF(e.pts[0], m.pts[0]).length() < 1.0 && QLineF(e.pts.last(), m.pts.last()).length() < 1.0)
+                dup = true;
+        if (dup)
+            continue;
+        m.context = QStringLiteral("S%1 Im %2").arg(s->seriesNumber).arg(best + 1);
+        if (!s->description.isEmpty())
+            m.context += QStringLiteral(" (") + s->description + QLatin1Char(')');
+        m.summary = measure::describe(m, *dst);
+        MeasurementStore::add(ref.key(), m);
+        ++added;
+    }
+    for (Viewport* v : m_viewports)
+        v->update();
+    return added;
+}
+
+void MainWindow::openRecist()
+{
+    const StudyPtr st = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
+    if (!st) {
+        QMessageBox::information(this, QStringLiteral("RECIST"), QStringLiteral("Abra um exame primeiro."));
+        return;
+    }
+    if (!m_recist) {
+        m_recist = new RecistDialog(this);
+        m_recist->setLastMeasurementProvider([](bool node) {
+            const QVector<Measurement> all = MeasurementStore::all();
+            for (auto it = all.rbegin(); it != all.rend(); ++it) {
+                if (it->diametersMm.empty())
+                    continue;
+                const auto [mn, mx] = std::minmax_element(it->diametersMm.begin(), it->diametersMm.end());
+                // linfonodo: eixo curto (o menor dos eixos da bidimensional); lesão: maior diâmetro
+                return node && it->diametersMm.size() >= 2 ? *mn : *mx;
+            }
+            return std::nan("");
+        });
+        connect(m_recist, &RecistDialog::insertIntoReport, this, [this](const QString& text) {
+            openReport();
+            if (m_report)
+                m_report->insertText(text);
+        });
+    }
+    const QString key = st->patientId.trimmed().isEmpty() ? st->patientName.trimmed() : st->patientId.trimmed();
+    m_recist->setPatient(key, dicomutil::formatPersonName(st->patientName));
+    m_recist->setCurrentStudy(st->studyUid, st->studyDate);
+    m_recist->show();
+    m_recist->raise();
 }
 
 void MainWindow::setSync(bool on)

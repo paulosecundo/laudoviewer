@@ -20,6 +20,7 @@
 - [x] Hanging protocol de mamografia: 4 incidências costas com costas, aplicado automaticamente
 - [x] Mamografia atual × anterior (páginas CC e MLO)
 - [x] Comparação com exame anterior para TC/RM/RX (série correspondente + sincronismo por deslocamento)
+- [x] Comparação: anterior aberto da biblioteca, escolha do anterior e alinhamento pela anatomia (v0.27)
 - [x] Protocolos de visualização configuráveis pelo usuário (layout e séries por tipo de exame, automáticos) (v0.19)
 - [x] Sincronizar janela e zoom entre viewports
 - [x] Lupa
@@ -60,6 +61,8 @@
 - [x] Volumetria hepática por cortes-chave (10 mm) com interpolação e Cavalieri (v0.18)
 - [x] Volumetria hepática: pincel com alcance em mm nos cortes vizinhos (v0.20) e desfazer cálculo (v0.20.1)
 - [x] Medição automática de lesões: volume, eixos RECIST e diâmetros 3D com um clique (v0.18)
+- [x] Acompanhamento de lesões por RECIST 1.1 / mRECIST, com resposta e texto para o laudo (v0.27)
+- [x] Estatísticas das ROIs: histograma, mediana, CSV, cópia para as outras séries e washout adrenal (v0.27)
 - [x] Barra de reconstrução e atalhos de plano sem abrir o MPR; janelamento no 3D (v0.18)
 - [x] Leitura progressiva do exame (imagens e séries aparecem durante a leitura) (v0.18)
 - [x] Medida em polígono fechado e aberto; cursor por ferramenta; oblíquo no quadro com ajuste do plano (v0.19)

@@ -144,9 +144,15 @@ double cobbDeg(const QPointF& a1, const QPointF& a2, const QPointF& b1, const QP
     return ang > 90 ? 180 - ang : ang;
 }
 
-RoiStats roiStats(const Measurement& m, const LoadedImage& img)
+bool isRoi(Tool t)
+{
+    return t == Tool::Ellipse || t == Tool::Rectangle || t == Tool::Polygon;
+}
+
+RoiStats roiStats(const Measurement& m, const LoadedImage& img, QVector<double>* values)
 {
     RoiStats s;
+    QVector<double> all;
     if (m.pts.size() < 2)
         return s;
     const bool isPoly = m.type == Tool::Polygon;
@@ -188,12 +194,23 @@ RoiStats roiStats(const Measurement& m, const LoadedImage& img)
             sum += v;
             sum2 += v * v;
             ++s.count;
+            all.push_back(v);
         }
     }
     if (s.count > 0) {
         s.mean = sum / s.count;
         s.sd = s.count > 1 ? std::sqrt(std::max(0.0, (sum2 - sum * sum / s.count) / (s.count - 1))) : 0;
+        QVector<double> sorted = all;
+        const int mid = int(sorted.size()) / 2;
+        std::nth_element(sorted.begin(), sorted.begin() + mid, sorted.end());
+        s.median = sorted[mid];
+        if (sorted.size() % 2 == 0) {
+            const double lower = *std::max_element(sorted.begin(), sorted.begin() + mid);
+            s.median = (s.median + lower) / 2;
+        }
     }
+    if (values)
+        *values = std::move(all);
     return s;
 }
 

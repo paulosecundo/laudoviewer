@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.27.0] — 2026-12-05
+
+- **Comparação com exame anterior** (`K`): se o anterior não estiver aberto, é aberto da biblioteca (mesmo paciente);
+  *Protocolos › Comparar com...* escolhe entre os anteriores; os cortes são **alinhados pela anatomia** (perfil do
+  corpo e dos ossos); a legenda mostra o intervalo ("há 6 meses"); `Ctrl+Alt+K` alinha à mão.
+- **Acompanhamento de lesões RECIST 1.1 / mRECIST** (`Ctrl+Alt+R`): lesões-alvo × exames, soma, variação do basal e
+  do nadir, lesões não-alvo e novas, resposta (RC/RP/DE/DP) e resumo para o laudo; gravado por paciente.
+- **Estatísticas das ROIs** (`Ctrl+Shift+R`): tabela com área, média, DP, mediana, mín., máx. e pixels, histograma,
+  CSV, inserir no laudo, cópia da ROI para as outras séries no mesmo lugar e **washout adrenal** com 3 ROIs (nova
+  calculadora).
+
 ## [0.26.0] — 2026-12-05
 
 - **Fechar exame** sem fechar o programa (`Ctrl+W`; `Ctrl+Alt+W` fecha todos). Sem exames, volta à tela inicial.

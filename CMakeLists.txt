@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.26.0 LANGUAGES C CXX)
+project(LaudoViewer VERSION 0.27.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,7 +42,7 @@ set(CORE_SOURCES
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
     src/core/Vertebrae.h src/core/Vertebrae.cpp
-    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp
+    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp src/core/Recist.h src/core/Recist.cpp src/core/ProfileAlign.h src/core/ProfileAlign.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -54,7 +54,7 @@ set(CORE_SOURCES
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
     src/ui/KeyImages.h src/ui/KeyImages.cpp
     src/ui/LicenseDialog.h src/ui/LicenseDialog.cpp
-    src/ui/WelcomePage.h src/ui/WelcomePage.cpp src/ui/OverlayLayout.h src/ui/OverlayLayout.cpp src/ui/CalculatorDialog.h src/ui/CalculatorDialog.cpp src/ui/ReportEditor.h src/ui/ReportEditor.cpp
+    src/ui/WelcomePage.h src/ui/WelcomePage.cpp src/ui/OverlayLayout.h src/ui/OverlayLayout.cpp src/ui/CalculatorDialog.h src/ui/CalculatorDialog.cpp src/ui/ReportEditor.h src/ui/ReportEditor.cpp src/ui/RoiDialog.h src/ui/RoiDialog.cpp src/ui/RecistDialog.h src/ui/RecistDialog.cpp
     src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
@@ -168,6 +168,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(calc_test tests/calc_test.cpp)
     target_link_libraries(calc_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME calc_test COMMAND calc_test)
+    add_executable(recist_test tests/recist_test.cpp)
+    target_link_libraries(recist_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME recist_test COMMAND recist_test)
     add_executable(report_test tests/report_test.cpp)
     target_link_libraries(report_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME report_test COMMAND report_test)

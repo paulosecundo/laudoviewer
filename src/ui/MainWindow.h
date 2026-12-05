@@ -13,6 +13,7 @@
 #include <memory>
 #include "Measurement.h"
 #include "core/Mpr.h"
+#include "core/ImageCache.h"
 #include "core/DicomModel.h"
 #include "core/HangingProtocol.h"
 #include "core/Settings.h"
@@ -82,7 +83,13 @@ public:
 
     // Hanging protocols
     bool applyMammoProtocol(const StudyPtr& study, int startPage = 0);
-    bool compareWithPrior();
+    // Comparação com o exame anterior (K): priorUid vazio = o mais recente. Se o anterior não estiver aberto, procura
+    // na biblioteca (mesmo paciente) e abre. Alinha os cortes pela anatomia (perfil do corpo) e sincroniza a rolagem.
+    bool compareWithPrior(const QString& priorUid = {});
+    struct PriorEntry { QString studyUid, date, description, modalities; bool open = false; };
+    QVector<PriorEntry> priorCandidates() const;   // exames anteriores do paciente (abertos e na biblioteca)
+    void alignComparison(Viewport* current, Viewport* prior);
+    void toggleManualAlign();                      // Ctrl+Alt+K: desliga o vínculo; de novo, religa na posição atual
     // Fecha o exame (vazio = o do quadro ativo) sem fechar o programa; grava a distribuição dos quadros para reabrir
     // igual. Sem exames abertos, volta à tela inicial.
     bool closeStudy(const QString& studyUid = {});
@@ -95,6 +102,14 @@ public:
     void exportAnonymizedDialog();
     // Limpeza da biblioteca (Configurações › apagar exames com mais de N dias). Exames abertos ficam.
     int cleanLibraryNow();
+    // Estatísticas das ROIs (Ctrl+Shift+R) e cópia de uma ROI para as outras séries do exame no mesmo lugar
+    void openRoiStats();
+    class RoiDialog* roiDialog() const { return m_roiDialog; }
+    int propagateRoi(const Measurement& roi);
+    // Acompanhamento de lesões por RECIST 1.1 / mRECIST do paciente do quadro ativo (Ctrl+Alt+R)
+    void openRecist();
+    class RecistDialog* recistDialog() const { return m_recist; }
+    ImagePtr imageForKey(const QString& imageKey) const;
     // Recuperação após travamento: grava a sessão (exames, medidas, layout) e, se a última execução não terminou
     // normalmente, oferece reabrir. ask=false reabre sem perguntar. Devolve true se começou a reabrir.
     void saveSession();
@@ -200,6 +215,7 @@ signals:
     // Busca automática do exame anterior no PACS terminou (studyUid vazio = nada baixado)
     void priorFetchFinished(const QString& studyUid, const QString& message);
     void anonymizedExported(const QString& folder, int files);
+    void comparisonAligned(bool ok, double shiftMm);
     void mprReady(bool ok, const QString& error);
     void curvedMprReady(const QString& seriesUid);
     void partialLoaded();   // parte do exame mostrada durante a leitura
@@ -351,6 +367,10 @@ private:   // leitura em andamento já mostrada na tela
 
     std::unique_ptr<StudyDatabase> m_db;
     QFuture<int> m_cleanup;
+    QString m_compareAfterLoad, m_compareCurrent;   // anterior aberto da biblioteca: comparar quando terminar de ler
+    bool m_manualAlign = false;
+    class RoiDialog* m_roiDialog = nullptr;   // filho da janela
+    class RecistDialog* m_recist = nullptr;
     QHash<QString, QStringList> m_studyPaths;   // exame → pastas/arquivos de onde foi aberto
     QTimer* m_sessionTimer = nullptr;
     std::atomic<bool> m_cleanupCancel{false};

@@ -121,9 +121,20 @@ qualquer um à mão.
 Ao abrir só mamografia, o protocolo de 4 incidências é aplicado automaticamente. Se o exame anterior da mesma
 paciente também estiver aberto, as páginas 2 e 3 mostram CC e MLO lado a lado com o anterior.
 
-Na comparação de TC/RM, o anterior abre na série mais parecida (mesmo plano, descrição e região) e na posição
-relativa equivalente. Ao rolar um, o outro acompanha. Se o alinhamento não estiver bom, desligue a
-sincronização (`Ctrl+L`), alinhe os dois no mesmo nível anatômico e religue. O deslocamento fica fixado.
+Na comparação de TC/RM (`K`), o anterior abre na série mais parecida (mesmo plano, descrição e região), com a
+data e o intervalo na legenda ("ANTERIOR 05/06/2026 (há 6 meses)"):
+
+- **Anterior na biblioteca:** se nenhum anterior estiver aberto, o mais recente do mesmo paciente (pelo ID) que estiver
+  no banco de exames é aberto sozinho e comparado.
+- **Escolher o anterior:** *Protocolos › Comparar com...* lista os exames anteriores do paciente (abertos e da
+  biblioteca), com data, modalidade, descrição e intervalo.
+- **Alinhamento pela anatomia:** os cortes do anterior são encaixados nos do atual pelo perfil do corpo (e dos ossos,
+  na TC) ao longo do exame, mesmo com espessuras e extensões diferentes. Ao rolar um, o outro acompanha.
+- `Ctrl+Alt+K` **alinha à mão:** desliga o vínculo; role o anterior até a mesma anatomia e pressione de novo.
+
+| Tecla | Ação |
+|---|---|
+| `Ctrl+Alt+K` | alinhar o anterior à mão (desliga/religa o vínculo) |
 
 ## Reconstrução (MPR e MIP)
 
@@ -488,3 +499,34 @@ plano. Exames abertos na tela ficam, e pastas ou CDs abertos direto nunca são t
 Enquanto o programa está aberto, ficam gravados os exames da tela, a distribuição dos quadros e as medidas. Se o
 LaudoViewer fechar de forma inesperada (queda de energia, travamento), na próxima abertura ele pergunta se quer
 reabrir tudo como estava. O rascunho do laudo já é guardado sozinho e volta ao abrir o laudo do exame.
+
+## Estatísticas das ROIs
+
+`Ctrl+Shift+R` (*Ferramentas › Estatísticas das ROIs*) lista todas as ROIs (elipse, retângulo e polígono) com área,
+média, desvio-padrão, mediana, mínimo, máximo e número de pixels, e mostra o histograma da ROI selecionada.
+
+- **Copiar ROI para as outras séries:** põe a ROI selecionada no mesmo lugar (mesma posição no paciente) nas outras
+  séries do exame com o mesmo plano, no corte mais próximo: fases do contraste, sequências da RM.
+- **Washout adrenal:** selecione 3 ROIs (sem contraste, portal e tardia de 15 min, na ordem das séries) ou 2 (portal e
+  tardia). A calculadora mostra o washout absoluto e o relativo e se é compatível com adenoma (absoluto ≥ 60% ou
+  relativo ≥ 40%; sem contraste ≤ 10 UH = adenoma rico em lipídio). Também dá para digitar em *Calculadoras › Washout
+  adrenal*.
+- **Copiar tabela**, **Exportar CSV** (abre no Excel) e **Inserir no laudo**.
+
+## Acompanhamento de lesões (RECIST)
+
+`Ctrl+Alt+R` (*Ferramentas › Acompanhamento de lesões*) abre a tabela do paciente: lesões-alvo nas linhas e exames
+nas colunas, com soma dos diâmetros, variação em relação ao basal e ao nadir e a resposta. Critério: **RECIST 1.1** ou
+**mRECIST** (carcinoma hepatocelular: diâmetro do tumor viável com realce arterial).
+
+1. No exame basal, meça a lesão (distância `D`, bidimensional ou medição automática `Shift+L`) e clique em
+   **Nova lesão-alvo** (local: órgão, segmento). Com "linfonodo" no local, ele é marcado como linfonodo e vale o eixo
+   curto.
+2. No exame de controle, meça de novo, selecione a lesão e clique em **Usar última medida**, ou digite o valor na
+   coluna do exame atual.
+3. Informe as lesões não-alvo e se há lesão nova. A resposta aparece na hora: RC, RP (soma ≤ −30% do basal), DE ou
+   DP (soma ≥ +20% do nadir e ≥ 5 mm, lesão nova ou progressão das não-alvo).
+4. **Inserir no laudo** leva o resumo (diâmetros basal → atual, soma, variações e resposta).
+
+O acompanhamento fica gravado por paciente (ID) e volta nos próximos exames. Avisos aparecem se houver mais de 5
+lesões-alvo, mais de 2 por órgão ou lesões abaixo do tamanho mínimo no basal.

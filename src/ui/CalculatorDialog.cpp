@@ -1,6 +1,7 @@
 #include "CalculatorDialog.h"
 
 #include <QApplication>
+#include <cmath>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -75,6 +76,7 @@ CalculatorDialog::CalculatorDialog(QWidget* parent) : QDialog(parent)
     addPage(buildPirads(), QStringLiteral("PI-RADS"));
     addPage(buildBosniak(), QStringLiteral("Bosniak"));
     addPage(buildOrads(), QStringLiteral("O-RADS"));
+    addPage(buildWashout(), QStringLiteral("Washout adrenal"));
 
     auto* res = new QGroupBox(QStringLiteral("Resultado"));
     auto* rl = new QVBoxLayout(res);
@@ -610,4 +612,58 @@ QWidget* CalculatorDialog::buildOrads()
     };
     m_pages.push_back(p);
     return w;
+}
+
+QWidget* CalculatorDialog::buildWashout()
+{
+    auto* w = new QWidget;
+    auto* f = new QFormLayout(w);
+    auto hu = [](const QString& name) {
+        auto* s = sizeBox(name, QStringLiteral(" UH"), 1000, 0);
+        s->setRange(-200, 1000);
+        return s;
+    };
+    m_woHasPre = check(QStringLiteral("Tem fase sem contraste"), QStringLiteral("washoutTemPre"));
+    m_woHasPre->setChecked(true);
+    m_woPre = hu(QStringLiteral("washoutPre"));
+    m_woPortal = hu(QStringLiteral("washoutPortal"));
+    m_woDelayed = hu(QStringLiteral("washoutTardia"));
+    auto* note = new QLabel(QStringLiteral("Densidade média de uma ROI no nódulo em cada fase (portal ~60-70 s e tardia de "
+                                           "15 min). Em Ferramentas › Estatísticas das ROIs, selecione as três ROIs e use "
+                                           "\"Washout adrenal\" para preencher."));
+    note->setWordWrap(true);
+    f->addRow(m_woHasPre);
+    f->addRow(QStringLiteral("Sem contraste:"), m_woPre);
+    f->addRow(QStringLiteral("Portal:"), m_woPortal);
+    f->addRow(QStringLiteral("Tardia (15 min):"), m_woDelayed);
+    f->addRow(note);
+    connect(m_woHasPre, &QCheckBox::toggled, m_woPre, &QWidget::setEnabled);
+    Page p;
+    p.reference = QStringLiteral("Mayo-Smith WW et al. Management of Incidental Adrenal Masses (ACR). J Am Coll Radiol "
+                                 "2017;14:1038-1044.");
+    QDoubleSpinBox* pre = m_woPre;
+    QDoubleSpinBox* portal = m_woPortal;
+    QDoubleSpinBox* delayed = m_woDelayed;
+    QCheckBox* hasPre = m_woHasPre;
+    p.compute = [=]() {
+        WashoutInput in;
+        in.hasUnenhanced = hasPre->isChecked();
+        in.unenhancedHu = pre->value();
+        in.portalHu = portal->value();
+        in.delayedHu = delayed->value();
+        return adrenalWashout(in);
+    };
+    m_pages.push_back(p);
+    return w;
+}
+
+void CalculatorDialog::setWashoutValues(double unenhanced, double portal, double delayed)
+{
+    showCalculator(QStringLiteral("Washout adrenal"));
+    m_woHasPre->setChecked(!std::isnan(unenhanced));
+    if (!std::isnan(unenhanced))
+        m_woPre->setValue(unenhanced);
+    m_woPortal->setValue(portal);
+    m_woDelayed->setValue(delayed);
+    update();
 }

@@ -59,5 +59,7 @@ SeriesPtr bestMatch(const SeriesPtr& series, const StudyPtr& other);
 HangingPage comparePage(const StudyPtr& current, const SeriesPtr& series, const StudyPtr& prior);
 
 QString studyCaption(const StudyPtr& study, bool prior);
+// Intervalo entre as datas (AAAAMMDD) em texto: "há 12 dias", "há 3 meses", "há 1 ano e 2 meses"; vazio se inválidas
+QString intervalText(const QString& fromDate, const QString& toDate);
 
 } // namespace hanging

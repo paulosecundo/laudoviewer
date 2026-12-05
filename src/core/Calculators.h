@@ -134,4 +134,15 @@ struct OradsInput {
 };
 Result orads(const OradsInput& in);
 
+// ---------- Washout adrenal (TC: sem contraste, portal ~60-70 s e tardia de 15 min) ----------
+struct WashoutInput {
+    bool hasUnenhanced = true;
+    double unenhancedHu = 0;
+    double portalHu = 0;
+    double delayedHu = 0;
+};
+double absoluteWashout(double unenhanced, double portal, double delayed);   // %; NaN se não calculável
+double relativeWashout(double portal, double delayed);                     // %
+Result adrenalWashout(const WashoutInput& in);
+
 } // namespace calc

@@ -8,6 +8,28 @@ using namespace calc;
 class CalcTest : public QObject {
     Q_OBJECT
 private slots:
+    void washout()
+    {
+        using namespace calc;
+        QCOMPARE(absoluteWashout(20, 100, 50), 62.5);
+        QCOMPARE(relativeWashout(100, 50), 50.0);
+        WashoutInput in;
+        in.unenhancedHu = 8;   // ≤ 10 UH: adenoma rico em lipídio, sem precisar das outras fases
+        QCOMPARE(calc::adrenalWashout(in).category, QStringLiteral("Adenoma rico em lipídio"));
+        in.unenhancedHu = 30;
+        in.portalHu = 100;
+        in.delayedHu = 75;   // absoluto 35,7%, relativo 25%
+        QCOMPARE(calc::adrenalWashout(in).category, QStringLiteral("Indeterminado"));
+        in.delayedHu = 55;   // absoluto 64%
+        QCOMPARE(calc::adrenalWashout(in).category, QStringLiteral("Compatível com adenoma"));
+        QVERIFY(calc::adrenalWashout(in).reportText.contains(QStringLiteral("64%")));
+        in.hasUnenhanced = false;
+        in.delayedHu = 58;   // só relativo: 42%
+        QCOMPARE(calc::adrenalWashout(in).category, QStringLiteral("Compatível com adenoma"));
+        in.delayedHu = 120;  // tardia > portal
+        QVERIFY(!calc::adrenalWashout(in).valid);
+    }
+
     void fleischnerSolid()
     {
         FleischnerInput in;

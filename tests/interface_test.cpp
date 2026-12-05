@@ -36,6 +36,11 @@
 #include "core/DisplayOrientation.h"
 #include "core/StudyLayout.h"
 #include "core/Session.h"
+#include "core/DicomIndexer.h"
+#include "core/StudyDatabase.h"
+#include "ui/RoiDialog.h"
+#include "ui/RecistDialog.h"
+#include "core/Recist.h"
 #include "ui/CalculatorDialog.h"
 #include "ui/ReportEditor.h"
 #include <QTextEdit>
@@ -90,7 +95,7 @@ private slots:
         act->trigger();
         CalculatorDialog* d = w.calculators();
         QVERIFY(d && d->isVisible());
-        QCOMPARE(d->tabs()->count(), 8);
+        QCOMPARE(d->tabs()->count(), 9);
         QCOMPARE(d->tabs()->tabText(0), QStringLiteral("Fleischner"));
         auto* use = d->findChild<QPushButton*>(QStringLiteral("usarMedida"));
         QVERIFY(use && use->isEnabled());
@@ -640,6 +645,249 @@ private slots:
         session::markRunning(false);
         session::clear();
         MeasurementStore::clearAll();
+    }
+
+    void roiStatsAndWashout()
+    {
+        // TC adrenal em 3 fases: sem contraste (20 UH), portal (100 UH) e tardia (50 UH), mesmo referencial
+        QTemporaryDir dir;
+        const int hu[3] = {20, 100, 50};
+        for (int s = 0; s < 3; ++s)
+            for (int i = 0; i < 6; ++i) {
+                TestImage t;
+                t.studyUid = "1.2.826.0.1.99.91";
+                t.seriesUid = QByteArray("1.2.826.0.1.99.91.") + QByteArray::number(s + 1);
+                t.seriesNumber = s + 1;
+                t.instanceNumber = i + 1;
+                t.frameOfRef = "1.2.826.0.1.99.91.9";
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                // a fase portal tem os cortes deslocados 1 mm (escolhe o mais próximo)
+                t.position = QByteArray("0\\0\\") + QByteArray::number(-2.0 * i - (s == 1 ? 1.0 : 0.0));
+                t.description = QByteArray("FASE ") + QByteArray::number(s + 1);
+                const int v = hu[s];
+                t.pixel = [v](int x, int y) { return Uint16(v + ((x + y) % 2)); };
+                QVERIFY(writeTestImage(dir.filePath(QStringLiteral("%1_%2.dcm").arg(s).arg(i)), t));
+            }
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(loaded.wait(20000));
+        MeasurementStore::clearAll();
+        const StudyPtr st = w.studies().front();
+        QCOMPARE(int(st->series.size()), 3);
+        const ImageRef& ref = st->series[0]->images[2];
+        Measurement roi(Tool::Ellipse, {QPointF(8, 8), QPointF(24, 20)});
+        roi.context = QStringLiteral("S1 Im 3 (FASE 1)");
+        MeasurementStore::add(ref.key(), roi);
+        const Measurement stored = MeasurementStore::forImage(ref.key()).first();
+        QCOMPARE(w.propagateRoi(stored), 2);
+        QCOMPARE(w.propagateRoi(stored), 0);   // não duplica
+        // na fase portal foi para o corte mais próximo (Im 3, a 1 mm), no mesmo lugar
+        QVector<Measurement> portal;
+        double portalZ = 0;
+        for (const ImageRef& r : st->series[1]->images)
+            for (const Measurement& m : MeasurementStore::forImage(r.key())) {
+                portal << m;
+                portalZ = r.position.z;
+            }
+        QCOMPARE(portal.size(), 1);
+        QVERIFY(std::abs(portalZ - ref.position.z) <= 1.01);
+        QVERIFY(QLineF(portal[0].pts[0], QPointF(8, 8)).length() < 0.01);
+
+        // janela de estatísticas
+        auto* act = w.findChild<QAction*>(QStringLiteral("roi_estatisticas"));
+        QVERIFY(act);
+        QCOMPARE(act->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+R")));
+        act->trigger();
+        RoiDialog* d = w.roiDialog();
+        QVERIFY(d && d->isVisible());
+        QCOMPARE(d->rows().size(), 3);
+        QVector<double> means;
+        for (const auto& r : d->rows()) {
+            QVERIFY(r.stats.count > 50);
+            QVERIFY(r.stats.median >= r.stats.min && r.stats.median <= r.stats.max);
+            QCOMPARE(int(r.values.size()), r.stats.count);
+            means << r.stats.mean;
+        }
+        std::sort(means.begin(), means.end());
+        QVERIFY(std::abs(means[0] - 20.5) < 0.6 && std::abs(means[2] - 100.5) < 0.6);
+        QVERIFY(d->tableText(true).startsWith(QStringLiteral("ROI;Local;Área (cm²)")));
+        QVERIFY(d->reportText().contains(QStringLiteral("média de")));
+        QTemporaryDir out;
+        QVERIFY(d->exportCsv(out.filePath(QStringLiteral("rois.csv"))));
+        // washout com as 3 ROIs
+        d->table()->selectAll();
+        double pre = 0, por = 0, del = 0;
+        QVERIFY(d->washoutFromSelection(&pre, &por, &del));
+        QVERIFY(std::abs(pre - 20.5) < 0.6 && std::abs(por - 100.5) < 0.6 && std::abs(del - 50.5) < 0.6);
+        d->findChild<QPushButton*>(QStringLiteral("roiWashout"))->click();
+        CalculatorDialog* c = w.calculators();
+        QVERIFY(c && c->isVisible());
+        QCOMPARE(c->tabs()->tabText(c->tabs()->currentIndex()), QStringLiteral("Washout adrenal"));
+        QCOMPARE(c->currentResult().category, QStringLiteral("Compatível com adenoma"));
+        // inserir no laudo
+        d->findChild<QPushButton*>(QStringLiteral("roiInserirLaudo"))->click();
+        QVERIFY(w.reportEditor() && w.reportEditor()->editor()->toPlainText().contains(QStringLiteral("ROI 1")));
+        if (!qEnvironmentVariableIsEmpty("LV_CAPTURA")) {
+            d->table()->selectRow(0);
+            d->grab().save(qEnvironmentVariable("LV_CAPTURA"));
+        }
+        w.reportEditor()->editor()->clear();
+        w.reportEditor()->close();
+        MeasurementStore::clearAll();
+    }
+
+    void recistTracking()
+    {
+        recist::remove(QStringLiteral("999"));
+        MeasurementStore::clearAll();
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        auto measure = [&](double mm) {
+            Measurement m(Tool::Length, {QPointF(2, 2), QPointF(2 + mm * 2, 2)});
+            m.diametersMm = {mm};
+            m.summary = {QStringLiteral("%1 mm").arg(mm)};
+            MeasurementStore::add(v->currentImageKey(), m);
+        };
+        measure(32);
+        auto* act = w.findChild<QAction*>(QStringLiteral("recist_acao"));
+        QVERIFY(act);
+        QCOMPARE(act->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+R")));
+        act->trigger();
+        RecistDialog* d = w.recistDialog();
+        QVERIFY(d && d->isVisible());
+        const int id = d->addLesion(QStringLiteral("fígado, segmento VII"), false);
+        QVERIFY(d->useLastMeasurement(id));
+        QCOMPARE(d->tracking().exams.size(), size_t(1));
+        QCOMPARE(d->tracking().exams[0].diameters.at(id), 32.0);
+        // linfonodo: eixo curto da bidimensional
+        Measurement bi(Tool::Bidimensional, {QPointF(2, 2), QPointF(40, 2), QPointF(20, 0), QPointF(20, 10)});
+        bi.diametersMm = {19, 16};
+        MeasurementStore::add(v->currentImageKey(), bi);
+        const int node = d->addLesion(QStringLiteral("linfonodo ilíaco"), true);
+        QVERIFY(d->useLastMeasurement(node));
+        QCOMPARE(d->tracking().exams[0].diameters.at(node), 16.0);
+        QCOMPARE(recist::evaluate(d->tracking(), 0).sum, 48.0);
+
+        // exame de controle
+        d->setCurrentStudy(QStringLiteral("9.9.9"), QStringLiteral("20270301"));
+        measure(20);
+        QVERIFY(d->useLastMeasurement(id));
+        // linfonodo digitado na tabela (vírgula decimal)
+        QTableWidget* t = d->table();
+        const int col = t->columnCount() - 1;
+        t->item(1, col)->setText(QStringLiteral("10,5"));
+        QCOMPARE(d->tracking().exams[1].diameters.at(node), 10.5);
+        // 30,5 mm: −36% → RP
+        QCOMPARE(recist::evaluate(d->tracking(), 1).overall, recist::Response::PR);
+        QCOMPARE(t->item(t->rowCount() - 1, col)->text(), QStringLiteral("RP"));
+        d->setNewLesion(true);
+        QCOMPARE(recist::evaluate(d->tracking(), 1).overall, recist::Response::PD);
+        QVERIFY(d->reportText().contains(QStringLiteral("Lesão nova: sim")));
+        d->findChild<QPushButton*>(QStringLiteral("recistInserirLaudo"))->click();
+        QVERIFY(w.reportEditor()->editor()->toPlainText().contains(QStringLiteral("AVALIAÇÃO DE RESPOSTA (RECIST 1.1)")));
+        d->setNewLesion(false);
+        if (!qEnvironmentVariableIsEmpty("LV_CAPTURA"))
+            d->grab().save(qEnvironmentVariable("LV_CAPTURA"));
+        // gravado por paciente
+        const recist::Tracking saved = recist::load(QStringLiteral("999"));
+        QCOMPARE(saved.exams.size(), size_t(2));
+        QCOMPARE(saved.lesions.size(), size_t(2));
+        w.reportEditor()->editor()->clear();
+        w.reportEditor()->close();
+        recist::remove(QStringLiteral("999"));
+        MeasurementStore::clearAll();
+    }
+
+    void compareWithPriorFromLibrary()
+    {
+        // TC atual e anterior do mesmo paciente, sem referência comum; a anatomia do anterior está 30 mm acima
+        auto radius = [](double z) { return 40 + 0.15 * (z + 200) + 25 * std::exp(-std::pow((z + 100) / 20, 2)); };
+        QTemporaryDir curDir, priorDir, lib;
+        auto write = [&](const QTemporaryDir& d, const QByteArray& study, const QByteArray& date, const QByteArray& frame,
+                         double shift, double start) {
+            for (int i = 0; i < 40; ++i) {
+                TestImage t;
+                t.studyUid = study;
+                t.seriesUid = study + ".1";
+                t.studyDate = date;
+                t.patientId = "CMP1";
+                t.frameOfRef = frame;
+                t.description = "ABDOME";
+                t.rows = t.cols = 64;
+                t.pixelSpacing = "5\\5";
+                t.instanceNumber = i + 1;
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                const double z = start + 5.0 * i;
+                t.position = QByteArray("-160\\-160\\") + QByteArray::number(z);
+                const double r = radius(z - shift), bone = (z - shift > -150 && z - shift < -60) ? r / 3 : 0;
+                t.pixel = [r, bone](int x, int y) {
+                    const double d = std::hypot((x - 32) * 5.0, (y - 32) * 5.0);
+                    return Uint16(d < bone ? 1624 : d < r ? 1064 : 24);   // osso 600, partes moles 40, ar -1000 UH
+                };
+                t.extra = [](DcmDataset* ds) {
+                    ds->putAndInsertString(DCM_RescaleIntercept, "-1024");
+                    ds->putAndInsertString(DCM_RescaleSlope, "1");
+                };
+                if (!writeTestImage(d.filePath(QStringLiteral("%1.dcm").arg(i)), t))
+                    return false;
+            }
+            return true;
+        };
+        QVERIFY(write(curDir, "1.2.826.0.1.99.95", "20261205", "1.2.826.0.1.99.95.9", 0, -195));
+        QVERIFY(write(priorDir, "1.2.826.0.1.99.96", "20260605", "1.2.826.0.1.99.96.9", 30, -165));
+        const QString oldLib = appSettings().libraryDir;
+        appSettings().libraryDir = lib.path();
+        {
+            MainWindow w;
+            w.resize(1000, 700);
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            QVERIFY(w.studyDatabase());
+            QCOMPARE(w.studyDatabase()->importFiles(DicomIndexer::collectFiles({priorDir.path()}), true).imported, 40);
+            QSignalSpy loaded(&w, &MainWindow::loadFinished);
+            w.loadPaths({curDir.path()});
+            QVERIFY(loaded.wait(20000));
+            QCOMPARE(int(w.studies().size()), 1);
+            const auto cands = w.priorCandidates();
+            QCOMPARE(cands.size(), 1);
+            QVERIFY(!cands[0].open);
+            Viewport* v = w.activeViewport();
+            v->setIndex(20);
+            QSignalSpy aligned(&w, &MainWindow::comparisonAligned);
+            QVERIFY(w.compareWithPrior());   // abre o anterior da biblioteca e compara quando terminar
+            QVERIFY(aligned.wait(30000));
+            QCOMPARE(int(w.studies().size()), 2);
+            QVERIFY(aligned.first().at(0).toBool());
+            QVERIFY2(std::abs(aligned.first().at(1).toDouble() - 30) <= 3, qPrintable(aligned.first().at(1).toString()));
+            const auto vps = w.visibleViewports();
+            QCOMPARE(vps.size(), 2);
+            QVERIFY(vps[1]->caption().startsWith(QStringLiteral("ANTERIOR 05/06/2026 (há 6 meses)")));
+            // a mesma anatomia nos dois quadros: posição do anterior = atual + 30 mm
+            const Vec3 n(0, 0, 1);
+            double a = 0, b = 0;
+            QVERIFY(vps[0]->currentKey(n, a) && vps[1]->currentKey(n, b));
+            QVERIFY2(std::abs(b - a - 30) <= 5, qPrintable(QStringLiteral("%1 %2").arg(a).arg(b)));
+            // rolar o atual leva o anterior junto, mantendo o alinhamento
+            vps[0]->setIndex(vps[0]->index() + 4);
+            QVERIFY(vps[0]->currentKey(n, a) && vps[1]->currentKey(n, b));
+            QVERIFY(std::abs(b - a - 30) <= 5);
+            // alinhamento manual: desliga e religa o vínculo
+            w.toggleManualAlign();
+            vps[1]->setIndex(vps[1]->index() + 2);
+            w.toggleManualAlign();
+            double a2 = 0, b2 = 0;
+            vps[0]->setIndex(vps[0]->index() - 3);
+            QVERIFY(vps[0]->currentKey(n, a2) && vps[1]->currentKey(n, b2));
+            QVERIFY(std::abs((b2 - a2) - (b - a) - 10) <= 5.1);
+            if (!qEnvironmentVariableIsEmpty("LV_CAPTURA"))
+                w.grab().save(qEnvironmentVariable("LV_CAPTURA"));
+        }
+        appSettings().libraryDir = oldLib;
     }
 
     void reportEditor()

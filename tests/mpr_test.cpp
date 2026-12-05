@@ -10,6 +10,8 @@
 #include "core/ImageCache.h"
 #include "core/Mpr.h"
 #include "core/DisplayOrientation.h"
+#include "core/ProfileAlign.h"
+#include "core/HangingProtocol.h"
 #include "core/VolumeRender.h"
 #include "core/GpuVolumeRender.h"
 #include "ui/Volume3DWindow.h"
@@ -102,6 +104,37 @@ class MprTest : public QObject {
     }
 
 private slots:
+    void anatomicalAlignment()
+    {
+        // perfil do corpo com uma "saliência" em z = -100; o anterior tem a mesma anatomia 30 mm acima
+        auto body = [](double z) { return 40 + 0.15 * (z + 200) + 25 * std::exp(-std::pow((z + 100) / 20, 2)); };
+        align::Profile cur, pri;
+        for (int i = 0; i < 40; ++i) {
+            const double z = -195 + 5.0 * i;
+            cur.pos.push_back(z);
+            cur.body.push_back(body(z));
+        }
+        for (int i = 0; i < 60; ++i) {   // outro espaçamento (3 mm) e outra extensão
+            const double p = -170 + 3.0 * i;
+            pri.pos.push_back(p);
+            pri.body.push_back(body(p - 30));
+        }
+        const align::Shift s = align::bestShift(cur, pri);
+        QVERIFY(s.ok);
+        QVERIFY2(std::abs(s.mm - 30) <= 2, qPrintable(QString::number(s.mm)));
+        QVERIFY(s.score > 0.9);
+        // perfil plano não tem como alinhar
+        align::Profile flat = cur;
+        std::fill(flat.body.begin(), flat.body.end(), 50.0);
+        QVERIFY(!align::bestShift(flat, pri).ok);
+        // intervalo entre exames
+        QCOMPARE(hanging::intervalText(QStringLiteral("20261120"), QStringLiteral("20261205")), QStringLiteral("há 15 dias"));
+        QCOMPARE(hanging::intervalText(QStringLiteral("20260905"), QStringLiteral("20261205")), QStringLiteral("há 3 meses"));
+        QCOMPARE(hanging::intervalText(QStringLiteral("20251001"), QStringLiteral("20261205")), QStringLiteral("há 1 ano e 2 meses"));
+        QCOMPARE(hanging::intervalText(QStringLiteral("20241205"), QStringLiteral("20261205")), QStringLiteral("há 2 anos"));
+        QVERIFY(hanging::intervalText(QStringLiteral("x"), QStringLiteral("20261205")).isEmpty());
+    }
+
     // cada teste começa sem a distribuição de quadros gravada por outro
     void init()
     {

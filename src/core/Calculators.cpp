@@ -1,4 +1,5 @@
 #include "Calculators.h"
+#include <limits>
 
 #include <QLocale>
 #include <cmath>
@@ -643,6 +644,58 @@ Result orads(const OradsInput& in)
     }
     r.reportText = QStringLiteral("Lesão anexial: %1, classificada como O-RADS US %2 (v2022; %3). %4")
                        .arg(desc).arg(c).arg(r.risk, r.recommendation);
+    return r;
+}
+
+// ============================== Washout adrenal ==============================
+// ACR Incidental Findings Committee (Mayo-Smith WW et al., J Am Coll Radiol 2017;14:1038-1044); Caoili EM et al.,
+// Radiology 2002;222:629-633. Absoluto ≥ 60% ou relativo ≥ 40% na fase de 15 min: compatível com adenoma.
+double absoluteWashout(double unenhanced, double portal, double delayed)
+{
+    const double d = portal - unenhanced;
+    return d > 0 ? 100.0 * (portal - delayed) / d : std::numeric_limits<double>::quiet_NaN();
+}
+
+double relativeWashout(double portal, double delayed)
+{
+    return portal > 0 ? 100.0 * (portal - delayed) / portal : std::numeric_limits<double>::quiet_NaN();
+}
+
+Result adrenalWashout(const WashoutInput& in)
+{
+    Result r;
+    const QLocale br(QLocale::Portuguese, QLocale::Brazil);
+    auto pct = [&](double v) { return br.toString(v, 'f', 0) + QStringLiteral("%"); };
+    if (in.hasUnenhanced && in.unenhancedHu <= 10) {
+        r.category = QStringLiteral("Adenoma rico em lipídio");
+        r.risk = QStringLiteral("Densidade sem contraste ≤ 10 UH: característica de adenoma.");
+        r.recommendation = QStringLiteral("Sem necessidade de seguimento por imagem se < 4 cm e sem história de neoplasia "
+                                          "(avaliar hiperfunção se clinicamente indicado).");
+        r.reportText = QStringLiteral("Nódulo adrenal com densidade de %1 UH na fase sem contraste, compatível com adenoma "
+                                      "rico em lipídio.").arg(br.toString(in.unenhancedHu, 'f', 0));
+        return r;
+    }
+    if (in.portalHu <= in.delayedHu || in.portalHu <= 0 || (in.hasUnenhanced && in.portalHu <= in.unenhancedHu)) {
+        r.valid = false;
+        r.category = QStringLiteral("Dados insuficientes: a fase portal deve ter realce maior que a tardia e a sem contraste");
+        return r;
+    }
+    const double rel = relativeWashout(in.portalHu, in.delayedHu);
+    const double abs = in.hasUnenhanced ? absoluteWashout(in.unenhancedHu, in.portalHu, in.delayedHu)
+                                        : std::numeric_limits<double>::quiet_NaN();
+    const bool adenoma = (!std::isnan(abs) && abs >= 60) || rel >= 40;
+    QString values = std::isnan(abs) ? QStringLiteral("washout relativo de %1").arg(pct(rel))
+                                     : QStringLiteral("washout absoluto de %1 e relativo de %2").arg(pct(abs), pct(rel));
+    r.category = adenoma ? QStringLiteral("Compatível com adenoma") : QStringLiteral("Indeterminado");
+    r.risk = QStringLiteral("Washout %1%2.")
+                 .arg(std::isnan(abs) ? QString() : QStringLiteral("absoluto %1, ").arg(pct(abs)))
+                 .arg(QStringLiteral("relativo %1").arg(pct(rel)));
+    r.recommendation = adenoma ? QStringLiteral("Washout acima dos limiares (absoluto ≥ 60% ou relativo ≥ 40%).")
+                               : QStringLiteral("Washout abaixo dos limiares: considerar RM com chemical shift, comparação "
+                                                "com exames anteriores ou seguimento, conforme o tamanho e o contexto.");
+    r.reportText = adenoma ? QStringLiteral("Nódulo adrenal com %1 na fase tardia, compatível com adenoma.").arg(values)
+                           : QStringLiteral("Nódulo adrenal com %1 na fase tardia, abaixo dos limiares de adenoma "
+                                            "(indeterminado).").arg(values);
     return r;
 }
 
