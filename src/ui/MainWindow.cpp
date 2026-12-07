@@ -718,52 +718,98 @@ void MainWindow::openMpr()
     const double c = m_active->windowCenter(), w = m_active->windowWidth();
     const bool hasWindow = m_active->currentImage() != nullptr;
     withVolume(src, [this, study, src, c, w, hasWindow](int id) {
-        const mpr::Plane planes[] = {mpr::Plane::Axial, mpr::Plane::Coronal, mpr::Plane::Sagittal};
-        std::vector<SeriesPtr> list;
-        for (mpr::Plane p : planes)
-            list.push_back(mpr::makeSeries(id, p, mpr::Mode::Average, 0));
-        // Mostra as reconstruções na lista de séries (uma vez por volume)
-        if (study) {
-            bool listed = false;
-            for (const SeriesPtr& s : study->series)
-                listed |= s->seriesUid == list[0]->seriesUid;
-            if (!listed) {
-                for (const SeriesPtr& s : list)
-                    study->series.push_back(s);
-                m_browser->setStudies(m_studies);
-            }
+        MainWindow* target = appSettings().mprSeparateWindow && !m_isMprWindow ? ensureMprWindow() : this;
+        target->showMpr(study, src, id, c, w, hasWindow);
+        if (target != this) {
+            // as reconstruções também na lista de séries desta janela
+            m_browser->setStudies(m_studies);
+            target->raise();
+            target->activateWindow();
         }
-        m_pages.clear();
-        m_pageIndex = -1;
-        m_links.clear();
-        setLayoutGrid(1, 3);
-        const VolumePtr vol = mpr::volume(id);
-        Vec3 cs[8];
-        vol->corners(cs);
-        Vec3 center;
-        for (const Vec3& p : cs)
-            center = center + p * 0.125;
-        const auto vps = visibleViewports();
-        for (int i = 0; i < 3 && i < vps.size(); ++i) {
-            Viewport* v = vps[i];
-            v->setDisplayDefaults(false, false, 0);
-            v->setCaption(QString());
-            v->setSeries(study, list[size_t(i)], int(list[size_t(i)]->images.size()) / 2);
-            v->scrollToPosition(center);
-            if (hasWindow)
-                v->setWindow(c, w);
-            v->setCrosshair(center);
-        }
-        updateReferenceLines(id);
-        setActive(vps[0]);
-        if (!m_sync)
-            setSync(true);
-        setTool(Tool::Crosshair);
-        statusBar()->showMessage(QStringLiteral("MPR de \"%1\": clique para mover a cruz; arraste uma linha colorida (pelas alças) "
-                                                "para girar os outros planos (oblíquo); Alt+0 restaura; Alt+2 = MIP; [ ] = espessura")
-                                     .arg(src->description), 10000);
         emit mprReady(true, {});
     });
+}
+
+MainWindow* MainWindow::ensureMprWindow()
+{
+    if (m_mprWindow)
+        return m_mprWindow;
+    auto* w = new MainWindow(nullptr, true);
+    w->m_isMprWindow = true;
+    w->m_sync = m_sync;
+    w->m_syncWindow = m_syncWindow;
+    w->m_syncZoom = m_syncZoom;
+    if (w->m_syncAction)
+        w->m_syncAction->setChecked(m_sync);
+    if (!m_studies.empty())
+        w->onIndexed(m_studies);
+    // na outra tela, se houver; senão, do mesmo tamanho desta
+    QScreen* here = screen();
+    bool placed = false;
+    for (QScreen* sc : QGuiApplication::screens())
+        if (sc != here) {
+            w->setGeometry(sc->availableGeometry());
+            placed = true;
+            break;
+        }
+    if (!placed)
+        w->setGeometry(geometry());
+    w->show();
+    if (placed)
+        w->showMaximized();
+    m_mprWindow = w;
+    return w;
+}
+
+void MainWindow::showMpr(const StudyPtr& study, const SeriesPtr& src, int id, double c, double w, bool hasWindow)
+{
+    const mpr::Plane planes[] = {mpr::Plane::Axial, mpr::Plane::Coronal, mpr::Plane::Sagittal};
+    std::vector<SeriesPtr> list;
+    for (mpr::Plane p : planes)
+        list.push_back(mpr::makeSeries(id, p, mpr::Mode::Average, 0));
+    // Mostra as reconstruções na lista de séries (uma vez por volume)
+    if (study) {
+        bool listed = false;
+        for (const SeriesPtr& s : study->series)
+            listed |= s->seriesUid == list[0]->seriesUid;
+        if (!listed) {
+            for (const SeriesPtr& s : list)
+                study->series.push_back(s);
+            m_browser->setStudies(m_studies);
+        }
+    }
+    m_pages.clear();
+    m_pageIndex = -1;
+    m_links.clear();
+    setLayoutGrid(1, 3);
+    const VolumePtr vol = mpr::volume(id);
+    Vec3 cs[8];
+    vol->corners(cs);
+    Vec3 center;
+    for (const Vec3& p : cs)
+        center = center + p * 0.125;
+    const auto vps = visibleViewports();
+    for (int i = 0; i < 3 && i < vps.size(); ++i) {
+        Viewport* v = vps[i];
+        v->setDisplayDefaults(false, false, 0);
+        v->setCaption(QString());
+        v->setSeries(study, list[size_t(i)], int(list[size_t(i)]->images.size()) / 2);
+        v->scrollToPosition(center);
+        if (hasWindow)
+            v->setWindow(c, w);
+        v->setCrosshair(center);
+    }
+    updateReferenceLines(id);
+    setActive(vps[0]);
+    if (!m_sync)
+        setSync(true);
+    setTool(Tool::Crosshair);
+    statusBar()->showMessage(QStringLiteral("MPR de \"%1\": clique para mover a cruz; arraste uma linha colorida (pelas alças) "
+                                            "para girar os outros planos (oblíquo); Alt+0 restaura; Alt+2 = MIP; [ ] = espessura")
+                                 .arg(src->description), 10000);
+    if (m_isMprWindow)
+        setWindowTitle(QStringLiteral("LaudoViewer — MPR de %1")
+                           .arg(src->description.isEmpty() ? QStringLiteral("série") : src->description));
 }
 
 void MainWindow::setSlab(int mode, double thickness)
@@ -1910,12 +1956,17 @@ void MainWindow::buildActions()
         for (Viewport* v : m_viewports)
             v->update();
     });
-    QAction* aRef = view->addAction(QStringLiteral("Linhas de referência"));
-    aRef->setCheckable(true);
-    aRef->setChecked(true);
-    connect(aRef, &QAction::toggled, this, [this](bool on) {
+    // linhas de referência e eixos do MPR (cruz): Shift+X oculta e mostra
+    m_refLinesAction = view->addAction(QStringLiteral("Linhas de referência e eixos do MPR"));
+    m_refLinesAction->setObjectName(QStringLiteral("linhas_referencia"));
+    m_refLinesAction->setCheckable(true);
+    m_refLinesAction->setChecked(true);
+    m_refLinesAction->setShortcut(QKeySequence(QStringLiteral("Shift+X")));
+    connect(m_refLinesAction, &QAction::toggled, this, [this](bool on) {
         for (Viewport* v : m_viewports)
             v->setShowReferenceLines(on);
+        statusBar()->showMessage(on ? QStringLiteral("Linhas de referência visíveis")
+                                    : QStringLiteral("Linhas de referência ocultas (Shift+X mostra)"), 3000);
     });
     view->addSeparator();
     m_hideAction = view->addAction(QStringLiteral("Ocultar dados do paciente"));

@@ -43,6 +43,7 @@ public:
     bool isActive() const { return m_active; }
     void setPeers(const QList<Viewport*>& peers) { m_peers = peers; }
     void setShowReferenceLines(bool on) { m_showRefLines = on; update(); }
+    bool showReferenceLines() const { return m_showRefLines; }
 
     // Estado para sincronismo
     double windowCenter() const { return m_wc; }

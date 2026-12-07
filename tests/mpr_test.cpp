@@ -15,6 +15,7 @@
 #include "core/VolumeRender.h"
 #include "core/GpuVolumeRender.h"
 #include "ui/Volume3DWindow.h"
+#include <QPointer>
 #include <QPushButton>
 #include <QImageReader>
 #include <QCheckBox>
@@ -724,9 +725,68 @@ private slots:
         QVERIFY(!mpr::buildVolume(rx, &err));
     }
 
+    // MPR numa janela própria: a janela principal fica como estava; um segundo MPR reaproveita a janela
+    void separateWindow()
+    {
+        appSettings().mprSeparateWindow = true;
+        MainWindow w;
+        w.resize(900, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("reta"))});
+        QVERIFY(loaded.wait(20000));
+        const SeriesPtr original = w.activeViewport()->series();
+        const int rows = w.layoutRows(), cols = w.layoutCols();
+        QSignalSpy ready(&w, &MainWindow::mprReady);
+        w.openMpr();
+        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 20000);
+        QVERIFY(ready.at(0).at(0).toBool());
+        QPointer<MainWindow> m = w.mprWindow();
+        QVERIFY(m && m->isVisible() && m->isMprWindow());
+        QVERIFY(m->windowTitle().startsWith(QStringLiteral("LaudoViewer — MPR")));
+        const auto vps = m->visibleViewports();
+        QCOMPARE(vps.size(), 3);
+        mpr::Spec spec;
+        for (Viewport* v : vps)
+            QVERIFY(mpr::parseSeries(v->series(), &spec));
+        // Shift+X oculta e mostra as linhas de referência e os eixos (cruz) do MPR
+        QAction* lines = m->findChild<QAction*>(QStringLiteral("linhas_referencia"));
+        QVERIFY(lines && lines->isChecked());
+        QCOMPARE(lines->shortcut(), QKeySequence(QStringLiteral("Shift+X")));
+        Vec3 cross;
+        QVERIFY(vps[0]->crosshair(&cross));
+        QTest::qWait(50);
+        const QImage withLines = vps[0]->grab().toImage();
+        lines->trigger();
+        for (Viewport* v : vps)
+            QVERIFY(!v->showReferenceLines());
+        QVERIFY(vps[0]->grab().toImage() != withLines);
+        lines->trigger();
+        QVERIFY(vps[0]->showReferenceLines());
+        QCOMPARE(vps[0]->grab().toImage(), withLines);
+        // a principal continua com a série original e a mesma grade
+        QCOMPARE(w.activeViewport()->series(), original);
+        QCOMPARE(w.layoutRows() * w.layoutCols(), rows * cols);
+        // de novo: a mesma janela; dentro da janela do MPR, refaz nela mesma
+        w.openMpr();
+        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 2, 20000);
+        QCOMPARE(w.mprWindow(), m.data());
+        m->openMpr();
+        QTRY_VERIFY(!m->mprWindow());
+        QCOMPARE(m->visibleViewports().size(), 3);
+        m->close();
+        QTRY_VERIFY(!m);
+        QVERIFY(!w.mprWindow());
+    }
+
     void interface()
     {
         const double deg = 3.14159265358979 / 180;
+        appSettings().mprSeparateWindow = false;   // aqui o MPR no próprio quadro
+        struct Restore {
+            ~Restore() { appSettings().mprSeparateWindow = true; }
+        } restore;
         MainWindow w;
         w.resize(1500, 600);
         w.show();

@@ -9,6 +9,7 @@
 #include "TestDicom.h"
 #include "core/Settings.h"
 #include "ui/MainWindow.h"
+#include "ui/Measurement.h"
 #include "ui/MeasurementPanel.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Viewport.h"
@@ -43,6 +44,24 @@ class FeaturesTest : public QObject {
         QTest::mouseMove(v, (pa + pb) / 2);
         QTest::mouseMove(v, pb);
         QTest::mouseRelease(v, Qt::LeftButton, Qt::NoModifier, pb);
+    }
+
+    // Movimento do mouse com modificadores (QTest::mouseMove não envia Shift)
+    static void moveWith(Viewport* v, const QPoint& pos, Qt::KeyboardModifiers mods)
+    {
+        QMouseEvent ev(QEvent::MouseMove, QPointF(pos), v->mapToGlobal(QPointF(pos)), Qt::NoButton, Qt::LeftButton, mods);
+        QApplication::sendEvent(v, &ev);
+    }
+    // Arrasto com o botão esquerdo; Shift só durante o movimento (como ao segurar Shift depois de começar)
+    static void dragShift(Viewport* v, const QPointF& a, const QPointF& b, bool shift)
+    {
+        const QTransform t = v->imageToScreen();
+        const QPoint pa = t.map(a).toPoint(), pb = t.map(b).toPoint();
+        QTest::mousePress(v, Qt::LeftButton, Qt::NoModifier, pa);
+        const Qt::KeyboardModifiers mods = shift ? Qt::ShiftModifier : Qt::NoModifier;
+        moveWith(v, (pa + pb) / 2, mods);
+        moveWith(v, pb, mods);
+        QTest::mouseRelease(v, Qt::LeftButton, mods, pb);
     }
 
 private slots:
@@ -222,6 +241,96 @@ private slots:
         // --- Apagar pelo viewport atualiza o painel
         QTest::keyClick(ct, Qt::Key_Delete, Qt::ControlModifier);
         QVERIFY(!panel->reportText().contains(QStringLiteral("Bidimensional")));
+    }
+
+    // Alças de ajuste (elipse e distância) e círculo perfeito com Shift
+    void measurementHandles()
+    {
+        // funções puras, com pixel anisotrópico (0,5 × 1,0 mm)
+        LoadedImage img;
+        img.hasSpacing = true;
+        img.spacingX = 0.5;
+        img.spacingY = 1.0;
+        const QPointF sq = measure::squareCorner(QPointF(10, 10), QPointF(30, 14), img);   // 10 × 4 mm → 10 × 10
+        QCOMPARE(sq, QPointF(30, 20));
+        QCOMPARE(measure::squareCorner(QPointF(10, 10), QPointF(4, 2), img), QPointF(-6, 2));  // 3 × 8 mm → 8 × 8 (16 px em x)
+        Measurement e;
+        e.type = Tool::Ellipse;
+        e.pts = {QPointF(10, 10), QPointF(30, 20)};
+        auto h = measure::handles(e);
+        QCOMPARE(h.size(), 5);
+        QCOMPARE(h[1], QPointF(30, 15));
+        QCOMPARE(h[4], QPointF(20, 15));
+        measure::moveHandle(e, 1, QPointF(40, 15), img);            // borda direita: mais largo
+        QCOMPARE(e.pts[1], QPointF(40, 20));
+        measure::moveHandle(e, 4, QPointF(30, 25), img);            // centro: move tudo
+        QCOMPARE(e.pts[0], QPointF(15, 20));
+        QCOMPARE(e.pts[1], QPointF(45, 30));
+        measure::moveHandle(e, 3, QPointF(30, 33), img, true);      // Shift: círculo de raio 8 mm em torno do centro
+        QCOMPARE(e.pts[0], QPointF(14, 17));
+        QCOMPARE(e.pts[1], QPointF(46, 33));
+        measure::refresh(e, img);
+        QVERIFY2(e.summary.join(' ').contains(QStringLiteral("Ø 16")), qPrintable(e.summary.join(' ')));
+        Measurement l;
+        l.type = Tool::Length;
+        l.pts = {QPointF(0, 0), QPointF(10, 0)};
+        QCOMPARE(measure::handles(l).size(), 3);
+        measure::moveHandle(l, 2, QPointF(15, 7), img);             // meio: translada
+        QCOMPARE(l.pts[0], QPointF(10, 7));
+        QCOMPARE(l.pts[1], QPointF(20, 7));
+
+        // na tela
+        appSettings().autoViewProtocol = false;
+        MainWindow w;
+        w.resize(900, 800);
+        w.setLayoutGrid(1, 1);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy spy(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.path()});
+        QVERIFY(spy.wait(20000));
+        Viewport* v = w.visibleViewports().value(0);
+        QVERIFY(v && v->currentRef());
+        const QString key = v->currentRef()->key();
+        MeasurementStore::forImage(key).clear();
+
+        w.setTool(Tool::Ellipse);
+        dragShift(v, QPointF(10, 10), QPointF(30, 18), true);       // Shift: círculo
+        auto& list = MeasurementStore::forImage(key);
+        QCOMPARE(list.size(), 1);
+        QRectF r = QRectF(list[0].pts[0], list[0].pts[1]).normalized();
+        QVERIFY2(std::abs(r.width() - r.height()) < 0.01, qPrintable(QStringLiteral("%1 × %2").arg(r.width()).arg(r.height())));
+        QVERIFY(std::abs(r.width() - 20) < 0.6);
+        QVERIFY(list[0].summary.join(' ').contains(QStringLiteral("Ø")));
+
+        // borda direita sem Shift: fica elipse mais larga
+        drag(v, QPointF(r.right(), r.center().y()), QPointF(r.right() + 10, r.center().y()));
+        r = QRectF(list[0].pts[0], list[0].pts[1]).normalized();
+        QVERIFY(r.width() > r.height() + 8);
+        QVERIFY(!list[0].summary.join(' ').contains(QStringLiteral("Ø")));
+        // borda de cima com Shift: volta a ser círculo
+        dragShift(v, QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.top() - 4), true);
+        r = QRectF(list[0].pts[0], list[0].pts[1]).normalized();
+        QVERIFY(std::abs(r.width() - r.height()) < 0.01);
+        // centro: move sem mudar o tamanho
+        const QSizeF size = r.size();
+        const QPointF c0 = r.center();
+        drag(v, c0, c0 + QPointF(8, 6));
+        r = QRectF(list[0].pts[0], list[0].pts[1]).normalized();
+        QVERIFY(std::abs(r.width() - size.width()) < 0.01 && std::abs(r.height() - size.height()) < 0.01);
+        QVERIFY(QLineF(r.center(), c0 + QPointF(8, 6)).length() < 1.5);
+        QCOMPARE(list.size(), 1);
+
+        // distância: arrastar o meio move a régua inteira
+        w.setTool(Tool::Length);
+        drag(v, QPointF(10, 55), QPointF(40, 55));
+        QCOMPARE(list.size(), 2);
+        const double len = QLineF(list[1].pts[0], list[1].pts[1]).length();
+        drag(v, QPointF(25, 55), QPointF(25, 45));
+        QCOMPARE(list.size(), 2);
+        QVERIFY(std::abs(QLineF(list[1].pts[0], list[1].pts[1]).length() - len) < 0.01);
+        QVERIFY(std::abs(list[1].pts[0].y() - 45) < 1.5);
+        MeasurementStore::forImage(key).clear();
     }
 };
 

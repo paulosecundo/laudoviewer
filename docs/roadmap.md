@@ -92,6 +92,8 @@
 - [x] Distribuição dos quadros gravada por exame e vários layouts salvos com nome (v0.26)
 - [x] Exportar anonimizado direto do exame aberto (v0.26)
 - [x] Recuperação após travamento: reabre exames, quadros e medidas (v0.26)
+- [x] MPR em janela separada e atalho para ocultar as linhas do MPR (v0.31)
+- [x] Reajuste de elipse/retângulo/distância por alças e círculo perfeito com Shift (v0.31)
 
 ## Fase 5: laudo e inteligência
 

@@ -81,6 +81,10 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     m_overlay->setChecked(cur.showOverlay);
     vf->addRow(m_autoMammo);
     vf->addRow(m_autoOrient);
+    m_mprWindow = new QCheckBox(QStringLiteral("Abrir o MPR (3 planos) numa janela separada"));
+    m_mprWindow->setObjectName(QStringLiteral("mprJanelaSeparada"));
+    m_mprWindow->setChecked(cur.mprSeparateWindow);
+    vf->addRow(m_mprWindow);
     vf->addRow(m_syncWindow);
     vf->addRow(m_syncZoom);
     vf->addRow(m_smooth);
@@ -282,6 +286,7 @@ AppSettings SettingsDialog::result() const
     a.cacheMb = m_cache->value();
     a.autoMammoProtocol = m_autoMammo->isChecked();
     a.autoOrient = m_autoOrient->isChecked();
+    a.mprSeparateWindow = m_mprWindow->isChecked();
     a.syncWindowDefault = m_syncWindow->isChecked();
     a.syncZoomDefault = m_syncZoom->isChecked();
     a.smoothInterpolation = m_smooth->isChecked();

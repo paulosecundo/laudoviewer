@@ -250,7 +250,11 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
         if (m.pts.size() >= 2) {
             const QRectF r = QRectF(m.pts[0], m.pts[1]).normalized();
             const double sx = img.hasSpacing ? img.spacingX : 1, sy = img.hasSpacing ? img.spacingY : 1;
-            out << num(r.width() * sx) + QStringLiteral(" × ") + num(r.height() * sy) + unitLen;
+            const double w = r.width() * sx, h = r.height() * sy;
+            if (m.type == Tool::Ellipse && std::abs(w - h) <= 0.005 * std::max(w, h))
+                out << QStringLiteral("Ø ") + num(w) + unitLen;   // círculo
+            else
+                out << num(w) + QStringLiteral(" × ") + num(h) + unitLen;
         }
         break;
     }
@@ -349,6 +353,63 @@ void movePoint(Measurement& m, int index, const QPointF& p, const LoadedImage& i
     const QPointF cn = a + d * std::clamp(t, 0.0, 1.0);
     m.pts[2] = toPx(cn + perp * (side2 * l2));
     m.pts[3] = toPx(cn - perp * (side2 * l3));
+}
+
+QVector<QPointF> handles(const Measurement& m)
+{
+    if ((m.type == Tool::Ellipse || m.type == Tool::Rectangle) && m.pts.size() >= 2) {
+        const QRectF r = QRectF(m.pts[0], m.pts[1]).normalized();
+        const QPointF c = r.center();
+        return {QPointF(r.left(), c.y()), QPointF(r.right(), c.y()), QPointF(c.x(), r.top()), QPointF(c.x(), r.bottom()), c};
+    }
+    if (m.type == Tool::Length && m.pts.size() >= 2)
+        return {m.pts[0], m.pts[1], (m.pts[0] + m.pts[1]) / 2};
+    return m.pts;
+}
+
+QPointF squareCorner(const QPointF& start, const QPointF& p, const LoadedImage& img)
+{
+    const double sx = img.hasSpacing ? img.spacingX : 1, sy = img.hasSpacing ? img.spacingY : 1;
+    const double dx = (p.x() - start.x()) * sx, dy = (p.y() - start.y()) * sy;
+    const double side = std::max(std::abs(dx), std::abs(dy));
+    return QPointF(start.x() + (dx < 0 ? -side : side) / sx, start.y() + (dy < 0 ? -side : side) / sy);
+}
+
+void moveHandle(Measurement& m, int index, const QPointF& p, const LoadedImage& img, bool circle)
+{
+    const QVector<QPointF> h = handles(m);
+    if (index < 0 || index >= h.size())
+        return;
+    const bool box = (m.type == Tool::Ellipse || m.type == Tool::Rectangle) && m.pts.size() >= 2;
+    const bool line = m.type == Tool::Length && m.pts.size() >= 2;
+    if ((box && index == 4) || (line && index == 2)) {   // mover a medida inteira
+        const QPointF d = p - h[index];
+        for (QPointF& q : m.pts)
+            q += d;
+        return;
+    }
+    if (!box) {
+        movePoint(m, index, p, img);
+        return;
+    }
+    QRectF r = QRectF(m.pts[0], m.pts[1]).normalized();
+    const double sx = img.hasSpacing ? img.spacingX : 1, sy = img.hasSpacing ? img.spacingY : 1;
+    if (circle) {   // mesmo raio (mm) nos dois eixos, centro fixo
+        const QPointF c = r.center();
+        const double rad = std::max(0.5 * std::min(sx, sy),
+                                    index < 2 ? std::abs(p.x() - c.x()) * sx : std::abs(p.y() - c.y()) * sy);
+        r = QRectF(c.x() - rad / sx, c.y() - rad / sy, 2 * rad / sx, 2 * rad / sy);
+    } else {
+        switch (index) {
+        case 0: r.setLeft(p.x()); break;
+        case 1: r.setRight(p.x()); break;
+        case 2: r.setTop(p.y()); break;
+        case 3: r.setBottom(p.y()); break;
+        }
+        r = r.normalized();
+    }
+    m.pts[0] = r.topLeft();
+    m.pts[1] = r.bottomRight();
 }
 
 void refresh(Measurement& m, const LoadedImage& img)

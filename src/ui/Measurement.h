@@ -65,6 +65,13 @@ std::vector<double> diameters(const Measurement& m, const LoadedImage& img);
 // Ajuste de uma medida pronta: move o ponto 'index' para p. Na bidimensional, mover uma ponta do eixo longo
 // mantém o eixo curto perpendicular (mesma posição relativa e comprimentos); mover o curto o mantém perpendicular.
 void movePoint(Measurement& m, int index, const QPointF& p, const LoadedImage& img);
+// Alças para ajustar uma medida pronta (coordenadas da imagem). Elipse/retângulo: bordas esquerda, direita,
+// de cima e de baixo e o centro (mover); distância: as duas pontas e o meio (mover). Nas outras, os próprios pontos.
+QVector<QPointF> handles(const Measurement& m);
+// Arrasta a alça 'index' até p. circle: elipse vira círculo (mesmo raio em mm nos dois eixos), retângulo vira quadrado.
+void moveHandle(Measurement& m, int index, const QPointF& p, const LoadedImage& img, bool circle = false);
+// Canto oposto do desenho da elipse/retângulo a partir de 'start', forçando círculo/quadrado (mesma medida em mm)
+QPointF squareCorner(const QPointF& start, const QPointF& p, const LoadedImage& img);
 // Refaz o texto e os diâmetros depois de um ajuste
 void refresh(Measurement& m, const LoadedImage& img);
 // Volume do elipsoide (π/6 · a · b · c), diâmetros em mm, resultado em mL (cm³).

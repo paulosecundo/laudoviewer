@@ -15,6 +15,10 @@ No programa, a tecla `F1` mostra este resumo.
 | Duplo clique | o layout fica só com aquele quadro, a imagem ajustada e centralizada; de novo, volta o layout anterior com cada quadro como estava (com qualquer ferramenta) |
 | Clique simples com o direito | menu com as séries do exame para trocar a série do quadro (sem arrastar; vale com zoom, mover, janela, distância... no botão direito) |
 | Arrastar a ponta de uma medida | ajusta a medida (na bidimensional o eixo curto continua perpendicular) |
+| Arrastar as bolinhas da elipse/retângulo | as das bordas mudam a largura ou a altura; a do centro move a medida inteira |
+| Arrastar o meio de uma distância | move a régua inteira, sem mudar o comprimento |
+| Shift durante o desenho da elipse/retângulo | círculo perfeito / quadrado (mesma medida em mm; o texto mostra "Ø"). Comece a arrastar e então segure Shift |
+| Shift ao arrastar uma borda da elipse | vira círculo em torno do mesmo centro |
 | Arrastar série da lista | abrir no viewport onde soltar |
 
 O cursor do mouse muda conforme a ferramenta ativa (cruz com um pequeno ícone da ferramenta).
@@ -153,7 +157,8 @@ atalhos de plano podem ser trocados em *Arquivo › Atalhos de teclado*.
 |---|---|
 | `Shift+A` / `Shift+C` / `Shift+S` | o quadro ativo vira axial / coronal / sagital (sem abrir o MPR) |
 | `Shift+O` | volta ao plano original (aquisição) |
-| `Ctrl+M` | MPR da série ativa: axial, coronal e sagital lado a lado, com a cruz ligada |
+| `Ctrl+M` | MPR da série ativa: axial, coronal e sagital lado a lado, com a cruz ligada, numa **janela separada** (vai para a outra tela, se houver; desligue em *Configurações › MPR em janela separada* para abrir na própria janela) |
+| `Shift+X` | oculta / mostra as linhas de referência e os eixos (cruz) do MPR (*Visualizar › Linhas de referência e eixos do MPR*) |
 | `Ctrl+Shift+M` | MPR oblíquo em 3 planos (o mesmo MPR, pelo ícone de órbita): arraste as linhas coloridas para girar |
 | `J` | cruz: clique num plano e os outros mostram o mesmo ponto |
 | arrastar uma linha colorida (cruz) | MPR oblíquo: gira os outros dois planos em torno da cruz (ex.: alinhar ao eixo de um vaso, do hipocampo, do canal auditivo); `Ctrl` + arrastar em qualquer lugar também |

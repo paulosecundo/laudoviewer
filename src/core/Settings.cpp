@@ -26,6 +26,7 @@ AppSettings AppSettings::load()
     a.cacheMb = s.value(QStringLiteral("cacheMb"), a.cacheMb).toInt();
     a.autoMammoProtocol = s.value(QStringLiteral("autoMammoProtocol"), a.autoMammoProtocol).toBool();
     a.autoOrient = s.value(QStringLiteral("orientacaoAutomatica"), a.autoOrient).toBool();
+    a.mprSeparateWindow = s.value(QStringLiteral("mprJanelaSeparada"), a.mprSeparateWindow).toBool();
     a.cleanupDays = std::max(0, s.value(QStringLiteral("limpezaDias"), a.cleanupDays).toInt());
     a.syncWindowDefault = s.value(QStringLiteral("syncWindow"), a.syncWindowDefault).toBool();
     a.syncZoomDefault = s.value(QStringLiteral("syncZoom"), a.syncZoomDefault).toBool();
@@ -95,6 +96,7 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("cacheMb"), cacheMb);
     s.setValue(QStringLiteral("autoMammoProtocol"), autoMammoProtocol);
     s.setValue(QStringLiteral("orientacaoAutomatica"), autoOrient);
+    s.setValue(QStringLiteral("mprJanelaSeparada"), mprSeparateWindow);
     s.setValue(QStringLiteral("limpezaDias"), cleanupDays);
     s.setValue(QStringLiteral("syncWindow"), syncWindowDefault);
     s.setValue(QStringLiteral("syncZoom"), syncZoomDefault);

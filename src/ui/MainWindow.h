@@ -54,6 +54,8 @@ class MainWindow : public QMainWindow {
 public:
     // secondary = janela extra (Janela › Nova janela): mostra os mesmos exames, sem banco nem servidor próprios
     explicit MainWindow(QWidget* parent = nullptr, bool secondary = false);
+    MainWindow* mprWindow() const { return m_mprWindow; }   // janela separada do MPR (nullptr se fechada)
+    bool isMprWindow() const { return m_isMprWindow; }
     // Abre outra janela com os exames desta (para a segunda tela). A rolagem, a janela/nível e o zoom
     // sincronizados valem entre todas as janelas.
     MainWindow* openNewWindow();
@@ -272,6 +274,7 @@ private:
     const void* m_reconSeries = nullptr;
     void updateReconControls();
     QAction* m_hideAction = nullptr;
+    QAction* m_refLinesAction = nullptr;
     void updateWindowTitle();
     int m_slabMode = 1;   // último modo de placa escolhido (MIP)
     void updateReconMenu();
@@ -347,6 +350,10 @@ private:
     bool m_sync = true;
     static inline bool m_syncing = false;   // comum a todas as janelas (evita eco na sincronização)
     bool m_secondary = false;
+    bool m_isMprWindow = false;           // janela aberta só para o MPR
+    QPointer<MainWindow> m_mprWindow;     // janela do MPR aberta a partir desta
+    MainWindow* ensureMprWindow();
+    void showMpr(const StudyPtr& study, const SeriesPtr& src, int volumeId, double wc, double ww, bool hasWindow);
     QVector<Viewport*> syncViewports() const;   // quadros visíveis de todas as janelas
     void rebuildLinksLocal();
     bool m_loading = false;

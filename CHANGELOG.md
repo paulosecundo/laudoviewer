@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.31.0] — 2026-12-07
+
+- **MPR em janela separada:** `Ctrl+M` / `Ctrl+Shift+M` abrem o MPR numa janela própria (na outra tela, se houver);
+  a janela principal mantém a série e a distribuição. Opção em *Configurações* para voltar ao MPR na própria janela.
+- **Reajustar elipse, retângulo e distância:** bolinhas nas bordas mudam a largura/altura e a do centro move a
+  medida; o meio da distância move a régua inteira.
+- **Círculo perfeito com Shift:** segurando Shift durante o desenho da elipse (ou ao arrastar uma borda), a medida
+  vira círculo, com o diâmetro "Ø" no texto; no retângulo, quadrado.
+- **`Shift+X`** oculta e mostra as linhas de referência e os eixos do MPR.
+
 ## [0.30.1] — 2026-12-07
 
 - **Erros ao baixar do PACS explicados:** em vez de "status 0xb000 (N falhas)", a mensagem diz onde parou: o PACS não

@@ -377,9 +377,10 @@ bool Viewport::handleAt(const QPoint& screenPos, int* measurement, int* point) c
     const QTransform t = imageToScreen();
     double best = 7;   // px
     bool found = false;
-    for (int i = list.size() - 1; i >= 0; --i)
-        for (int j = 0; j < list[i].pts.size(); ++j) {
-            const double d = QLineF(t.map(list[i].pts[j]), QPointF(screenPos)).length();
+    for (int i = list.size() - 1; i >= 0; --i) {
+        const QVector<QPointF> h = measure::handles(list[i]);
+        for (int j = 0; j < h.size(); ++j) {
+            const double d = QLineF(t.map(h[j]), QPointF(screenPos)).length();
             if (d < best) {
                 best = d;
                 *measurement = i;
@@ -387,6 +388,7 @@ bool Viewport::handleAt(const QPoint& screenPos, int* measurement, int* point) c
                 found = true;
             }
         }
+    }
     return found;
 }
 
@@ -670,6 +672,8 @@ QVector<QPointF> Viewport::rotationHandles() const
 
 bool Viewport::overReferenceLine(const QPoint& screenPos) const
 {
+    if (!m_showRefLines)   // linhas ocultas: não dá para pegá-las
+        return false;
     QPointF c;
     QVector<QPointF> dirs;
     if (!crosshairScreen(&c, &dirs) || dirs.isEmpty())
@@ -767,9 +771,10 @@ void Viewport::paintEvent(QPaintEvent*)
         p.restore();
 
         p.setRenderHint(QPainter::Antialiasing, true);
-        if (m_showRefLines)
+        if (m_showRefLines) {   // linhas de referência e eixos do MPR (Shift+X oculta)
             drawReferenceLines(p);
-        drawCrosshair(p);
+            drawCrosshair(p);
+        }
         if (s_paintHook) {
             p.save();
             s_paintHook(p, *this);
@@ -1189,6 +1194,9 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         p.restore();
         const QRectF sr = t.mapRect(r);
         labelPos = QPointF(sr.right() + 6, sr.top());
+        if (!draft)   // alças nas bordas e no centro: arrastar ajusta (Shift = círculo) ou move
+            for (const QPointF& q : measure::handles(m))
+                handle(t.map(q));
         break;
     }
     case Tool::Bidimensional:
@@ -1540,7 +1548,8 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
             auto& list = MeasurementStore::forImage(imageKey());
             if (m_editIndex < list.size()) {
                 Measurement& m = list[m_editIndex];
-                measure::movePoint(m, m_editPoint, screenToImage(e->position()), *m_image);
+                measure::moveHandle(m, m_editPoint, screenToImage(e->position()), *m_image,
+                                    e->modifiers() & Qt::ShiftModifier);
                 measure::refresh(m, *m_image);
                 update();
             }
@@ -1573,7 +1582,10 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     if (m_hasDraft && m_image) {
         const QPointF ip = screenToImage(e->pos());
         if (isClickTool(m_draft.type) || (m_dragButton != Qt::NoButton && m_dragTool == m_draft.type)) {
-            m_draft.pts.last() = ip;
+            // Shift durante o desenho: círculo perfeito (elipse) ou quadrado (retângulo)
+            const bool square = (m_draft.type == Tool::Ellipse || m_draft.type == Tool::Rectangle) &&
+                                m_draft.pts.size() >= 2 && (e->modifiers() & Qt::ShiftModifier);
+            m_draft.pts.last() = square ? measure::squareCorner(m_draft.pts.first(), ip, *m_image) : ip;
             update();
         }
     }
