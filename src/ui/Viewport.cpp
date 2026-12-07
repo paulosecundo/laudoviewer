@@ -8,6 +8,9 @@
 #include "Icons.h"
 
 #include <QInputDialog>
+#include <QApplication>
+#include <QPointer>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QDateTime>
 #include <QDragEnterEvent>
 #include <QLocale>
@@ -72,7 +75,7 @@ void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int ind
     m_index = index >= 0 ? std::min(index, n - 1) : 0;
     loadCurrent();
     if (m_series)
-        ImageCache::instance().prefetch(m_series, m_index);
+        ImageCache::instance().prefetch(m_series, m_index, this);
     emit imageChanged(this);
 }
 
@@ -122,6 +125,7 @@ const ImageRef* Viewport::currentRef() const
 
 Viewport::~Viewport()
 {
+    ImageCache::instance().cancelPrefetch(this);
     s_viewports.removeAll(this);
 }
 
@@ -160,14 +164,72 @@ void Viewport::setIndex(int i)
     i = std::clamp(i, 0, imageCount() - 1);
     if (i == m_index && m_image)
         return;
+    // imagem fora da memória (pulo grande ou o pré-carregamento ainda não chegou): recomeça o pré-carregamento daqui
+    const bool miss = !ImageCache::instance().peek(m_series->images[i]);
     m_index = i;
     m_hasDraft = false;
     loadCurrent();
+    if (miss)
+        ImageCache::instance().prefetch(m_series, i, this);
     emit imageChanged(this);
+}
+
+void Viewport::setIndexDeferred(int i)
+{
+    if (!m_series || imageCount() == 0)
+        return;
+    i = std::clamp(i, 0, imageCount() - 1);
+    if (i == m_index && m_image && !m_loadPending)
+        return;
+    if (!m_image || ImageCache::instance().peek(m_series->images[i])) {
+        setIndex(i);
+        return;
+    }
+    m_index = i;
+    m_hasDraft = false;
+    m_loadPending = true;
+    startDeferredLoad();
+    emit imageChanged(this);
+    update();
+}
+
+void Viewport::startDeferredLoad()
+{
+    if (m_loadInFlight || !m_series)
+        return;
+    m_loadInFlight = true;
+    const ImageRef ref = m_series->images[m_index];
+    const SeriesInfo* s = m_series.get();
+    QPointer<Viewport> self(this);
+    (void)QtConcurrent::run([ref, self, s]() {
+        ImageCache::instance().get(ref);
+        QMetaObject::invokeMethod(qApp, [self, s]() {
+            if (self)
+                self->deferredLoaded(s);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void Viewport::deferredLoaded(const SeriesInfo* s)
+{
+    m_loadInFlight = false;
+    Q_UNUSED(s)   // série trocada no meio: o índice atual decide o que ler
+    if (!m_loadPending || !currentRef())
+        return;
+    if (!ImageCache::instance().peek(*currentRef())) {   // a rolagem andou enquanto lia: lê a imagem atual
+        startDeferredLoad();
+        return;
+    }
+    loadCurrent();
+    ImageCache::instance().prefetch(m_series, m_index, this);
+    for (Viewport* v : s_viewports)   // linhas de referência dos outros quadros usam o plano desta imagem
+        if (v != this)
+            v->update();
 }
 
 void Viewport::loadCurrent()
 {
+    m_loadPending = false;
     m_error.clear();
     const ImageRef* ref = currentRef();
     if (!ref) {
@@ -524,7 +586,7 @@ bool Viewport::currentKey(const Vec3& normal, double& key) const
     return true;
 }
 
-void Viewport::scrollToKey(const Vec3& normal, double key)
+void Viewport::scrollToKey(const Vec3& normal, double key, bool deferred)
 {
     if (!m_series)
         return;
@@ -541,10 +603,10 @@ void Viewport::scrollToKey(const Vec3& normal, double key)
         }
     }
     if (best >= 0)
-        setIndex(best);
+        deferred ? setIndexDeferred(best) : setIndex(best);
 }
 
-void Viewport::scrollToPosition(const Vec3& p)
+void Viewport::scrollToPosition(const Vec3& p, bool deferred)
 {
     if (!m_series || !m_series->hasOrientation)
         return;
@@ -561,7 +623,7 @@ void Viewport::scrollToPosition(const Vec3& p)
         }
     }
     if (best >= 0)
-        setIndex(best);
+        deferred ? setIndexDeferred(best) : setIndex(best);
 }
 
 void Viewport::drawVertebrae(QPainter& p)

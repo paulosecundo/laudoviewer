@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1] — 2026-12-07
+
+- **Rolagem sincronizada mais fluida:** cada quadro pré-carrega a própria série (antes, abrir uma série cancelava o
+  pré-carregamento das outras, e os quadros sincronizados liam do disco a cada passo). O pré-carregamento recomeça
+  de onde a rolagem está depois de um pulo e continua quando o cache está cheio, trocando as imagens usadas há
+  mais tempo. Os quadros que acompanham leem em segundo plano o que faltar, sem travar o quadro rolado.
+
 ## [0.31.0] — 2026-12-07
 
 - **MPR em janela separada:** `Ctrl+M` / `Ctrl+Shift+M` abrem o MPR numa janela própria (na outra tela, se houver);

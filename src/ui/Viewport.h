@@ -31,6 +31,10 @@ public:
     int imageCount() const { return m_series ? int(m_series->images.size()) : 0; }
 
     void setIndex(int i);
+    // Como setIndex, mas sem travar a interface: se a imagem não estiver na memória, ela é lida em segundo plano e o
+    // quadro mostra a anterior até chegar (usado pelos quadros que acompanham a rolagem sincronizada)
+    void setIndexDeferred(int i);
+    bool loadPending() const { return m_loadPending; }
     // Ferramentas dos botões direito e do meio (o esquerdo usa setTool)
     void setButtonTool(Qt::MouseButton button, Tool t);
     Tool buttonTool(Qt::MouseButton button) const;
@@ -80,7 +84,7 @@ public:
 
     // Posição 3D do plano atual (para sincronismo e linhas de referência)
     bool planeInfo(Vec3& origin, Vec3& normal) const;
-    void scrollToPosition(const Vec3& p);
+    void scrollToPosition(const Vec3& p, bool deferred = false);   // deferred: veja setIndexDeferred
     // Desloca a imagem (pan) para que o ponto p (no plano atual) fique no centro do quadro
     bool centerOn(const Vec3& p);
     // Cruz do MPR: ponto em coordenadas do paciente (marcado se estiver perto do plano exibido)
@@ -96,7 +100,7 @@ public:
     bool worldAt(const QPoint& screenPos, Vec3& out) const;
     // Posição ao longo de uma normal (sincronismo entre exames diferentes)
     bool currentKey(const Vec3& normal, double& key) const;
-    void scrollToKey(const Vec3& normal, double key);
+    void scrollToKey(const Vec3& normal, double key, bool deferred = false);
 
     // Conversões de coordenadas
     QTransform imageToScreen() const;
@@ -147,6 +151,8 @@ protected:
 
 private:
     void loadCurrent();
+    void startDeferredLoad();
+    void deferredLoaded(const SeriesInfo* s);
     void ensureRendered();
     double fitScale() const;
     double aspectY() const;
@@ -204,6 +210,8 @@ private:
 
     QImage m_rendered;
     bool m_dirty = true;
+    bool m_loadPending = false;    // índice mudou e a imagem ainda está sendo lida (setIndexDeferred)
+    bool m_loadInFlight = false;
 
     Tool m_tool = Tool::WindowLevel;
     bool m_active = false;

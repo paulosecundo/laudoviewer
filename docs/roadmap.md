@@ -94,6 +94,7 @@
 - [x] Recuperação após travamento: reabre exames, quadros e medidas (v0.26)
 - [x] MPR em janela separada e atalho para ocultar as linhas do MPR (v0.31)
 - [x] Reajuste de elipse/retângulo/distância por alças e círculo perfeito com Shift (v0.31)
+- [x] Rolagem sincronizada sem travar: pré-carregamento por quadro e leitura em segundo plano (v0.31.1)
 
 ## Fase 5: laudo e inteligência
 

@@ -5,6 +5,7 @@
 #include <QStandardPaths>
 #include <QtTest>
 #include "core/StudyLayout.h"
+#include "core/ImageCache.h"
 
 #include "TestDicom.h"
 #include "core/Settings.h"
@@ -331,6 +332,66 @@ private slots:
         QVERIFY(std::abs(QLineF(list[1].pts[0], list[1].pts[1]).length() - len) < 0.01);
         QVERIFY(std::abs(list[1].pts[0].y() - 45) < 1.5);
         MeasurementStore::forImage(key).clear();
+    }
+
+    // Rolagem sincronizada sem travar: cada quadro pré-carrega a própria série e os que acompanham leem em segundo
+    // plano o que ainda não estiver na memória
+    void syncScrollDeferred()
+    {
+        appSettings().autoViewProtocol = false;
+        MainWindow w;
+        w.resize(1200, 600);
+        w.setLayoutGrid(1, 3);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy spy(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.path()});
+        QVERIFY(spy.wait(20000));
+        const auto vps = w.visibleViewports();
+        Viewport* ct = vps[0];
+        Viewport* mr = vps[1];
+        QCOMPARE(mr->series()->modality, QStringLiteral("MR"));
+
+        // pré-carregamento por quadro: o pedido de um não cancela o do outro
+        ImageCache& cache = ImageCache::instance();
+        cache.clear();
+        int owners[2];
+        cache.prefetch(ct->series(), 0, &owners[0]);
+        cache.prefetch(mr->series(), 9, &owners[1]);
+        auto allCached = [&](const SeriesPtr& s) {
+            for (const ImageRef& r : s->images)
+                if (!cache.contains(r.filePath))
+                    return false;
+            return true;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(allCached(ct->series()) && allCached(mr->series()), 10000);
+        // um pedido novo do mesmo dono substitui o anterior; cancelar não apaga o que já foi lido
+        cache.cancelPrefetch(&owners[0]);
+        cache.cancelPrefetch(&owners[1]);
+        QVERIFY(cache.peek(ct->series()->images[3]));
+
+        // quadro que acompanha: imagem fora da memória é lida em segundo plano
+        w.setSync(true);
+        ct->setIndex(0);
+        QTRY_VERIFY(!mr->loadPending());
+        cache.clear();
+        ct->setIndex(7);
+        QCOMPARE(ct->index(), 7);
+        QCOMPARE(mr->index(), 7);                    // o índice muda na hora
+        QTRY_VERIFY_WITH_TIMEOUT(!mr->loadPending(), 10000);
+        Vec3 o, n;
+        QVERIFY(mr->planeInfo(o, n));
+        QVERIFY((o - mr->currentRef()->position).length() < 1e-6);   // e a imagem exibida é a do índice novo
+        // vários passos rápidos: termina na última posição
+        for (int i = 6; i >= 1; --i) {
+            cache.clear();
+            ct->setIndex(i);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!mr->loadPending(), 10000);
+        QCOMPARE(mr->index(), 1);
+        QVERIFY(mr->planeInfo(o, n));
+        QVERIFY((o - mr->currentRef()->position).length() < 1e-6);
+        w.setSync(false);
     }
 };
 

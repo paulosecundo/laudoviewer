@@ -2878,14 +2878,14 @@ void MainWindow::onImageChanged(Viewport* v)
                 continue;
             if (std::abs(o->series()->normal.dot(normal)) < 0.99)
                 continue; // planos diferentes: só linhas de referência
-            o->scrollToPosition(origin);
+            o->scrollToPosition(origin, true);   // sem travar: lê em segundo plano se preciso
         }
     }
     if (m_sync) {
         for (const SyncLink& l : m_links) {
             double key;
             if (l.from == v && l.to->isVisible() && v->currentKey(l.normal, key))
-                l.to->scrollToKey(l.normal, key + l.offset);
+                l.to->scrollToKey(l.normal, key + l.offset, true);
         }
     }
     m_syncing = false;
