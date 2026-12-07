@@ -85,10 +85,27 @@ também podem receber atalho em *Arquivo › Atalhos de teclado*. `F` ou duplo c
 **Distribuição gravada por exame:** ao fechar o exame (ou o programa), a grade e a série/imagem de cada quadro ficam
 gravadas; reabrindo o mesmo exame, tudo volta como estava. O próximo exame abre na última grade usada.
 
-**Layouts salvos (vários):** `Ctrl+Alt+L` (*Layout › Salvar layout atual...*) guarda a grade e qual série vai em cada
-quadro (pela descrição e pelo plano) com um nome. Marque *Abrir sozinho nos exames do mesmo tipo* para que ele seja
-usado ao abrir exames parecidos; os outros ficam em *Layout › Layouts salvos* para aplicar quando quiser.
-*Gerenciar layouts salvos...* edita, renomeia e apaga (são os mesmos protocolos de visualização).
+**Salvar a tela como protocolo de visualização:** `Ctrl+Alt+L` (*Layout › Salvar layout atual como protocolo...* ou
+*Protocolos › Salvar a tela como protocolo...*). Monte a tela num exame (grade, série de cada quadro, reconstruções
+coronal/sagital com espessura e MIP, janela de cada quadro) e salve com um nome. O diálogo mostra o que será guardado
+em cada quadro e permite ajustar:
+
+- **Modalidade** e **Tipo de exame**: palavras-chave tiradas da descrição do estudo (ex.: "RM DO CRÂNIO S/ CONTRASTE"
+  → `cranio`). Basta uma aparecer na descrição do estudo, na região ou nas séries de outro exame para ele ser do
+  mesmo tipo. Acrescente sinônimos com `;` (ex.: `cranio;encefalo`).
+- **Aplicar sozinho ao abrir exames do mesmo tipo**: com *Protocolos › Aplicar automaticamente ao abrir o exame*
+  ligado, o protocolo é aplicado ao abrir um exame parecido (em empate, vale o protocolo mais recente). Também vale
+  para TC com uma série só quando o protocolo tem reconstruções (ex.: axial + coronal + sagital).
+- **Guardar a janela ajustada de cada quadro**: ligado na TC (unidades Hounsfield fixas, ex.: pulmão num quadro e
+  mediastino no outro); na RM a janela muda de exame para exame, por isso vem desligado.
+
+Em outro exame, cada quadro recebe a série de descrição igual ou **parecida** e do mesmo plano: "AX T2 FSE 4mm" acha
+"T2 TSE TRA" e "T1 pós Gd" acha "T1 SE TRA POS GD". O plano, a espessura e os números não contam, e as palavras que
+definem a sequência ou a fase (T1, T2, FLAIR, DWI, ADC, pós, arterial, portal, pulmão...) pesam mais, para T1 e T2
+não se confundirem. As reconstruções são refeitas na série equivalente; a mesma série em dois quadros (ex.: janelas
+diferentes) se repete no outro exame. Os protocolos salvos ficam em *Layout › Layouts salvos* e em
+*Protocolos › Aplicar protocolo ao exame*. *Protocolos de visualização...* edita os termos; a coluna
+*Reconstrução / janela* mostra o que foi gravado pela tela.
 
 ## Imagem
 
@@ -118,7 +135,7 @@ quadro (termos na descrição da série, ex.: "flair" ou "dwi;difus", e o plano:
 **Protocolos › Aplicar automaticamente ao abrir o exame** ligado, ao abrir um exame com duas séries ou mais o protocolo que
 melhor combina é aplicado: o layout muda e as séries vão para os quadros. Quadros sem série encontrada recebem as
 demais séries do exame (localizadores por último), a menos que essa opção esteja desmarcada no protocolo.
-**Criar a partir da tela** grava o layout atual e as séries de cada quadro como novo protocolo. Vêm exemplos de RM de
+**Criar a partir da tela** grava o layout atual, as séries, as reconstruções e (na TC) as janelas de cada quadro como novo protocolo (o mesmo que `Ctrl+Alt+L`). Vêm exemplos de RM de
 crânio, TC de abdome (fases) e TC de tórax, que podem ser editados ou apagados. *Aplicar protocolo ao exame* aplica
 qualquer um à mão.
 
@@ -406,7 +423,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Alt+Home` | tela inicial (atalhos para abrir e exames recentes); de novo volta ao exame |
 | `Ctrl+W` | fechar o exame do quadro ativo sem fechar o programa (a distribuição dos quadros fica gravada) |
 | `Ctrl+Alt+W` | fechar todos os exames |
-| `Ctrl+Alt+L` | salvar o layout atual com um nome |
+| `Ctrl+Alt+L` | salvar a tela (layout, séries, reconstruções e janelas) como protocolo de visualização |
 | `Ctrl+Shift+O` | abrir arquivos (inclusive exame compactado em .zip) |
 | `Ctrl+B` | banco de exames (exames deste computador) |
 | `Ctrl+I` | importar pasta ou CD para o banco |

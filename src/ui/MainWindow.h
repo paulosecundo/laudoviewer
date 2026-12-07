@@ -99,8 +99,13 @@ public:
     bool closeStudy(const QString& studyUid = {});
     void closeAllStudies();
     // Layout salvo com nome (vários): grade e série de cada quadro, aplicável a outros exames. Devolve o índice.
-    int saveLayoutAs(const QString& name, bool autoApply);
+    // Grava a tela (grade, série de cada quadro, reconstruções e, se keepWindows, a janela ajustada) como protocolo de
+    // visualização. modality/studyTerms nulos = os do exame (modalidade e palavras-chave da descrição).
+    int saveLayoutAs(const QString& name, bool autoApply, const QString& modality = QString(),
+                     const QString& studyTerms = QString(), bool keepWindows = false);
     void saveLayoutDialog();
+    // Testes: no lugar de exec() do diálogo "Salvar a tela como protocolo" (true = salvar)
+    static std::function<bool(QDialog&)> s_saveProtocolHook;
     // Cópia anonimizada do exame do quadro ativo (ou só da série ativa) em outDir; os originais não mudam
     QStringList studyFilesForExport(bool activeSeriesOnly) const;
     void exportAnonymizedDialog();
@@ -415,6 +420,8 @@ private:   // leitura em andamento já mostrada na tela
     int m_protocolIndex = -1;
     QStringList m_protocolUids;       // série que o protocolo pôs em cada quadro
     void refreshViewProtocol();
+    std::vector<protocol::ScreenCell> screenCells(const StudyPtr& study, bool keepWindows) const;
+    void applySlotExtras(Viewport* v, const ProtocolSlot& slot);
     QAction* m_obliqueAction = nullptr;
     bool m_obliqueArmed = false;
     QPointer<Viewport> m_orbitView;   // quadro sendo girado (arraste em andamento)

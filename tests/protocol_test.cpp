@@ -130,7 +130,84 @@ private slots:
         twice.fillRest = false;
         twice.cells = {{QStringLiteral("t2"), QString()}, {QStringLiteral("t2"), QString()}};
         const auto s3 = protocol::assign(twice, st);
-        QCOMPARE(uids(s3), (QStringList{QStringLiteral("t2ax"), QStringLiteral("t2cor")}));
+        // (a descrição mais parecida com o termo vem primeiro: "T2 coronal" tem só o T2; "T2 TSE axial" tem mais)
+        QCOMPARE(uids(s3), (QStringList{QStringLiteral("t2cor"), QStringLiteral("t2ax")}));
+    }
+
+    // Protocolo gravado num exame e aplicado em outro do mesmo tipo, com descrições diferentes
+    void replicateOnOtherExam()
+    {
+        QCOMPARE(protocol::keywords(QStringLiteral("AX T2 FSE 4mm")), (QStringList{QStringLiteral("t2"), QStringLiteral("fse")}));
+        QCOMPARE(protocol::keywords(QStringLiteral("Sag T1 pós-Gd 3,0 mm")),
+                 (QStringList{QStringLiteral("t1"), QStringLiteral("pos"), QStringLiteral("gd")}));
+        QCOMPARE(protocol::studyKeywords(QStringLiteral("RM DO CRÂNIO S/ CONTRASTE")), QStringLiteral("cranio"));
+        QCOMPARE(protocol::studyKeywords(QStringLiteral("TC DE ABDOME TOTAL COM CONTRASTE")), QStringLiteral("abdome"));
+        // palavras que definem a sequência pesam mais: T1 × T2 não se confundem
+        QVERIFY(protocol::similarity(QStringLiteral("T2 PROPELLER"), QStringLiteral("AX T2 FSE")) >= 0.5);
+        QVERIFY(protocol::similarity(QStringLiteral("AX T1 FSE"), QStringLiteral("AX T2 FSE")) < 0.5);
+
+        // exame em que o protocolo foi criado
+        StudyInfo a;
+        a.studyDescription = QStringLiteral("RM CRANIO S/ CONTRASTE");
+        a.modalities = {QStringLiteral("MR")};
+        const Vec3 ax(0, 0, 1), cor(0, 1, 0), sag(1, 0, 0);
+        a.series = {series(QStringLiteral("a1"), QStringLiteral("SAG T1 FSE 5mm"), sag, 20),
+                    series(QStringLiteral("a2"), QStringLiteral("AX T2 FSE 4mm"), ax, 25),
+                    series(QStringLiteral("a3"), QStringLiteral("AX FLAIR 4mm"), ax, 25),
+                    series(QStringLiteral("a4"), QStringLiteral("AX T1 FSE 4mm"), ax, 25),
+                    series(QStringLiteral("a5"), QStringLiteral("AX T1 FSE POS GD 4mm"), ax, 25)};
+        // tela: T1 pós | T2 | FLAIR | T1 pré, e a T2 reconstruída no coronal com MIP de 10 mm e janela própria
+        std::vector<protocol::ScreenCell> cells(6);
+        cells[0].series = a.series[4];
+        cells[1].series = a.series[1];
+        cells[2].series = a.series[2];
+        cells[3].series = a.series[3];
+        cells[4].series = a.series[1];
+        cells[4].reconPlane = 1;
+        cells[4].reconMode = 1;
+        cells[4].reconThickness = 10;
+        cells[5].series = a.series[2];
+        cells[5].hasWindow = true;
+        cells[5].windowCenter = 500;
+        cells[5].windowWidth = 1000;
+        ViewProtocol p = protocol::fromScreen(QStringLiteral("Crânio"), a, 2, 3, cells);
+        QCOMPARE(p.studyTerms, QStringLiteral("cranio"));
+        QCOMPARE(p.cells[4].reconPlane, 1);
+        QVERIFY(protocol::describeSlot(p.cells[4]).contains(QStringLiteral("reconstrução coronal MIP 10 mm")));
+        QVERIFY(protocol::describeSlot(p.cells[5]).contains(QStringLiteral("janela 500/1000")));
+        QVERIFY(protocol::describeSlot(p.cells[5]).startsWith(QStringLiteral("mesma série do quadro 3")));
+        QVERIFY(protocol::describeExtras(p.cells[0]).isEmpty());
+        p.fillRest = false;
+        // gravado e lido de novo
+        p = protocol::fromJson(protocol::toJson({p})).front();
+        QCOMPARE(p.cells[4].reconPlane, 1);
+        QCOMPARE(p.cells[4].reconMode, 1);
+        QCOMPARE(p.cells[4].reconThickness, 10.0);
+        QVERIFY(p.cells[5].hasWindow);
+        QCOMPARE(p.cells[5].repeatOf, 2);   // a mesma FLAIR do quadro 3, com outra janela
+        QCOMPARE(p.cells[4].repeatOf, -1);
+        QCOMPARE(p.cells[5].windowWidth, 1000.0);
+        QVERIFY(!p.cells[0].hasWindow);
+        QCOMPARE(p.cells[0].reconPlane, -1);
+
+        // outro exame do mesmo tipo: outro aparelho, descrições e ordem diferentes
+        StudyInfo b;
+        b.studyDescription = QStringLiteral("RESSONÂNCIA MAGNÉTICA DO CRÂNIO");
+        b.modalities = {QStringLiteral("MR")};
+        b.series = {series(QStringLiteral("b1"), QStringLiteral("Localizer"), cor, 3),
+                    series(QStringLiteral("b2"), QStringLiteral("T1 SE TRA"), ax, 24),
+                    series(QStringLiteral("b3"), QStringLiteral("T2 TSE TRA"), ax, 24),
+                    series(QStringLiteral("b4"), QStringLiteral("T1 SE TRA POS GD"), ax, 24),
+                    series(QStringLiteral("b5"), QStringLiteral("FLAIR TRA 5mm"), ax, 24),
+                    series(QStringLiteral("b6"), QStringLiteral("T1 SAG"), sag, 20)};
+        QVERIFY(protocol::score(p, b) > 20);
+        const auto chosen = protocol::assign(p, b);
+        QCOMPARE(uids(chosen), (QStringList{QStringLiteral("b4"), QStringLiteral("b3"), QStringLiteral("b5"),
+                                            QStringLiteral("b2"), QStringLiteral("b3"), QStringLiteral("b5")}));
+        // tipo de exame diferente não pega o protocolo
+        StudyInfo c = b;
+        c.studyDescription = QStringLiteral("RM DA COLUNA LOMBAR");
+        QCOMPARE(protocol::score(p, c), -1);
     }
 
     void fromScreenAndJson()

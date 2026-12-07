@@ -51,6 +51,7 @@ public:
 
     // Estado para sincronismo
     double windowCenter() const { return m_wc; }
+    bool windowAdjusted() const { return m_windowSet; }   // janela mudada pelo usuário (não a do arquivo)
     double windowWidth() const { return m_ww; }
     double zoom() const { return m_zoom; }
     QPointF pan() const { return m_pan; }

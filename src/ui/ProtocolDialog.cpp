@@ -88,11 +88,13 @@ ProtocolDialog::ProtocolDialog(std::vector<ViewProtocol> list, std::function<Vie
     form->addRow(QString(), m_fillRest);
     form->addRow(QString(), m_autoApply);
     right->addLayout(form);
-    m_table = new QTableWidget(0, 2);
+    m_table = new QTableWidget(0, 3);
     m_table->setObjectName(QStringLiteral("quadros"));
-    m_table->setHorizontalHeaderLabels({QStringLiteral("Série contém (termos)"), QStringLiteral("Plano")});
+    m_table->setHorizontalHeaderLabels({QStringLiteral("Série contém (termos)"), QStringLiteral("Plano"),
+                                        QStringLiteral("Reconstrução / janela")});
     m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     right->addWidget(new QLabel(QStringLiteral("<b>Quadros</b> (em ordem de leitura: da esquerda para a direita, de cima para baixo)")));
     right->addWidget(m_table, 1);
     body->addLayout(right, 2);
@@ -224,6 +226,15 @@ void ProtocolDialog::rebuildTable()
             combo->addItems(kPlaneLabels);
             combo->setCurrentIndex(std::max(0, int(kPlanes.indexOf(s.plane))));
             m_table->setCellWidget(i, 1, combo);
+            // gravado pela tela (Salvar a tela como protocolo): só leitura aqui
+            QStringList extra;
+            if (s.repeatOf >= 0)
+                extra << QStringLiteral("mesma série do quadro %1").arg(s.repeatOf + 1);
+            if (!protocol::describeExtras(s).isEmpty())
+                extra << protocol::describeExtras(s);
+            auto* info = new QTableWidgetItem(extra.join(QStringLiteral("; ")));
+            info->setFlags(info->flags() & ~Qt::ItemIsEditable);
+            m_table->setItem(i, 2, info);
         }
         m_table->setVerticalHeaderLabels(labels);
     }

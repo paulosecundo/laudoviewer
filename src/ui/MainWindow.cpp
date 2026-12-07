@@ -1891,7 +1891,7 @@ void MainWindow::buildActions()
         layouts->addAction(QStringLiteral("%1 × %2").arg(r).arg(c), this, [this, r, c]() { chooseLayout(r, c); });
     }
     layouts->addSeparator();
-    QAction* aSaveLayout = layouts->addAction(QStringLiteral("Salvar layout atual..."), this, &MainWindow::saveLayoutDialog);
+    QAction* aSaveLayout = layouts->addAction(QStringLiteral("Salvar layout atual como protocolo..."), this, &MainWindow::saveLayoutDialog);
     aSaveLayout->setObjectName(QStringLiteral("salvar_layout"));
     aSaveLayout->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
     aSaveLayout->setToolTip(QStringLiteral("Guarda a grade e a série de cada quadro com um nome, para abrir outros exames igual"));
@@ -2072,6 +2072,11 @@ void MainWindow::buildActions()
                                            &MainWindow::editViewProtocols);
     aProtoEdit->setObjectName(QStringLiteral("protocolos_visualizacao"));
     aProtoEdit->setIcon(icons::get(QStringLiteral("layout")));
+    QAction* aProtoSave = proto->addAction(QStringLiteral("Salvar a tela como protocolo..."), this,
+                                           &MainWindow::saveLayoutDialog);
+    aProtoSave->setObjectName(QStringLiteral("salvar_protocolo"));
+    aProtoSave->setToolTip(QStringLiteral("Grava o layout, a série de cada quadro, as reconstruções e as janelas para "
+                                          "repetir nos exames do mesmo tipo"));
     m_applyProtocolMenu = proto->addMenu(QStringLiteral("Aplicar protocolo ao exame"));
     connect(m_applyProtocolMenu, &QMenu::aboutToShow, this, [this]() {
         m_applyProtocolMenu->clear();
@@ -3288,12 +3293,17 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
     // Exame já aberto antes: volta à mesma distribuição dos quadros
     if (restoreStudyLayout(first))
         return;
-    // (só com 2 séries ou mais: uma série única fica melhor no quadro inteiro)
+    // (só com 2 séries ou mais, ou com reconstruções: uma série única fica melhor no quadro inteiro)
     const auto primaryCount = std::count_if(first->series.begin(), first->series.end(),
                                             [](const SeriesPtr& s) { return !s->seriesUid.contains(QLatin1Char(':')); });
-    if (appSettings().autoViewProtocol && primaryCount >= 2) {
+    if (appSettings().autoViewProtocol) {
         const int i = protocol::bestFor(appSettings().viewProtocols, *first);
-        if (i >= 0 && applyViewProtocol(i, first))
+        // série única só quando o protocolo a reaproveita (ex.: TC axial + coronal e sagital reconstruídos)
+        bool reuses = false;
+        if (i >= 0)
+            for (const ProtocolSlot& c : appSettings().viewProtocols[size_t(i)].cells)
+                reuses = reuses || c.reconPlane >= 0 || c.repeatOf >= 0;
+        if (i >= 0 && (primaryCount >= 2 || reuses) && applyViewProtocol(i, first))
             return;
     }
 
@@ -3344,10 +3354,37 @@ bool MainWindow::applyViewProtocol(int index, StudyPtr study)
     m_pages = {page};
     m_pageIndex = 0;
     applyPage(page);
+    // janela própria e reconstrução de cada quadro
+    const auto vps = visibleViewports();
+    for (int i = 0; i < vps.size() && i < int(chosen.size()) && i < int(p.cells.size()); ++i)
+        if (chosen[size_t(i)] && vps[i]->series() == chosen[size_t(i)])
+            applySlotExtras(vps[i], p.cells[size_t(i)]);
     rebuildLinks();
     m_protocolStudy = study->studyUid;
     m_protocolIndex = index;
     return true;
+}
+
+void MainWindow::applySlotExtras(Viewport* v, const ProtocolSlot& slot)
+{
+    if (!v || !v->series())
+        return;
+    if (slot.hasWindow)
+        v->setWindow(slot.windowCenter, slot.windowWidth);
+    if (slot.reconPlane < 0 || (slot.reconPlane == int(mpr::Plane::Original) && slot.reconThickness <= 0))
+        return;
+    const SeriesPtr source = v->series();
+    QPointer<Viewport> vp(v);
+    const ProtocolSlot sl = slot;
+    withVolume(source, [this, vp, source, sl](int id) {
+        if (!vp || vp->series() != source)   // o quadro mudou enquanto o volume era montado
+            return;
+        replaceSeries(vp, mpr::makeSeries(id, mpr::Plane(sl.reconPlane), mpr::Mode(sl.reconMode), sl.reconThickness));
+        if (sl.hasWindow)
+            vp->setWindow(sl.windowCenter, sl.windowWidth);
+        rebuildLinks();
+        emit mprReady(true, {});
+    });
 }
 
 void MainWindow::refreshViewProtocol()
@@ -3372,8 +3409,11 @@ void MainWindow::refreshViewProtocol()
         const QString now = vps[i]->series() ? vps[i]->series()->seriesUid : QString();
         const QString before = i < m_protocolUids.size() ? m_protocolUids[i] : QString();
         // só troca o que o próprio protocolo pôs (ou quadro vazio), e se a escolha mudou
-        if ((now.isEmpty() || now == before) && now != chosen[size_t(i)]->seriesUid)
+        if ((now.isEmpty() || now == before) && now != chosen[size_t(i)]->seriesUid) {
             vps[i]->setSeries(study, chosen[size_t(i)]);
+            if (i < int(p.cells.size()))
+                applySlotExtras(vps[i], p.cells[size_t(i)]);
+        }
         if (i < m_protocolUids.size())
             m_protocolUids[i] = chosen[size_t(i)]->seriesUid;
     }
@@ -3384,12 +3424,11 @@ void MainWindow::editViewProtocols()
 {
     auto fromScreen = [this]() {
         const StudyPtr st = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
-        std::vector<SeriesPtr> series;
-        for (Viewport* v : visibleViewports())
-            series.push_back(v->series() && !v->series()->seriesUid.contains(QLatin1Char(':')) ? v->series() : nullptr);
         StudyInfo empty;
+        const bool ct = st && st->modalities.contains(QStringLiteral("CT"));
         return protocol::fromScreen(st && !st->studyDescription.isEmpty() ? st->studyDescription : QStringLiteral("Novo protocolo"),
-                                    st ? *st : empty, m_rows, m_cols, series);
+                                    st ? *st : empty, m_maximized ? m_savedRows : m_rows, m_maximized ? m_savedCols : m_cols,
+                                    screenCells(st, ct));
     };
     ProtocolDialog dlg(appSettings().viewProtocols, m_studies.empty() ? std::function<ViewProtocol()>() : fromScreen, this);
     if (dlg.exec() != QDialog::Accepted)
@@ -3758,18 +3797,53 @@ void MainWindow::closeAllStudies()
             break;
 }
 
-int MainWindow::saveLayoutAs(const QString& nameIn, bool autoApply)
+std::vector<protocol::ScreenCell> MainWindow::screenCells(const StudyPtr& st, bool keepWindows) const
+{
+    const int rows = m_maximized ? m_savedRows : m_rows, cols = m_maximized ? m_savedCols : m_cols;
+    std::vector<protocol::ScreenCell> cells;
+    for (int i = 0; i < rows * cols && i < m_viewports.size(); ++i) {
+        Viewport* v = m_viewports[i];
+        protocol::ScreenCell c;
+        if (v->study() == st && v->series()) {
+            mpr::Spec spec;
+            if (mpr::parseSeries(v->series(), &spec)) {   // reconstrução: grava a série de origem e como reconstruir
+                const VolumePtr vol = mpr::volume(spec.volumeId);
+                if (vol && vol->source) {
+                    c.series = vol->source;
+                    if (!mpr::isOblique(spec.plane)) {
+                        c.reconPlane = int(spec.plane);
+                        c.reconMode = int(spec.mode);
+                        c.reconThickness = spec.thickness;
+                    }
+                }
+            } else if (!v->series()->seriesUid.contains(QLatin1Char(':'))) {   // mapas calculados ficam de fora
+                c.series = v->series();
+            }
+            if (c.series && keepWindows && v->windowAdjusted() && v->windowWidth() > 0) {
+                c.hasWindow = true;
+                c.windowCenter = v->windowCenter();
+                c.windowWidth = v->windowWidth();
+            }
+        }
+        cells.push_back(c);
+    }
+    return cells;
+}
+
+int MainWindow::saveLayoutAs(const QString& nameIn, bool autoApply, const QString& modality, const QString& studyTerms,
+                             bool keepWindows)
 {
     const StudyPtr st = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
     if (!st)
         return -1;
     const int rows = m_maximized ? m_savedRows : m_rows, cols = m_maximized ? m_savedCols : m_cols;
-    std::vector<SeriesPtr> series;
-    for (int i = 0; i < rows * cols && i < m_viewports.size(); ++i)
-        series.push_back(m_viewports[i]->study() == st ? m_viewports[i]->series() : nullptr);
     const QString name = nameIn.trimmed().isEmpty() ? QStringLiteral("Layout %1 × %2").arg(rows).arg(cols) : nameIn.trimmed();
-    ViewProtocol p = protocol::fromScreen(name, *st, rows, cols, series);
+    ViewProtocol p = protocol::fromScreen(name, *st, rows, cols, screenCells(st, keepWindows));
     p.autoApply = autoApply;
+    if (!modality.isNull())
+        p.modality = modality.trimmed().toUpper();
+    if (!studyTerms.isNull())
+        p.studyTerms = studyTerms.trimmed();
     auto& list = appSettings().viewProtocols;
     int index = -1;
     for (int i = 0; i < int(list.size()); ++i)
@@ -3785,42 +3859,81 @@ int MainWindow::saveLayoutAs(const QString& nameIn, bool autoApply)
     return index;
 }
 
+std::function<bool(QDialog&)> MainWindow::s_saveProtocolHook;
+
 void MainWindow::saveLayoutDialog()
 {
+    const QString title = QStringLiteral("Salvar a tela como protocolo de visualização");
     if (m_studies.empty()) {
-        QMessageBox::information(this, QStringLiteral("Salvar layout"), QStringLiteral("Abra um exame e distribua as séries nos quadros primeiro."));
+        QMessageBox::information(this, title, QStringLiteral("Abra um exame e distribua as séries nos quadros primeiro."));
         return;
     }
     const StudyPtr st = m_active && m_active->study() ? m_active->study() : m_studies.front();
+    const bool ct = st->modalities.contains(QStringLiteral("CT"));
+    const int rows = m_maximized ? m_savedRows : m_rows, cols = m_maximized ? m_savedCols : m_cols;
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("Salvar layout"));
+    dlg.setObjectName(QStringLiteral("salvarProtocolo"));
+    dlg.setWindowTitle(title);
     auto* form = new QFormLayout(&dlg);
-    auto* name = new QLineEdit(st->studyDescription.trimmed().isEmpty() ? QStringLiteral("Meu layout") : st->studyDescription.trimmed());
+    auto* name = new QLineEdit(st->studyDescription.trimmed().isEmpty() ? QStringLiteral("Meu protocolo") : st->studyDescription.trimmed());
     name->setObjectName(QStringLiteral("nomeLayout"));
-    auto* aut = new QCheckBox(QStringLiteral("Abrir sozinho nos exames do mesmo tipo (modalidade e descrição parecidas)"));
+    const ViewProtocol base = protocol::fromScreen(QString(), *st, rows, cols, screenCells(st, true));
+    auto* modality = new QLineEdit(base.modality);
+    modality->setObjectName(QStringLiteral("modalidade"));
+    modality->setToolTip(QStringLiteral("CT, MR... Vazio = qualquer modalidade"));
+    auto* terms = new QLineEdit(base.studyTerms);
+    terms->setObjectName(QStringLiteral("termosEstudo"));
+    terms->setPlaceholderText(QStringLiteral("ex.: cranio;encefalo (vazio = qualquer exame da modalidade)"));
+    terms->setToolTip(QStringLiteral("Palavras da descrição do estudo ou da região, separadas por ponto e vírgula. "
+                                     "Basta uma aparecer para o exame ser do mesmo tipo."));
+    auto* aut = new QCheckBox(QStringLiteral("Aplicar sozinho ao abrir exames do mesmo tipo"));
+    aut->setObjectName(QStringLiteral("automatico"));
     aut->setChecked(true);
-    auto* info = new QLabel(QStringLiteral("Guarda a grade (%1 × %2) e qual série vai em cada quadro, pela descrição e pelo plano. "
-                                           "Para usar em outro exame: Layout › Layouts salvos.")
-                                .arg(m_maximized ? m_savedRows : m_rows).arg(m_maximized ? m_savedCols : m_cols));
-    info->setWordWrap(true);
+    auto* windows = new QCheckBox(QStringLiteral("Guardar a janela ajustada de cada quadro"));
+    windows->setObjectName(QStringLiteral("guardarJanela"));
+    windows->setToolTip(QStringLiteral("Recomendado na TC (unidades Hounsfield). Na RM a janela varia de um exame para outro."));
+    windows->setChecked(ct);
+    auto* preview = new QLabel;
+    preview->setObjectName(QStringLiteral("resumoQuadros"));
+    preview->setWordWrap(true);
+    preview->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto updatePreview = [this, st, rows, cols, windows, preview]() {
+        const ViewProtocol p = protocol::fromScreen(QString(), *st, rows, cols, screenCells(st, windows->isChecked()));
+        QStringList lines;
+        for (size_t i = 0; i < p.cells.size(); ++i)
+            lines << QStringLiteral("%1. %2").arg(i + 1).arg(p.cells[i].seriesTerms.isEmpty() && p.cells[i].plane.isEmpty()
+                                                                ? QStringLiteral("(vazio: recebe outra série do exame)")
+                                                                : protocol::describeSlot(p.cells[i]));
+        preview->setText(QStringLiteral("Grade %1 × %2. Em cada quadro, a série de descrição igual ou parecida e do "
+                                        "mesmo plano; reconstruções são refeitas na série equivalente:\n")
+                             .arg(rows).arg(cols) + lines.join(QLatin1Char('\n')));
+    };
+    updatePreview();
+    connect(windows, &QCheckBox::toggled, &dlg, updatePreview);
     auto* box = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     form->addRow(QStringLiteral("Nome:"), name);
+    form->addRow(QStringLiteral("Modalidade:"), modality);
+    form->addRow(QStringLiteral("Tipo de exame:"), terms);
     form->addRow(aut);
-    form->addRow(info);
+    form->addRow(windows);
+    form->addRow(preview);
+    form->addRow(new QLabel(QStringLiteral("Para aplicar à mão: Protocolos › Aplicar protocolo ao exame. Para editar: "
+                                           "Protocolos › Protocolos de visualização.")));
     form->addRow(box);
     connect(box, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(box, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    if (dlg.exec() != QDialog::Accepted)
+    const bool ok = s_saveProtocolHook ? s_saveProtocolHook(dlg) : dlg.exec() == QDialog::Accepted;
+    if (!ok)
         return;
     const auto& list = appSettings().viewProtocols;
     for (const ViewProtocol& p : list)
         if (p.name.compare(name->text().trimmed(), Qt::CaseInsensitive) == 0
-            && QMessageBox::question(this, QStringLiteral("Salvar layout"),
-                                     QStringLiteral("Já existe um layout chamado \"%1\". Substituir?").arg(p.name))
+            && QMessageBox::question(this, title, QStringLiteral("Já existe um protocolo chamado \"%1\". Substituir?").arg(p.name))
                    != QMessageBox::Yes)
             return;
-    if (saveLayoutAs(name->text(), aut->isChecked()) >= 0)
-        statusBar()->showMessage(QStringLiteral("Layout \"%1\" salvo").arg(name->text().trimmed()), 5000);
+    if (saveLayoutAs(name->text(), aut->isChecked(), modality->text(), terms->text(), windows->isChecked()) >= 0)
+        statusBar()->showMessage(QStringLiteral("Protocolo \"%1\" salvo: será aplicado aos exames do mesmo tipo")
+                                     .arg(name->text().trimmed()), 6000);
 }
 
 QStringList MainWindow::studyFilesForExport(bool activeSeriesOnly) const

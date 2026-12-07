@@ -19,6 +19,9 @@
 #include <QPushButton>
 #include <QImageReader>
 #include <QCheckBox>
+#include <QDialog>
+#include <QLabel>
+#include <QLineEdit>
 #include <QComboBox>
 #include <QSlider>
 #include <QToolButton>
@@ -726,6 +729,110 @@ private slots:
     }
 
     // MPR numa janela própria: a janela principal fica como estava; um segundo MPR reaproveita a janela
+    // Tela salva como protocolo (reconstrução coronal MIP e janela) e reaplicada
+    void protocolFromScreen()
+    {
+        appSettings().autoViewProtocol = false;
+        auto& protos = appSettings().viewProtocols;   // sem sobra de uma execução anterior (pediria para substituir)
+        protos.erase(std::remove_if(protos.begin(), protos.end(),
+                                    [](const ViewProtocol& p) { return p.name == QStringLiteral("Abdome com coronal"); }),
+                     protos.end());
+        struct Cleanup {
+            size_t size;
+            ~Cleanup()
+            {
+                appSettings().autoViewProtocol = false;
+                appSettings().viewProtocols.resize(std::min(size, appSettings().viewProtocols.size()));
+                appSettings().save();
+                MainWindow::s_saveProtocolHook = nullptr;
+            }
+        } cleanup{protos.size()};
+        MainWindow w;
+        w.resize(1000, 500);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("reta"))});
+        QVERIFY(loaded.wait(20000));
+        w.chooseLayout(1, 2);
+        auto vps = w.visibleViewports();
+        QCOMPARE(vps.size(), 2);
+        const SeriesPtr original = vps[0]->series();
+        QVERIFY(original);
+        vps[1]->setSeries(vps[0]->study(), original);
+        vps[0]->setWindow(40, 400);
+        QTest::mouseClick(vps[1], Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        QCOMPARE(w.activeViewport(), vps[1]);
+        QSignalSpy ready(&w, &MainWindow::mprReady);
+        w.setReconPlane(int(mpr::Plane::Coronal));
+        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 20000);
+        w.setSlab(int(mpr::Mode::Mip), 10);
+        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 2, 20000);
+
+        bool previewOk = false, windowDefault = false;
+        MainWindow::s_saveProtocolHook = [&](QDialog& dlg) {
+            dlg.findChild<QLineEdit*>(QStringLiteral("nomeLayout"))->setText(QStringLiteral("Abdome com coronal"));
+            dlg.findChild<QLineEdit*>(QStringLiteral("termosEstudo"))->setText(QStringLiteral("abdome"));
+            windowDefault = dlg.findChild<QCheckBox*>(QStringLiteral("guardarJanela"))->isChecked();   // TC: ligado
+            const QString t = dlg.findChild<QLabel*>(QStringLiteral("resumoQuadros"))->text();
+            previewOk = t.contains(QStringLiteral("reconstrução coronal MIP 10 mm")) && t.contains(QStringLiteral("janela 40/400"));
+            return true;
+        };
+        const size_t before = appSettings().viewProtocols.size();
+        w.saveLayoutDialog();
+        MainWindow::s_saveProtocolHook = nullptr;
+        QVERIFY(windowDefault);
+        QVERIFY(previewOk);
+        QCOMPARE(appSettings().viewProtocols.size(), before + 1);
+        const int idx = int(before);
+        const ViewProtocol p = appSettings().viewProtocols[size_t(idx)];
+        QCOMPARE(p.rows * p.cols, 2);
+        QCOMPARE(p.cells[0].seriesTerms, QStringLiteral("Abdome axial"));
+        QCOMPARE(p.studyTerms, QStringLiteral("abdome"));
+        QCOMPARE(p.modality, QStringLiteral("CT"));
+        QVERIFY(p.cells[0].hasWindow);
+        QCOMPARE(p.cells[0].windowWidth, 400.0);
+        QCOMPARE(p.cells[1].reconPlane, int(mpr::Plane::Coronal));
+        QCOMPARE(p.cells[1].reconMode, int(mpr::Mode::Mip));
+        QCOMPARE(p.cells[1].reconThickness, 10.0);
+        QCOMPARE(p.cells[1].repeatOf, -1);
+
+        // outra distribuição e de novo o protocolo: grade, série, janela e reconstrução voltam
+        w.chooseLayout(1, 1);
+        w.visibleViewports()[0]->setWindow(300, 1500);
+        QVERIFY(w.applyViewProtocol(idx));
+        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 3, 20000);
+        vps = w.visibleViewports();
+        QCOMPARE(vps.size(), 2);
+        QCOMPARE(vps[0]->series(), original);
+        QCOMPARE(vps[0]->windowCenter(), 40.0);
+        QCOMPARE(vps[0]->windowWidth(), 400.0);
+        mpr::Spec spec;
+        QVERIFY(mpr::parseSeries(vps[1]->series(), &spec));
+        QCOMPARE(spec.plane, mpr::Plane::Coronal);
+        QCOMPARE(spec.mode, mpr::Mode::Mip);
+        QCOMPARE(spec.thickness, 10.0);
+
+        // exame do mesmo tipo aberto depois (série única): o protocolo é aplicado sozinho por ter reconstrução
+        appSettings().autoViewProtocol = true;
+        studylayout::remove(QStringLiteral("1.2.826.0.1.99.50"));
+        {
+            MainWindow w2;
+            w2.resize(1000, 500);
+            w2.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w2));
+            QSignalSpy ready2(&w2, &MainWindow::mprReady);
+            QSignalSpy loaded2(&w2, &MainWindow::loadFinished);
+            w2.loadPaths({m_dir.filePath(QStringLiteral("reta"))});
+            QVERIFY(loaded2.wait(20000));
+            QTRY_VERIFY_WITH_TIMEOUT(ready2.count() >= 1, 20000);
+            const auto v2 = w2.visibleViewports();
+            QCOMPARE(v2.size(), 2);
+            QVERIFY(mpr::parseSeries(v2[1]->series(), &spec));
+            QCOMPARE(spec.plane, mpr::Plane::Coronal);
+        }
+    }
+
     void separateWindow()
     {
         appSettings().mprSeparateWindow = true;

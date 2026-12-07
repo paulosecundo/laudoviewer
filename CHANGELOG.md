@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.32.0] — 2026-12-07
+
+- **Salvar a tela como protocolo de visualização** (`Ctrl+Alt+L` ou *Protocolos › Salvar a tela como protocolo...*):
+  grade, série de cada quadro, reconstruções (plano, MIP/MinIP/média e espessura) e, na TC, a janela de cada quadro,
+  repetidas ao abrir exames do mesmo tipo. O diálogo mostra o que vai em cada quadro e permite ajustar a modalidade
+  e o tipo de exame.
+- **Replicação mais confiável em outros exames:** as séries são achadas por descrição parecida (ex.: "AX T2 FSE 4mm"
+  → "T2 TSE TRA"), sem contar plano, espessura e números, com peso maior para T1/T2/FLAIR/DWI/pós/fases; o tipo de
+  exame é gravado por palavras-chave (ex.: "cranio") em vez da descrição inteira. Protocolo com reconstruções vale
+  também para TC com uma série só; em empate, vale o protocolo mais recente.
+
 ## [0.31.1] — 2026-12-07
 
 - **Rolagem sincronizada mais fluida:** cada quadro pré-carrega a própria série (antes, abrir uma série cancelava o
