@@ -48,6 +48,8 @@ ptbr.LicenseNotAccepted=&Não concordo
 
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDescription: "Atalhos:"
+; Só na instalação para todos os usuários (administrador): libera o recebimento de exames (C-MOVE do PACS)
+Name: "firewall"; Description: "Liberar o recebimento de exames do PACS no Firewall do Windows (C-MOVE)"; GroupDescription: "Rede:"; Check: IsAdminInstallMode
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -59,7 +61,12 @@ Name: "{autoprograms}\Aviso de uso do LaudoViewer"; Filename: "{app}\aviso-de-us
 Name: "{autodesktop}\LaudoViewer"; Filename: "{app}\LaudoViewer.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LaudoViewer DICOM"""; Flags: runhidden; Tasks: firewall
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LaudoViewer DICOM"" dir=in action=allow protocol=TCP program=""{app}\LaudoViewer.exe"" profile=domain,private enable=yes"; Flags: runhidden; Tasks: firewall
 Filename: "{app}\LaudoViewer.exe"; Description: "Abrir o LaudoViewer"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LaudoViewer DICOM"""; Flags: runhidden; RunOnceId: "RemoverFirewall"; Tasks: firewall
 
 [Code]
 var

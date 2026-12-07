@@ -1,4 +1,5 @@
 #pragma once
+#include <QMutex>
 #include <QSemaphore>
 #include <QString>
 #include <QStringList>
@@ -42,6 +43,17 @@ std::vector<StudyRow> findPriorStudies(const QString& localAe, const DicomNode& 
 // Sintaxes de transferência aceitas no recebimento (só as que o programa consegue abrir).
 QStringList acceptedTransferSyntaxes();
 
+// Endereços IPv4 deste computador na rede local (para cadastrar a estação no PACS)
+QStringList localAddresses();
+
+// Diagnóstico de um C-MOVE que falhou, pelo que o servidor de recebimento viu durante o download:
+// conexões vindas do PACS, imagens gravadas e falhas ao gravar
+struct ReceiverStats {
+    int associations = 0, stored = 0, storeFailures = 0;
+    QString lastStoreError;
+};
+QString moveDiagnosis(const ReceiverStats& before, const ReceiverStats& after, const QString& localAe, int port);
+
 } // namespace dicomnet
 
 // Servidor de recebimento (C-STORE SCP + C-ECHO). Grava cada imagem recebida no banco local.
@@ -57,6 +69,7 @@ public:
     bool isListening() const { return isRunning() && m_listening; }
     QString aeTitle() const { return m_ae; }
     int port() const { return m_port; }
+    dicomnet::ReceiverStats stats() const;   // contadores desde que o programa abriu
 
 signals:
     void instanceStored(const QString& studyUid, const QString& patientName);
@@ -74,5 +87,8 @@ private:
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_listening{false};
     QSemaphore m_started;
+    std::atomic<int> m_associations{0}, m_stored{0}, m_storeFailures{0};
+    mutable QMutex m_errorMutex;
+    QString m_lastStoreError;
     QString m_startError;
 };

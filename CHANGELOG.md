@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.30.1] — 2026-12-07
+
+- **Erros ao baixar do PACS explicados:** em vez de "status 0xb000 (N falhas)", a mensagem diz onde parou: o PACS não
+  conseguiu se conectar de volta (com o IP e a porta desta estação para cadastrar no PACS), conectou mas não enviou
+  imagens, ou as imagens chegaram e não puderam ser gravadas; no C-GET, sugere C-MOVE.
+- **Instalador:** tarefa opcional que libera o recebimento de exames no Firewall do Windows (instalação como
+  administrador).
+
 ## [0.30.0] — 2026-12-05
 
 - **Exportar vídeo** (`Ctrl+Alt+E`): o cine do quadro ativo como está na tela, em **MP4 (H.264)**, **GIF animado** ou

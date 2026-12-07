@@ -32,6 +32,11 @@ Use os nomes que a TI indicar: AE Title diferencia maiúsculas e minúsculas em 
 
 ## 3. Liberar a porta no Firewall do Windows (para C-MOVE e recebimento)
 
+Na instalação **para todos os usuários** (como administrador), marque a tarefa **"Liberar o recebimento de exames do
+PACS no Firewall do Windows"**: o instalador cria a regra para o LaudoViewer nas redes privadas e de domínio. Se a rede
+do serviço estiver classificada como **Pública** no Windows, a regra não vale: peça à TI para classificá-la como
+privada/domínio ou para criar a regra também no perfil público.
+
 Na primeira vez que o recebimento é ligado, o Windows pergunta se o LaudoViewer pode receber conexões: marque
 **Redes privadas / de domínio** e permita. Se a pergunta não aparecer, crie a regra manualmente (Prompt de Comando
 como administrador):
@@ -62,7 +67,10 @@ um CD externo importado que precisa ir para o PACS do hospital). O PACS precisa 
 | "Falha ao conectar ... Connection refused" | IP ou porta errados, PACS desligado ou firewall da rede |
 | "Association Rejected" | o PACS não reconhece o AE Title desta estação (peça o cadastro) |
 | "O PACS não conhece o destino LAUDOVIEWER" | C-MOVE sem esta estação cadastrada no PACS. Peça o cadastro ou use C-GET |
-| Baixou 0 imagens com C-MOVE | o PACS tenta entregar e não consegue: firewall do Windows, IP cadastrado errado (mudou o IP do computador?) |
+| "O PACS não conseguiu se conectar a este computador..." ou "status 0xb000 / 0xa702 com N falhas" e 0 recebidas | C-MOVE: o PACS achou o exame mas não consegue abrir a conexão de volta. Confira no cadastro do PACS o AE, o **IP** (a mensagem mostra o deste computador) e a **porta** desta estação; libere a porta no Firewall do Windows; ou use **C-GET** |
+| "O PACS se conectou a este computador, mas não enviou imagens" | o PACS chama outro AE Title ou usa uma compressão não aceita |
+| "As imagens chegaram, mas N não puderam ser gravadas" | disco cheio ou pasta da biblioteca sem permissão de escrita |
+| C-GET com falhas e 0 recebidas | o PACS não entrega pela mesma conexão: use C-MOVE com esta estação cadastrada |
 | "Não foi possível abrir a porta 11112" | outro programa (outro visualizador) já usa a porta: escolha outra e avise a TI |
 | Exame chega incompleto | o PACS usa uma compressão que o programa não abre (ex.: HTJ2K com DCMTK antigo). JPEG 2000 comum é aceito desde a v0.10. Peça ao PACS para enviar sem compressão ou em JPEG 2000/JPEG sem perda |
 | Envio ao PACS de exame em JPEG 2000 recusado | o destino não aceita JPEG 2000 e o programa não recomprime: peça à TI para aceitar a sintaxe ou envie a partir do original |

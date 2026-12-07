@@ -1,4 +1,6 @@
 #include "DicomNetwork.h"
+#include <QNetworkInterface>
+#include <QHostAddress>
 #include "Jpeg2000.h"
 #include "DicomUtils.h"
 
@@ -191,6 +193,8 @@ public:
     dicomnet::RetrieveProgress* progress = nullptr;
     QString source;
     bool cancelSent = false;
+    int storeFailures = 0;
+    QString lastStoreError;
 
     void track(T_ASC_PresentationContextID pc, RetrieveResponse* r)
     {
@@ -223,8 +227,13 @@ public:
     {
         cont = OFTrue;
         status = STATUS_STORE_Refused_OutOfResources;
-        if (ds && db && !db->storeDataset(ds, source).isEmpty())
+        QString err;
+        if (ds && db && !db->storeDataset(ds, source, &err).isEmpty()) {
             status = STATUS_Success;
+        } else {
+            ++storeFailures;
+            lastStoreError = err.isEmpty() ? QStringLiteral("falha ao gravar no banco") : err;
+        }
         delete ds;
         return EC_Normal;
     }
@@ -267,10 +276,11 @@ bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, cons
     const OFCondition c = node.useGet ? scu.sendCGETRequest(pc, &keys, &responses)
                                       : scu.sendMOVERequest(pc, ofs(localAe), &keys, &responses);
     Uint16 finalStatus = 0;
-    int failed = 0;
+    int failed = 0, completed = 0;
     for (RetrieveResponse* r : responses) {
         finalStatus = r->m_status;
         failed = r->m_numberOfFailedSubops;
+        completed = r->m_numberOfCompletedSubops;
         delete r;
     }
     scu.releaseAssociation();
@@ -286,9 +296,30 @@ bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, cons
             else if (finalStatus == STATUS_MOVE_Failed_MoveDestinationUnknown)
                 *error = QStringLiteral("O PACS não conhece o destino %1. Cadastre esta estação (AE, IP e porta) no PACS "
                                         "ou use C-GET.").arg(localAe);
-            else
-                *error = QStringLiteral("O PACS respondeu com status 0x%1 (%2 falhas)")
-                             .arg(finalStatus, 4, 16, QLatin1Char('0')).arg(failed);
+            else {
+                const QString code = QStringLiteral("status 0x%1, %2 falha(s), %3 recebida(s)")
+                                         .arg(finalStatus, 4, 16, QLatin1Char('0'))
+                                         .arg(failed)
+                                         .arg(completed);
+                if (scu.storeFailures > 0)
+                    *error = QStringLiteral("As imagens chegaram, mas %1 não puderam ser gravadas neste computador (%2). "
+                                            "Confira o espaço em disco e a pasta da biblioteca. (%3)")
+                                 .arg(scu.storeFailures)
+                                 .arg(scu.lastStoreError, code);
+                else if (failed > 0 && node.useGet)
+                    *error = QStringLiteral("O PACS achou o exame, mas não conseguiu enviar as imagens pela conexão do "
+                                            "C-GET. Alguns PACS só entregam por C-MOVE: desmarque \"C-GET\" no cadastro "
+                                            "e peça à TI o cadastro desta estação (AE %1). (%2)")
+                                 .arg(localAe, code);
+                else if (failed > 0)
+                    *error = QStringLiteral("O PACS achou o exame, mas não conseguiu entregar as imagens nesta estação "
+                                            "(AE %1). No C-MOVE o PACS abre uma conexão de volta para este computador: "
+                                            "confira no PACS o AE, o IP e a porta desta estação e o Firewall do Windows, "
+                                            "ou marque \"C-GET\" no cadastro do PACS. (%2)")
+                                 .arg(localAe, code);
+                else
+                    *error = QStringLiteral("O PACS respondeu com %1").arg(code);
+            }
         }
         return finalStatus == 0xB000 && failed == 0; // aviso sem falhas também vale
     }
@@ -419,15 +450,25 @@ public:
                 m_studies.insert(study);
                 ++m_count;
                 m_caller = caller;
+                ++m_owner->m_stored;
                 emit m_owner->instanceStored(study, formatPersonName(getString(ds, DCM_PatientName, cs)));
             } else {
                 status = STATUS_STORE_Refused_OutOfResources;
+                ++m_owner->m_storeFailures;
+                const QMutexLocker lock(&m_owner->m_errorMutex);
+                m_owner->m_lastStoreError = err.isEmpty() ? QStringLiteral("falha ao gravar no banco") : err;
             }
         }
         delete ds;
         if (c.good())
             c = sendSTOREResponse(info.presentationContextID, req, status);
         return c;
+    }
+
+    void notifyAssociationRequest(const T_ASC_Parameters& params, DcmSCPActionType& desiredAction) override
+    {
+        ++m_owner->m_associations;
+        DcmSCP::notifyAssociationRequest(params, desiredAction);
     }
 
     void notifyAssociationTermination() override
@@ -450,6 +491,53 @@ private:
 };
 
 StoreServer::StoreServer(StudyDatabase* db, QObject* parent) : QThread(parent), m_db(db) {}
+
+dicomnet::ReceiverStats StoreServer::stats() const
+{
+    dicomnet::ReceiverStats s;
+    s.associations = m_associations.load();
+    s.stored = m_stored.load();
+    s.storeFailures = m_storeFailures.load();
+    const QMutexLocker lock(&m_errorMutex);
+    s.lastStoreError = m_lastStoreError;
+    return s;
+}
+
+QStringList dicomnet::localAddresses()
+{
+    QStringList out;
+    for (const QHostAddress& a : QNetworkInterface::allAddresses())
+        if (a.protocol() == QAbstractSocket::IPv4Protocol && !a.isLoopback() && !a.isLinkLocal())
+            out << a.toString();
+    return out;
+}
+
+QString dicomnet::moveDiagnosis(const ReceiverStats& before, const ReceiverStats& after, const QString& localAe, int port)
+{
+    const int conns = after.associations - before.associations;
+    const int stored = after.stored - before.stored;
+    const int failed = after.storeFailures - before.storeFailures;
+    if (failed > 0)
+        return QStringLiteral("As imagens chegaram, mas %1 não puderam ser gravadas neste computador (%2). Confira o "
+                              "espaço em disco e a pasta da biblioteca em Configurações.")
+            .arg(failed)
+            .arg(after.lastStoreError);
+    if (conns == 0) {
+        const QStringList ips = localAddresses();
+        return QStringLiteral("O PACS não conseguiu se conectar a este computador para entregar as imagens. No C-MOVE "
+                              "é o PACS que abre a conexão de volta: confira no cadastro do PACS o destino %1 com o IP "
+                              "%2 e a porta %3, e libere a porta %3 no Firewall do Windows. Alternativa: marque "
+                              "\"C-GET\" no cadastro do PACS (Configurações › Banco e rede), que não precisa disso.")
+            .arg(localAe, ips.isEmpty() ? QStringLiteral("deste computador") : ips.join(QStringLiteral(" ou ")))
+            .arg(port);
+    }
+    if (stored == 0)
+        return QStringLiteral("O PACS se conectou a este computador, mas não enviou imagens: provavelmente usa uma "
+                              "compressão que o programa não aceita, ou chamou outro AE Title (configurado aqui: %1). "
+                              "Peça à TI para enviar sem compressão ou em JPEG/JPEG 2000 sem perda.")
+            .arg(localAe);
+    return QString();
+}
 
 StoreServer::~StoreServer()
 {

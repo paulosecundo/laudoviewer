@@ -765,7 +765,9 @@ void StudyBrowser::retrieveSelected(bool openAfter)
             emit openStudyRequested(m_db->studyFiles(r.first.first()));
     });
     StudyDatabase* db = m_db;
-    watcher->setFuture(QtConcurrent::run([ae, node, uids, db, progress]() {
+    StoreServer* server = node.useGet ? nullptr : m_server;
+    const int port = appSettings().localPort;
+    watcher->setFuture(QtConcurrent::run([ae, node, uids, db, progress, server, port]() {
         QStringList done;
         QString error;
         for (const QString& uid : uids) {
@@ -773,10 +775,17 @@ void StudyBrowser::retrieveSelected(bool openAfter)
             progress->completed = 0;
             progress->remaining = -1;
             progress->failed = 0;
-            if (dicomnet::retrieveStudy(ae, node, uid, db, progress.get(), &err))
+            const dicomnet::ReceiverStats before = server ? server->stats() : dicomnet::ReceiverStats{};
+            if (dicomnet::retrieveStudy(ae, node, uid, db, progress.get(), &err)) {
                 done << uid;
-            else
-                error = err;
+            } else {
+                // C-MOVE: o que o recebimento viu diz onde parou (conexão, gravação ou compressão)
+                const QString why = server && err != QStringLiteral("Cancelado")
+                                        ? dicomnet::moveDiagnosis(before, server->stats(), ae, port)
+                                        : QString();
+                const QString code = err.section(QStringLiteral(" (status"), 1);
+                error = why.isEmpty() ? err : why + (code.isEmpty() ? QString() : QStringLiteral(" (status") + code);
+            }
         }
         db->releaseThreadConnection();
         return Out(done, error);

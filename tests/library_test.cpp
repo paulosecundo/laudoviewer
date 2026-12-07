@@ -319,6 +319,20 @@ private slots:
         QCOMPARE(int(studies[0]->series.size()), 2);
     }
 
+    void moveDiagnosisTexts()
+    {
+        dicomnet::ReceiverStats a, b;
+        b.associations = 1;
+        b.storeFailures = 3;
+        b.lastStoreError = QStringLiteral("disco cheio");
+        QVERIFY(dicomnet::moveDiagnosis(a, b, QStringLiteral("AE"), 104).contains(QStringLiteral("3 não puderam ser gravadas neste computador (disco cheio)")));
+        b.storeFailures = 0;
+        QVERIFY(dicomnet::moveDiagnosis(a, b, QStringLiteral("AE"), 104).contains(QStringLiteral("não enviou imagens")));
+        b.stored = 4;
+        QVERIFY(dicomnet::moveDiagnosis(a, b, QStringLiteral("AE"), 104).isEmpty());
+        QVERIFY(dicomnet::moveDiagnosis(a, a, QStringLiteral("AE"), 104).contains(QStringLiteral("a porta 104")));
+    }
+
     void storeServer()
     {
         const QString lib = m_tmp.filePath(QStringLiteral("recebidos"));
@@ -337,6 +351,7 @@ private slots:
 
         DicomNode self{QStringLiteral("eu"), QStringLiteral("LAUDOTESTE"), QStringLiteral("127.0.0.1"), port, false};
         QVERIFY2(dicomnet::echo(QStringLiteral("TESTE"), self, &err), qPrintable(err));
+        QCOMPARE(server.stats().associations, 1);   // a conexão do eco foi contada
 
         if (!hasTool("storescu"))
             QSKIP("storescu (DCMTK) não instalado");
@@ -406,6 +421,19 @@ private slots:
             QVERIFY(!dicomnet::retrieveStudy(QStringLiteral("DESCONHECIDO"), node, QString::fromLatin1(kStudyB), &db,
                                              nullptr, &err));
             QVERIFY2(err.contains(QStringLiteral("DESCONHECIDO")), qPrintable(err));
+
+            // Estação cadastrada no PACS, mas nada escutando na porta (firewall, IP ou porta errados):
+            // as imagens falham e a mensagem explica a conexão de volta
+            const dicomnet::ReceiverStats before = server.stats();
+            QVERIFY(!dicomnet::retrieveStudy(QStringLiteral("LAUDOTESTE"), node, QString::fromLatin1(kStudyB), &db,
+                                             nullptr, &err));
+            QVERIFY2(err.contains(QStringLiteral("conexão de volta")) && err.contains(QStringLiteral("2 falha(s)")),
+                     qPrintable(err));
+            qInfo().noquote() << err;
+            const QString why = dicomnet::moveDiagnosis(before, server.stats(), QStringLiteral("LAUDOTESTE"), myPort);
+            QVERIFY2(why.startsWith(QStringLiteral("O PACS não conseguiu se conectar a este computador")) &&
+                         why.contains(QString::number(myPort)),
+                     qPrintable(why));
         }
 
         // --- Baixar com C-GET (mesma conexão, sem servidor)

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.30.0 LANGUAGES C CXX)
+project(LaudoViewer VERSION 0.30.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +8,7 @@ set(CMAKE_AUTOMOC ON)
 
 option(LAUDO_BUILD_TESTS "Compila o teste de interface (Qt Test)" ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Sql OpenGL)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Sql OpenGL Network)
 find_package(DCMTK CONFIG REQUIRED)
 find_package(OpenJPEG CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -77,7 +77,7 @@ endif()
 # Biblioteca interna: usada pelo executável e pelos testes
 add_library(laudo_core STATIC ${CORE_SOURCES})
 target_include_directories(laudo_core PUBLIC src)
-target_link_libraries(laudo_core PUBLIC laudo_license Qt6::Widgets Qt6::Concurrent Qt6::Sql Qt6::OpenGL DCMTK::DCMTK openjp2 ZLIB::ZLIB)
+target_link_libraries(laudo_core PUBLIC laudo_license Qt6::Widgets Qt6::Concurrent Qt6::Sql Qt6::OpenGL Qt6::Network DCMTK::DCMTK openjp2 ZLIB::ZLIB)
 target_include_directories(laudo_core PRIVATE ${OPENJPEG_INCLUDE_DIRS})
 if(WIN32)
     # MP4 (H.264) pelo Media Foundation do Windows
