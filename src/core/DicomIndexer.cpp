@@ -1,4 +1,6 @@
 #include "DicomIndexer.h"
+#include "SeriesSplit.h"
+#include <QLocale>
 #include <QElapsedTimer>
 #include "ZipArchive.h"
 #include "EnhancedFrames.h"
@@ -222,6 +224,13 @@ IndexResult DicomIndexer::index(const NextFileFn& next, std::atomic<int>* progre
         ref.bValue = mrmeta::bValue(ds);
         ref.acquisitionTime = mrmeta::acquisitionSeconds(ds);
         ref.temporalIndex = mrmeta::temporalPosition(ds);
+        {
+            double te = -1;
+            if (getDouble(ds, DCM_EchoTime, te) && te >= 0)
+                ref.echoTime = te;
+        }
+        ref.imageType = getString(ds, DCM_ImageType).toUpper();
+        ref.hasOrientation = readOrientation(ds, ref.rowDir, ref.colDir);
         ref.laterality = getString(ds, DCM_ImageLaterality);
         if (ref.laterality.isEmpty())
             ref.laterality = getString(ds, DCM_Laterality);
@@ -268,6 +277,13 @@ IndexResult DicomIndexer::index(const NextFileFn& next, std::atomic<int>* progre
                     fr.bValue = fi.bValue;
                 if (fi.temporalIndex > 0)
                     fr.temporalIndex = fi.temporalIndex;
+                if (fi.echoTime >= 0)
+                    fr.echoTime = fi.echoTime;
+                if (fi.hasOrientation) {
+                    fr.hasOrientation = true;
+                    fr.rowDir = fi.rowDir;
+                    fr.colDir = fi.colDir;
+                }
                 if (fi.hasPosition) {
                     fr.hasPosition = true;
                     fr.position = fi.position;
@@ -338,18 +354,30 @@ void DicomIndexer::splitRepeatedPositions(StudyInfo& study)
             for (size_t k = 0; k < perPos; ++k)
                 groups[k].push_back(s->images[idx[k]]);
         }
-        // Rótulos: valor de b se os grupos diferirem nele; senão, fase
-        std::vector<double> bs;
-        for (const auto& g : groups)
+        // Rótulos: valor de b se os grupos diferirem nele; senão, tipo de imagem (em fase / fora de fase, água /
+        // gordura), TE ou fase
+        std::vector<double> bs, tes;
+        QStringList types;
+        for (const auto& g : groups) {
             bs.push_back(g.front().bValue);
+            tes.push_back(g.front().echoTime);
+            types << seriessplit::imageTypeLabel(g.front().imageType);
+        }
         const bool byB = std::any_of(bs.begin(), bs.end(), [&](double b) { return b != bs.front(); });
+        const bool byType = !types.contains(QString()) && QSet<QString>(types.begin(), types.end()).size() == types.size();
+        std::set<long long> teKeys;
+        for (double t : tes)
+            teKeys.insert(t >= 0 ? std::llround(t * 100) : -1);
+        const bool byTe = !teKeys.count(-1) && teKeys.size() == tes.size();
         QHash<QString, int> repeats;
         for (size_t k = 0; k < perPos; ++k) {
             auto sub = std::make_shared<SeriesInfo>(*s);
             sub->images = groups[k];
             sub->seriesUid = QStringLiteral("%1.g%2").arg(s->seriesUid).arg(k + 1);
-            QString label = byB ? QStringLiteral("b = %1").arg(groups[k].front().bValue, 0, 'g', 6)
-                                : QStringLiteral("fase %1").arg(k + 1);
+            QString label = byB      ? QStringLiteral("b = %1").arg(groups[k].front().bValue, 0, 'g', 6)
+                            : byType ? types[int(k)]
+                            : byTe   ? QStringLiteral("TE %1 ms").arg(QLocale(QLocale::Portuguese, QLocale::Brazil).toString(tes[k], 'g', 4))
+                                     : QStringLiteral("fase %1").arg(k + 1);
             const int n = ++repeats[label];
             if (n > 1)
                 label += QStringLiteral(" (%1)").arg(n);

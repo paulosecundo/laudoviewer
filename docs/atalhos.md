@@ -212,12 +212,24 @@ direito ou `Shift+B` de novo encerra; `Shift+O` volta ao plano original e `Shift
 | `Ctrl+Shift+C` | **curva de realce** da última elipse ou retângulo da imagem, em todas as fases do dinâmico |
 | `Ctrl+Shift+S` | **subtração automática**: cada fase do dinâmico menos a primeira |
 | `Ctrl+Shift+D` | **mapas coloridos** do dinâmico: pico, wash-in, washout e tipo de curva |
+| `Ctrl+F5` | **separar sequências** agrupadas na série do quadro ativo (veja abaixo) |
+
+**Separar sequências (`Ctrl+F5`, *Reconstrução › Separar sequências da série*):** quando várias sequências vêm
+numa série só (difusão com vários valores de b, em fase / fora de fase, Dixon água/gordura, multieco, dinâmico,
+localizador em 3 planos), cada uma vira uma série própria, entra na lista logo depois da original e abre num quadro
+**acrescentado ao layout aberto**: os quadros vazios são usados primeiro e depois a grade cresce (ex.: 1 quadro + 2
+sequências → 2 × 2), sem mexer nos quadros que já estavam na tela. O critério é escolhido sozinho, nesta ordem:
+plano de cada imagem, valor de b, tipo de imagem (em fase, fora de fase, água, gordura, ADC...), TE, fase dinâmica e,
+por último, a ordem das imagens na mesma posição (pelo horário). Para escolher outro, use *Reconstrução › Separar
+sequências por* (mostra só os critérios que separam a série, com o número de séries). Separar de novo reaproveita as
+mesmas séries. Nada é gravado: são as mesmas imagens, organizadas de outro jeito.
 
 **Mapa ADC:** abra qualquer série da difusão (b 0, b 1000...). O programa procura no exame as séries com os outros
 valores de b e os mesmos cortes, faz o ajuste por pixel com todos os valores de b e acrescenta "Mapa ADC" à lista de
 séries. A elipse no mapa mostra a média em ×10⁻⁶ mm²/s (ex.: 800 = 0,8 × 10⁻³ mm²/s). O fundo (sinal muito baixo no
 menor b) fica em zero. Difusões gravadas numa série só, com os valores de b misturados, são separadas
-automaticamente em "DWI (b = 0)", "DWI (b = 1000)"... O valor de b vem da tag padrão ou das tags próprias de Siemens,
+automaticamente em "DWI (b = 0)", "DWI (b = 1000)"... (com o mesmo número de imagens por posição; senão, use
+`Ctrl+F5`). Em fase / fora de fase gravadas juntas recebem esses nomes. O valor de b vem da tag padrão ou das tags próprias de Siemens,
 GE e Philips.
 
 **Curva de realce:** numa fase do dinâmico, desenhe uma elipse (ou retângulo) na lesão e pressione

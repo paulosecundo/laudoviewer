@@ -84,6 +84,7 @@
 #include <QScreen>
 #include <QInputDialog>
 #include "ShortcutDialog.h"
+#include "core/SeriesSplit.h"
 #include "ToolbarDialog.h"
 #include "ProtocolDialog.h"
 #include <QToolButton>
@@ -828,6 +829,87 @@ void MainWindow::setSlab(int mode, double thickness)
         replaceSeries(v, mpr::makeSeries(id, mpr::Plane::Original, mpr::Mode(mode), thickness));
         emit mprReady(true, {});
     });
+}
+
+int MainWindow::separateSequences(int criterion)
+{
+    Viewport* v = m_active;
+    const SeriesPtr src = v ? v->series() : nullptr;
+    const StudyPtr study = v ? v->study() : nullptr;
+    if (!src || !study) {
+        statusBar()->showMessage(QStringLiteral("Separar sequências: escolha um quadro com uma série."), 6000);
+        return 0;
+    }
+    if (src->seriesUid.contains(QLatin1Char(':'))) {
+        statusBar()->showMessage(QStringLiteral("Separar sequências: use a série original (não a reconstrução)."), 6000);
+        return 0;
+    }
+    seriessplit::Criterion used = seriessplit::Criterion::Auto;
+    std::vector<SeriesPtr> subs = seriessplit::split(*src, seriessplit::Criterion(criterion), &used);
+    if (subs.empty()) {
+        statusBar()->showMessage(QStringLiteral("Separar sequências: \"%1\" não tem sequências agrupadas (mesmo b, tipo, "
+                                                "TE e fase em todas as imagens).").arg(src->description), 8000);
+        return 0;
+    }
+    // Na lista de séries, logo depois da original; separada antes pelo mesmo critério: reaproveita
+    auto pos = std::find(study->series.begin(), study->series.end(), src);
+    size_t insertAt = pos == study->series.end() ? study->series.size() : size_t(pos - study->series.begin()) + 1;
+    for (SeriesPtr& sub : subs) {
+        auto same = std::find_if(study->series.begin(), study->series.end(),
+                                 [&](const SeriesPtr& x) { return x->seriesUid == sub->seriesUid; });
+        if (same != study->series.end()) {
+            sub = *same;
+            insertAt = size_t(same - study->series.begin()) + 1;
+            continue;
+        }
+        study->series.insert(study->series.begin() + std::ptrdiff_t(insertAt), sub);
+        ++insertAt;
+    }
+    m_browser->setStudies(m_studies);
+
+    // Acrescenta ao layout aberto: primeiro os quadros vazios, depois quadros novos (a grade cresce)
+    if (m_maximized)
+        toggleMaximize(v);
+    QVector<Viewport*> vps = visibleViewports();
+    int empty = 0;
+    for (Viewport* x : vps)
+        empty += x->series() ? 0 : 1;
+    const int needed = std::min(kMaxViewports, int(vps.size()) + std::max(0, int(subs.size()) - empty));
+    if (needed > vps.size()) {
+        int bestR = m_rows, bestC = m_cols;
+        double best = 1e9;
+        for (int r = 1; r <= kMaxRows; ++r) {
+            const int c = (needed + r - 1) / r;
+            if (c > kMaxCols)
+                continue;
+            const double score = (r * c - needed) + 1.5 * std::abs(double(c) / r - 1.6);
+            if (score < best) {
+                best = score;
+                bestR = r;
+                bestC = c;
+            }
+        }
+        const int before = int(vps.size());
+        setLayoutGrid(bestR, bestC);
+        vps = visibleViewports();
+        for (int i = before; i < vps.size(); ++i)
+            vps[i]->clear();   // quadros que voltam a aparecer começam vazios
+    }
+    int opened = 0;
+    for (Viewport* x : vps) {
+        if (opened >= int(subs.size()))
+            break;
+        if (x->series())
+            continue;
+        x->setSeries(study, subs[size_t(opened)], int(subs[size_t(opened)]->images.size()) / 2);
+        ++opened;
+    }
+    rebuildLinks();
+    QString msg = QStringLiteral("Série separada por %1 em %2 sequências").arg(seriessplit::criterionName(used)).arg(subs.size());
+    if (opened < int(subs.size()))
+        msg += QStringLiteral(" (%1 na tela; as outras estão na lista de séries)").arg(opened);
+    statusBar()->showMessage(msg + QLatin1Char('.'), 8000);
+    return opened;
 }
 
 void MainWindow::setReconPlane(int plane)
@@ -2115,6 +2197,24 @@ void MainWindow::buildActions()
     QAction* aMprOblique = recon->addAction(icons::get(QStringLiteral("orbit")), QStringLiteral("MPR oblíquo em 3 planos"),
                                             QKeySequence(QStringLiteral("Ctrl+Shift+M")), this, &MainWindow::openMpr);
     aMprOblique->setObjectName(QStringLiteral("mpr_obliquo"));
+    QAction* aSplit = recon->addAction(QStringLiteral("Separar sequências da série"), QKeySequence(QStringLiteral("Ctrl+F5")),
+                                       this, [this]() { separateSequences(); });
+    aSplit->setObjectName(QStringLiteral("separar_sequencias"));
+    aSplit->setToolTip(QStringLiteral("Difusão com vários b, em fase / fora de fase, Dixon, multieco, dinâmico, localizador "
+                                      "em 3 planos: cada sequência vai para um quadro novo, acrescentado ao layout"));
+    QMenu* splitBy = recon->addMenu(QStringLiteral("Separar sequências por"));
+    connect(splitBy, &QMenu::aboutToShow, this, [this, splitBy]() {
+        splitBy->clear();
+        const SeriesPtr s = m_active ? m_active->series() : nullptr;
+        const QVector<seriessplit::Criterion> list = s ? seriessplit::available(*s) : QVector<seriessplit::Criterion>();
+        for (seriessplit::Criterion c : list) {
+            const int n = int(seriessplit::split(*s, c).size());
+            splitBy->addAction(QStringLiteral("%1 (%2 séries)").arg(seriessplit::criterionName(c)).arg(n), this,
+                               [this, c]() { separateSequences(int(c)); });
+        }
+        if (list.isEmpty())
+            splitBy->addAction(QStringLiteral("Nada a separar na série do quadro ativo"))->setEnabled(false);
+    });
     aMprOblique->setToolTip(QStringLiteral("Axial, coronal e sagital com a cruz: arraste uma linha colorida para girar "
                                            "os outros dois planos em torno da cruz (oblíquo duplo repetindo em outro plano)"));
     aMpr->setIconText(QStringLiteral("MPR"));

@@ -12,6 +12,7 @@
 #include "core/ImageCache.h"
 #include "core/MrMetadata.h"
 #include "core/Perfusion.h"
+#include "core/SeriesSplit.h"
 #include "core/Render.h"
 #include "ui/EnhancementCurveDialog.h"
 #include "ui/Measurement.h"
@@ -107,6 +108,38 @@ class MrTest : public QObject {
         return true;
     }
 
+    // Em fase / fora de fase na mesma série: 6 posições, a última sem a fora de fase (contagem desigual: a separação
+    // automática da indexação não age)
+    bool writeInOut(const QString& sub, bool uneven)
+    {
+        QDir().mkpath(m_dir.filePath(sub));
+        int inst = 0;
+        for (int k = 0; k < 6; ++k)
+            for (int out = 0; out < 2; ++out) {
+                if (uneven && k == 5 && out == 1)
+                    continue;
+                TestImage t;
+                t.sopClass = UID_MRImageStorage;
+                t.modality = "MR";
+                t.studyUid = uneven ? "1.2.826.0.1.99.91" : "1.2.826.0.1.99.92";
+                t.seriesUid = uneven ? "1.2.826.0.1.99.91.1" : "1.2.826.0.1.99.92.1";
+                t.frameOfRef = "1.2.826.0.1.99.91.9";
+                t.description = "T1 DUAL";
+                t.instanceNumber = ++inst;
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                t.position = QByteArray("0\\0\\") + QByteArray::number(-5.0 * k);
+                t.pixelSpacing = "1\\1";
+                t.pixel = [out](int, int) { return Uint16(out ? 300 : 900); };
+                t.extra = [out](DcmDataset* ds) {
+                    ds->putAndInsertString(DCM_ImageType, out ? "ORIGINAL\\PRIMARY\\M\\OUT_PHASE" : "ORIGINAL\\PRIMARY\\M\\IN_PHASE");
+                    ds->putAndInsertString(DCM_EchoTime, out ? "2.3" : "4.6");
+                };
+                if (!writeTestImage(m_dir.filePath(QStringLiteral("%1/%2.dcm").arg(sub).arg(inst)), t))
+                    return false;
+            }
+        return true;
+    }
+
 private slots:
     // cada teste começa sem a distribuição de quadros gravada por outro
     void init()
@@ -128,6 +161,8 @@ private slots:
         QCOMPARE(int(m_dwi.size()), 1);
         QVERIFY(writeDce(QStringLiteral("dce"), true));
         QVERIFY(writeDce(QStringLiteral("dce1"), false));
+        QVERIFY(writeInOut(QStringLiteral("inout"), true));
+        QVERIFY(writeInOut(QStringLiteral("inout2"), false));
     }
 
     void bValueTags()
@@ -431,6 +466,183 @@ private slots:
         QCOMPARE(ready.count(), 1);
         QCOMPARE(ready.at(0).at(0).toInt(), 0);
         QVERIFY(ready.at(0).at(1).toString().contains(QStringLiteral("fases")));
+    }
+
+    // Separar sequências agrupadas: critérios e sub-séries
+    void splitCriteria()
+    {
+        using seriessplit::Criterion;
+        auto img = [](double z, int inst) {
+            ImageRef r;
+            r.filePath = QStringLiteral("x%1.dcm").arg(inst);
+            r.instanceNumber = inst;
+            r.hasPosition = true;
+            r.position = Vec3(0, 0, z);
+            r.hasOrientation = true;
+            r.rowDir = Vec3(1, 0, 0);
+            r.colDir = Vec3(0, 1, 0);
+            return r;
+        };
+        auto base = []() {
+            SeriesInfo s;
+            s.seriesUid = QStringLiteral("9.9");
+            s.description = QStringLiteral("Série");
+            s.hasOrientation = true;
+            s.rowDir = Vec3(1, 0, 0);
+            s.colDir = Vec3(0, 1, 0);
+            s.normal = Vec3(0, 0, 1);
+            return s;
+        };
+        // série comum: nada a separar
+        SeriesInfo plain = base();
+        for (int k = 0; k < 10; ++k)
+            plain.images.push_back(img(-k, k + 1));
+        QVERIFY(seriessplit::available(plain).isEmpty());
+        QVERIFY(seriessplit::split(plain).empty());
+
+        // em fase / fora de fase com contagem desigual: tipo de imagem, TE e repetição separam; o automático usa o tipo
+        SeriesInfo dual = base();
+        int inst = 0;
+        for (int k = 0; k < 6; ++k)
+            for (int out = 0; out < 2; ++out) {
+                if (k == 5 && out == 1)
+                    continue;
+                ImageRef r = img(-5.0 * k, ++inst);
+                r.imageType = out ? QStringLiteral("ORIGINAL\\PRIMARY\\M\\OUT_PHASE") : QStringLiteral("ORIGINAL\\PRIMARY\\M\\IN_PHASE");
+                r.echoTime = out ? 2.3 : 4.6;
+                dual.images.push_back(r);
+            }
+        QCOMPARE(seriessplit::available(dual),
+                 (QVector<Criterion>{Criterion::ImageType, Criterion::EchoTime, Criterion::Repetition}));
+        Criterion used = Criterion::Auto;
+        auto subs = seriessplit::split(dual, Criterion::Auto, &used);
+        QCOMPARE(used, Criterion::ImageType);
+        QCOMPARE(int(subs.size()), 2);
+        QStringList names;
+        for (const SeriesPtr& x : subs)
+            names << x->description;
+        QVERIFY(names.contains(QStringLiteral("Série (em fase)")));
+        QVERIFY(names.contains(QStringLiteral("Série (fora de fase)")));
+        QVERIFY(subs[0]->seriesUid.startsWith(QStringLiteral("9.9.st")));
+        QVERIFY(!subs[0]->seriesUid.contains(QLatin1Char(':')));
+        QCOMPARE(int(subs[0]->images.size() + subs[1]->images.size()), 11);
+        const auto byTe = seriessplit::split(dual, Criterion::EchoTime);
+        QCOMPARE(byTe[0]->description, QStringLiteral("Série (TE 2,3 ms)"));   // ordem crescente de TE
+        QCOMPARE(byTe[1]->description, QStringLiteral("Série (TE 4,6 ms)"));
+        // ordenadas por posição
+        for (const SeriesPtr& x : subs)
+            for (size_t i = 1; i < x->images.size(); ++i)
+                QVERIFY(x->images[i].position.z != x->images[i - 1].position.z);
+
+        // localizador em 3 planos
+        SeriesInfo loc = base();
+        const Vec3 dirs[3][2] = {{Vec3(1, 0, 0), Vec3(0, 1, 0)}, {Vec3(1, 0, 0), Vec3(0, 0, -1)}, {Vec3(0, 1, 0), Vec3(0, 0, -1)}};
+        for (int p = 0; p < 3; ++p)
+            for (int k = 0; k < 3; ++k) {
+                ImageRef r = img(0, p * 3 + k + 1);
+                r.rowDir = dirs[2 - p][0];
+                r.colDir = dirs[2 - p][1];
+                r.position = Vec3(k, k, k);
+                loc.images.push_back(r);
+            }
+        subs = seriessplit::split(loc, Criterion::Auto, &used);
+        QCOMPARE(used, Criterion::Orientation);
+        QCOMPARE(int(subs.size()), 3);
+        QCOMPARE(subs[0]->description, QStringLiteral("Série (axial)"));
+        QCOMPARE(subs[1]->description, QStringLiteral("Série (coronal)"));
+        QCOMPARE(subs[2]->description, QStringLiteral("Série (sagital)"));
+        QVERIFY(std::abs(subs[2]->normal.x) > 0.99);   // orientação do próprio grupo
+
+        // dinâmico sem fase marcada: n-ésima imagem de cada posição pelo horário
+        SeriesInfo dyn = base();
+        inst = 0;
+        for (int t = 0; t < 4; ++t)
+            for (int k = 0; k < 3; ++k) {
+                ImageRef r = img(-k, ++inst);
+                r.acquisitionTime = 3600 + t * 30 + k * 0.1;
+                dyn.images.push_back(r);
+            }
+        subs = seriessplit::split(dyn, Criterion::Auto, &used);
+        QCOMPARE(used, Criterion::Repetition);
+        QCOMPARE(int(subs.size()), 4);
+        QCOMPARE(subs[3]->description, QStringLiteral("Série (repetição 4)"));
+        for (const ImageRef& r : subs[3]->images)
+            QVERIFY(r.acquisitionTime >= 3690);
+
+        // difusão: valor de b
+        SeriesInfo dwi = base();
+        inst = 0;
+        for (int k = 0; k < 4; ++k)
+            for (double b : {0.0, 1000.0}) {
+                ImageRef r = img(-k, ++inst);
+                r.bValue = b;
+                dwi.images.push_back(r);
+            }
+        subs = seriessplit::split(dwi, Criterion::Auto, &used);
+        QCOMPARE(used, Criterion::BValue);
+        QCOMPARE(subs[1]->description, QStringLiteral("Série (b = 1000)"));
+        QVERIFY(subs[1]->seriesUid.endsWith(QStringLiteral(".sb2")));
+
+        QCOMPARE(seriessplit::imageTypeLabel(QStringLiteral("DERIVED\\PRIMARY\\DIXON\\WATER")), QStringLiteral("água"));
+        QCOMPARE(seriessplit::imageTypeLabel(QStringLiteral("ORIGINAL\\PRIMARY")), QString());
+    }
+
+    // Indexação: TE e tipo de imagem lidos; com contagem igual, a separação automática usa "em fase"/"fora de fase"
+    void inOutIndexing()
+    {
+        const auto studies = DicomIndexer::index(DicomIndexer::collectFiles({m_dir.filePath(QStringLiteral("inout2"))})).studies;
+        QCOMPARE(int(studies.size()), 1);
+        QStringList names;
+        for (const SeriesPtr& s : studies[0]->series)
+            names << s->description;
+        QVERIFY2(names.contains(QStringLiteral("T1 DUAL (em fase)")), qPrintable(names.join(QStringLiteral(" | "))));
+        QVERIFY(names.contains(QStringLiteral("T1 DUAL (fora de fase)")));
+        const ImageRef& r = studies[0]->series[0]->images[0];
+        QVERIFY(r.echoTime > 0);
+        QVERIFY(r.imageType.contains(QStringLiteral("PHASE")));
+        QVERIFY(r.hasOrientation);
+    }
+
+    // Ctrl+F5: separa a série do quadro ativo e acrescenta as sequências ao layout aberto
+    void splitInterface()
+    {
+        appSettings().autoViewProtocol = false;
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("inout"))});
+        QVERIFY(loaded.wait(20000));
+        w.chooseLayout(1, 1);
+        const StudyPtr st = w.studies()[0];
+        QCOMPARE(int(st->series.size()), 1);   // contagem desigual: continua junta
+        auto* action = w.findChild<QAction*>(QStringLiteral("separar_sequencias"));
+        QVERIFY(action);
+        QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Ctrl+F5")));
+        action->trigger();
+        QCOMPARE(int(st->series.size()), 3);   // original + 2 na lista, logo depois dela
+        QCOMPARE(st->series[1]->description, QStringLiteral("T1 DUAL (em fase)"));
+        auto vps = w.visibleViewports();
+        QCOMPARE(vps.size(), 4);               // 1 + 2 quadros → grade 2 × 2
+        QCOMPARE(vps[0]->series(), st->series[0]);   // a original fica onde estava
+        QCOMPARE(vps[1]->series(), st->series[1]);
+        QCOMPARE(vps[2]->series(), st->series[2]);
+        QVERIFY(!vps[3]->series());
+        // de novo: reaproveita as mesmas séries (não duplica a lista) e usa o quadro vazio primeiro
+        QCOMPARE(w.separateSequences(), 2);
+        QCOMPARE(int(st->series.size()), 3);
+        vps = w.visibleViewports();
+        QCOMPARE(vps[3]->series(), st->series[1]);
+        QCOMPARE(int(vps.size()), 6);          // 4 + 1 quadro → 2 × 3
+        // critério escolhido: TE
+        QCOMPARE(w.separateSequences(int(seriessplit::Criterion::EchoTime)), 2);
+        QCOMPARE(int(st->series.size()), 5);
+        // série sem sequências agrupadas: nada muda
+        QTest::mouseClick(vps[1], Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        const int count = int(w.visibleViewports().size());
+        QCOMPARE(w.separateSequences(), 0);
+        QCOMPARE(int(w.visibleViewports().size()), count);
     }
 };
 

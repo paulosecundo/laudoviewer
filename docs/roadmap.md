@@ -96,6 +96,7 @@
 - [x] Reajuste de elipse/retângulo/distância por alças e círculo perfeito com Shift (v0.31)
 - [x] Rolagem sincronizada sem travar: pré-carregamento por quadro e leitura em segundo plano (v0.31.1)
 - [x] Tela salva como protocolo de visualização, com reconstruções e janelas, replicada em exames do mesmo tipo (v0.32)
+- [x] Separar sequências agrupadas numa série (difusão, em fase/fora de fase, dinâmico...) com Ctrl+F5 (v0.33)
 
 ## Fase 5: laudo e inteligência
 

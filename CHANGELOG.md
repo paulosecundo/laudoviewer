@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.0] — 2026-12-07
+
+- **Separar sequências agrupadas** (`Ctrl+F5`, *Reconstrução › Separar sequências da série*): difusão com vários b,
+  em fase / fora de fase, Dixon, multieco, dinâmico e localizador em 3 planos gravados numa série só viram séries
+  próprias, que abrem em quadros acrescentados ao layout aberto (vazios primeiro, depois a grade cresce). Critério
+  automático (plano, b, tipo de imagem, TE, fase, repetição) ou escolhido em *Separar sequências por*.
+- A separação automática da indexação passa a chamar "em fase" / "fora de fase" (ou o TE) em vez de "fase 1/2".
+
 ## [0.32.0] — 2026-12-07
 
 - **Salvar a tela como protocolo de visualização** (`Ctrl+Alt+L` ou *Protocolos › Salvar a tela como protocolo...*):

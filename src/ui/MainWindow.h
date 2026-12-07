@@ -73,6 +73,9 @@ public:
     // Reconstrução do quadro ativo (botão da barra): plano, modo (fino, média, MIP, MinIP) e espessura
     QToolBar* reconToolbar() const { return m_reconBar; }
     void setReconPlane(int plane);          // mpr::Plane; Original volta à série adquirida quando fino
+    // Separa as sequências agrupadas na série do quadro ativo (seriessplit::Criterion; 0 = automático) e abre cada
+    // uma num quadro novo, acrescentado ao layout aberto. Devolve quantas séries foram abertas (0 = nada a separar).
+    int separateSequences(int criterion = 0);
     void setReconMode(int mode);            // -1 = corte fino; senão mpr::Mode
     void setReconThickness(double mm);      // 0 = corte fino
     QMenu* reconMenu() const { return m_reconMenu; }

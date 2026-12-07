@@ -23,6 +23,11 @@ struct ImageRef {
     double bValue = -1;          // s/mm² (-1 = desconhecido)
     double acquisitionTime = -1; // segundos desde a meia-noite (-1 = desconhecido)
     int temporalIndex = 0;       // fase dinâmica (0 = desconhecida)
+    double echoTime = -1;        // TE em ms (-1 = desconhecido): em fase / fora de fase, multieco
+    QString imageType;           // ImageType, ex.: "ORIGINAL\\PRIMARY\\M\\IN_PHASE"
+    // Orientação da própria imagem (séries com planos misturados, ex.: localizador em 3 planos)
+    bool hasOrientation = false;
+    Vec3 rowDir, colDir;
 
     QString key() const { return filePath + QLatin1Char('#') + QString::number(frame); }
 };
