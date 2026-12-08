@@ -1956,7 +1956,7 @@ void MainWindow::buildActions()
     m_toolGroup = new QActionGroup(this);
     struct ToolDef { Tool t; const char* label; const char* key; const char* icon; const char* id; };
     const ToolDef defs[] = {
-        {Tool::WindowLevel, "W/L", "W", "wl", "janela"},       {Tool::Scroll, "Rolar", "G", "scroll", "rolar"},
+        {Tool::WindowLevel, "W/L", "W", "wl", "janela"},       {Tool::Scroll, "Rolar", "R", "scroll", "rolar"},
         {Tool::Pan, "Mover", "P", "pan", "mover"},             {Tool::Zoom, "Zoom", "Z", "zoom", "zoom"},
         {Tool::Length, "Distância", "D", "length", "distancia"}, {Tool::Angle, "Ângulo", "A", "angle", "angulo"},
         {Tool::Cobb, "Cobb", "C", "cobb", "cobb"},             {Tool::Ellipse, "Elipse", "E", "ellipse", "elipse"},
@@ -2131,7 +2131,9 @@ void MainWindow::buildActions()
 
     auto onActive = [this](auto fn) { return [this, fn]() { if (m_active) fn(m_active); }; };
     view->addAction(QStringLiteral("Inverter (I)"), this, onActive([](Viewport* v) { v->toggleInvert(); }));
-    view->addAction(QStringLiteral("Restaurar visualização (R)"), this, onActive([](Viewport* v) { v->resetView(); v->resetWindow(); }));
+    // R virou o atalho de Rolar: restaurar passa a Shift+R (o id antigo fica, para não perder a barra personalizada)
+    view->addAction(QStringLiteral("Restaurar visualização (Shift+R)"), this, onActive([](Viewport* v) { v->resetView(); v->resetWindow(); }))
+        ->setObjectName(QStringLiteral("visualizar_restaurar_visualizacao_r"));
     view->addAction(QStringLiteral("Girar 90° horário (.)"), this, onActive([](Viewport* v) { v->rotate(90); }));
     view->addAction(QStringLiteral("Girar 90° anti-horário (,)"), this, onActive([](Viewport* v) { v->rotate(-90); }));
     view->addAction(QStringLiteral("Espelhar horizontal (H)"), this, onActive([](Viewport* v) { v->flipHorizontal(); }));
@@ -2669,6 +2671,66 @@ void MainWindow::buildActions()
 
     collectCommands();
     applyShortcuts();
+    // Ícones (e nomes curtos para a barra) dos comandos de menu que não tinham
+    {
+        struct IconDef {
+            const char* id;
+            const char* icon;
+            const char* shortText;
+        };
+        static const IconDef defs[] = {
+            {"arquivo_abrir_arquivos", "file", "Arquivos"}, {"abrir_cd", "cd", "CD/DVD"}, {"abrir_zip", "zip", ".zip"},
+            {"tela_inicial", "home", "Início"}, {"fechar_exame", "close_study", "Fechar"}, {"fechar_todos", "close_all", "Fechar todos"},
+            {"exportar_anonimizado", "anonymize", "Anonimizar"}, {"arquivo_importar_pasta_cd_para_o_banco", "import", "Importar"},
+            {"arquivo_exportar_imagem", "export_image", "Exportar"}, {"exportar_video", "video", "Vídeo"},
+            {"arquivo_copiar_imagem", "copy", "Copiar"}, {"arquivo_atalhos_de_teclado", "keyboard", "Atalhos"},
+            {"arquivo_sair", "exit", "Sair"},
+            {"ferramentas_contador_de_vertebras_opcoes_1_vertebra_e_sentido", "options", "Opções"},
+            {"vertebra_desfazer", "undo", "Desfazer"}, {"vertebra_limpar", "trash", "Apagar"}, {"vertebra_copiar", "copy", "Copiar"},
+            {"guiada_tagt", "knee", "TA-GT"}, {"guiada_nascet", "carotid", "NASCET"}, {"guiada_calculo_renal", "kidney", "Cálculo"},
+            {"guiada_derrame_pleural", "pleural", "Derrame"}, {"guiada_costelas", "ribs", "Costelas"},
+            {"roi_estatisticas", "histogram", "ROIs"}, {"visualizar_layout", "layout", "Layout"}, {"salvar_layout", "save", "Salvar"},
+            {"visualizar_inverter_i", "invert", "Inverter"}, {"visualizar_restaurar_visualizacao_r", "reset_view", "Restaurar"},
+            {"visualizar_girar_90_horario", "rotate_cw", "Girar ↻"}, {"visualizar_girar_90_anti_horario", "rotate_ccw", "Girar ↺"},
+            {"visualizar_espelhar_horizontal_h", "flip_h", "Espelhar H"}, {"visualizar_espelhar_vertical_v", "flip_v", "Espelhar V"},
+            {"visualizar_cine_play_pausa_espaco", "cine", "Cine"}, {"visualizar_sincronizar_janela_nivel", "sync_wl", "Sinc. J/N"},
+            {"visualizar_sincronizar_zoom_posicao", "sync_zoom", "Sinc. zoom"}, {"visualizar_textos_sobre_a_imagem", "overlay_text", "Textos"},
+            {"linhas_referencia", "ref_lines", "Linhas"}, {"visualizar_tela_cheia", "fullscreen", "Tela cheia"},
+            {"visualizar_maximizar_viewport", "maximize", "Maximizar"}, {"mostrar_barra", "panel_top", "Barra"},
+            {"mostrar_series", "panel_left", "Séries"}, {"mostrar_medidas", "panel_right", "Medidas"},
+            {"personalizar_barra", "customize", "Personalizar"}, {"visualizar_nomes_sob_os_icones_da_barra", "text_under", "Nomes"},
+            {"alinhar_anterior", "link_prior", "Alinhar"}, {"protocolos_proxima_pagina", "page_next", "Próxima"},
+            {"protocolos_pagina_anterior", "page_prev", "Anterior"}, {"salvar_protocolo", "save", "Salvar"},
+            {"protocolo_automatico", "auto_protocol", "Automático"}, {"separar_sequencias", "split", "Separar"},
+            {"reconstrucao_corte_fino_mpr", "slab_thin", "Fino"}, {"reconstrucao_mip_maxima_intensidade", "slab_mip", "MIP"},
+            {"reconstrucao_minip_minima_intensidade", "slab_minip", "MinIP"}, {"reconstrucao_media_espessura", "slab_avg", "Média"},
+            {"reconstrucao_mapa_adc_difusao", "adc", "ADC"}, {"reconstrucao_curva_de_realce_da_roi_dinamico", "enhancement", "Curva"},
+            {"reconstrucao_subtracao_automatica_dinamico", "subtraction", "Subtração"},
+            {"reconstrucao_mapas_coloridos_do_dinamico_pico_wash_in_washout_tipo", "color_map", "Mapas"},
+            {"ajustar_lesao", "adjust", "Ajustar"}, {"reconstrucao_aumentar_espessura", "slab_plus", "Espessura +"},
+            {"reconstrucao_diminuir_espessura", "slab_minus", "Espessura −"},
+            {"reconstrucao_cruz_navegar_entre_os_planos_j_arrastar_uma_linha_colorida_gira", "crosshair", "Cruz"},
+            {"reconstrucao_restaurar_planos_axial_coronal_sagital", "reset_planes", "Planos"},
+            {"ajuda_atalhos_e_mouse", "keyboard", "Atalhos"}, {"licenca", "license", "Licença"}, {"sobre", "info", "Sobre"},
+        };
+        for (const IconDef& d : defs)
+            if (QAction* a = commandAction(QString::fromLatin1(d.id))) {
+                if (a->icon().isNull())
+                    a->setIcon(icons::get(QString::fromLatin1(d.icon)));
+                a->setIconText(QString::fromUtf8(d.shortText));
+            }
+        // layouts: grade desenhada (visualizar_layout_2_3 → grid_2x3)
+        for (const Command& c : m_commands)
+            if (c.id.startsWith(QLatin1String("visualizar_layout_")) && c.action->icon().isNull()) {
+                const QStringList rc = c.id.mid(18).split(QLatin1Char('_'));
+                if (rc.size() == 2)
+                    c.action->setIcon(icons::get(QStringLiteral("grid_%1x%2").arg(rc[0], rc[1])));
+            }
+        // estes ids nascem do texto do menu: fixos, para a barra personalizada não perder o botão se o texto mudar
+        for (const Command& c : m_commands)
+            if (c.action->objectName().isEmpty())
+                c.action->setObjectName(c.id);
+    }
     for (QAction* a : tb->actions())
         if (!a->isSeparator())
             m_defaultActions << a;
@@ -2681,31 +2743,20 @@ void MainWindow::buildActions()
         };
         auto idOf = [this](QAction* a) { return a ? toolbarId(a) : QString(); };
         QStringList d;
-        d << QStringLiteral("#Início") << idOf(m_hideAction) << idOf(aOpen) << idOf(aDb) << idOf(aPacs) << QStringLiteral("|")
-          << id("botao_layout") << idOf(aSync) << idOf(aNewWin) << id("botao_janelas") << idOf(aTags) << QStringLiteral("|")
-          << idOf(aSettings);
+        d << QStringLiteral("#Início") << idOf(aOpen) << idOf(aDb) << idOf(aPacs) << idOf(m_hideAction) << id("fechar_exame")
+          << id("botao_layout") << idOf(aNewWin) << QStringLiteral("ferramenta_janela") << id("botao_janelas")
+          << QStringLiteral("ferramenta_rolar") << QStringLiteral("ferramenta_mover") << QStringLiteral("ferramenta_zoom")
+          << id("visualizar_girar_90_horario") << id("visualizar_girar_90_anti_horario") << id("visualizar_espelhar_horizontal_h")
+          << id("visualizar_espelhar_vertical_v") << id("visualizar_restaurar_visualizacao_r")
+          << id("visualizar_sincronizar_janela_nivel") << idOf(aSync) << id("visualizar_sincronizar_zoom_posicao") << idOf(aSettings);
         d << QStringLiteral("#Medidas");
-        const QStringList navTools = {QStringLiteral("ferramenta_janela"), QStringLiteral("ferramenta_rolar"),
-                                      QStringLiteral("ferramenta_mover"), QStringLiteral("ferramenta_zoom")};
-        const QStringList helperTools = {QStringLiteral("ferramenta_lupa"), QStringLiteral("ferramenta_cruz"),
-                                         QStringLiteral("ferramenta_vertebras"), QStringLiteral("ferramenta_texto"),
-                                         QStringLiteral("ferramenta_seta")};
-        for (QAction* a : m_toolGroup->actions())
-            if (navTools.contains(a->objectName()))
-                d << a->objectName();
-        d << QStringLiteral("|");
-        for (QAction* a : m_toolGroup->actions())
-            if (!navTools.contains(a->objectName()) && !helperTools.contains(a->objectName()))
-                d << a->objectName();
-        d << QStringLiteral("|");
-        for (const QString& h : helperTools)
-            d << h;
-        d << QStringLiteral("|") << idOf(m_keyImageAction);
-        d << QStringLiteral("#Reconstrução") << idOf(aMpr) << idOf(a3d) << id("alinhar_cranio") << QStringLiteral("|")
-          << QStringLiteral("controles_reconstrucao");
-        d << QStringLiteral("#Análise") << idOf(aMammo) << idOf(aCompare) << QStringLiteral("|") << idOf(aLiver)
-          << idOf(m_lesionAction) << QStringLiteral("botao_medidas_guiadas") << QStringLiteral("|") << id("calculadoras")
-          << id("recist_acao") << id("laudo_acao");
+        for (const char* t : {"distancia", "angulo", "cobb", "elipse", "retangulo", "poligono", "polilinha", "seta", "lupa", "cruz",
+                              "vertebras", "texto", "mao_livre"})
+            d << QStringLiteral("ferramenta_") + QLatin1String(t);
+        d << idOf(aTags);
+        d << QStringLiteral("#Avançadas") << idOf(aCompare) << idOf(aMpr) << idOf(a3d) << idOf(aLiver) << idOf(m_lesionAction)
+          << idOf(m_keyImageAction);
+        d << QStringLiteral("#Reconstrução") << QStringLiteral("controles_reconstrucao");
         d.removeAll(QString());
         m_defaultToolbar = d;
     }

@@ -1768,6 +1768,39 @@ private slots:
         QVERIFY(icons::get(QStringLiteral("nao-existe")).pixmap(QSize(16, 16)).toImage().pixel(8, 8) == 0);
     }
 
+    void defaultKeysAndIcons()
+    {
+        MainWindow w;
+        Viewport* v = open(w);
+        QVERIFY(v);
+        v->setFocus();
+        QTest::keyClick(v, Qt::Key_R);
+        QCOMPARE(w.buttonTool(Qt::LeftButton), Tool::Scroll);
+        QTest::keyClick(v, Qt::Key_D);
+        QCOMPARE(w.buttonTool(Qt::LeftButton), Tool::Length);
+        v->rotate(90);
+        QTest::keyClick(v, Qt::Key_R, Qt::ShiftModifier);   // restaurar visualização
+        QCOMPARE(w.buttonTool(Qt::LeftButton), Tool::Length);
+        QCOMPARE(v->rotation(), 0);
+        // menus de Visualizar e medidas guiadas com ícone
+        for (const char* id : {"visualizar_girar_90_horario", "visualizar_espelhar_horizontal_h", "visualizar_restaurar_visualizacao_r",
+                               "visualizar_sincronizar_janela_nivel", "fechar_exame", "guiada_tagt", "guiada_costelas", "visualizar_layout_2_2"}) {
+            QAction* a = w.commandAction(QString::fromLatin1(id));
+            QVERIFY2(a && !a->icon().isNull(), id);
+        }
+        QVERIFY(!w.commandAction(QStringLiteral("visualizar_layout_2_2"))->icon().pixmap(24, 24).isNull());
+        int missing = 0;
+        QStringList names;
+        for (const auto& c : w.toolbarCatalog())
+            if (c.icon.isNull() && !c.text.endsWith(QStringLiteral("› ")))
+                ++missing, names << c.id;
+        QVERIFY2(missing == 0, qPrintable(names.join(", ")));
+        // a barra padrão segue a organização pedida
+        QToolBar* inicio = w.toolbarPage(QStringLiteral("Início"));
+        QVERIFY(inicio && inicio->actions().contains(w.commandAction(QStringLiteral("visualizar_girar_90_horario"))));
+        QVERIFY(w.toolbarPage(QStringLiteral("Avançadas")));
+    }
+
     void panelToggles()
     {
         MainWindow w;
@@ -1812,8 +1845,8 @@ private slots:
         QStringList names;
         for (int i = 0; i < tabs->count(); ++i)
             names << tabs->tabText(i);
-        QCOMPARE(names, QStringList({QStringLiteral("Início"), QStringLiteral("Medidas"), QStringLiteral("Reconstrução"),
-                                     QStringLiteral("Análise")}));
+        QCOMPARE(names, QStringList({QStringLiteral("Início"), QStringLiteral("Medidas"), QStringLiteral("Avançadas"),
+                                     QStringLiteral("Reconstrução")}));
         int buttons = 0;
         for (int i = 0; i < tabs->count(); ++i) {
             auto* tb = qobject_cast<QToolBar*>(tabs->widget(i));
@@ -1831,7 +1864,7 @@ private slots:
         }
         QVERIFY(buttons >= 25);
         // Dica com o nome completo e o atalho
-        QCOMPARE(w.commandAction(QStringLiteral("ferramenta_rolar"))->toolTip(), QStringLiteral("Rolar imagens (G)"));
+        QCOMPARE(w.commandAction(QStringLiteral("ferramenta_rolar"))->toolTip(), QStringLiteral("Rolar imagens (R)"));
     }
 
     void scrollTool()
@@ -1873,7 +1906,8 @@ private slots:
                     return e;
             return ShortcutEntry{};
         };
-        QCOMPARE(find(QStringLiteral("ferramenta_rolar")).defaultKey, QKeySequence(QStringLiteral("G")));
+        QCOMPARE(find(QStringLiteral("ferramenta_rolar")).defaultKey, QKeySequence(QStringLiteral("R")));
+        QCOMPARE(find(QStringLiteral("ferramenta_distancia")).defaultKey, QKeySequence(QStringLiteral("D")));
         QCOMPARE(find(QStringLiteral("ferramenta_seta")).defaultKey, QKeySequence(QStringLiteral("S")));
         // Ids únicos (são as chaves gravadas)
         QSet<QString> ids;
@@ -1922,7 +1956,7 @@ private slots:
         dlg2.restoreDefaults();
         QVERIFY(dlg2.overrides().empty());
         w2.applyShortcutOverrides(dlg2.overrides());
-        QCOMPARE(w2.commandAction(QStringLiteral("ferramenta_rolar"))->shortcut(), QKeySequence(QStringLiteral("G")));
+        QCOMPARE(w2.commandAction(QStringLiteral("ferramenta_rolar"))->shortcut(), QKeySequence(QStringLiteral("R")));
         QVERIFY(AppSettings::load().shortcuts.empty());
     }
 };

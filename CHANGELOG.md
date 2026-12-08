@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.36.0] — 2026-12-08
+
+- **Abas padrão reorganizadas:** *Início* (arquivos, layout, janela, rolar/mover/zoom, girar, espelhar, restaurar,
+  sincronizações, configurações), *Medidas*, *Avançadas* (anterior, MPR, 3D, volumetria, lesão, imagem-chave) e
+  *Reconstrução*. Quem já personalizou a barra mantém a sua; *Restaurar padrão* aplica a nova.
+- **Atalhos:** Rolar imagens passa a `R` (antes `G`); Distância continua em `D`; Restaurar visualização passa a `Shift+R`.
+- **Ícones para todos os comandos** dos menus: Visualizar (girar, espelhar, inverter, restaurar, sincronizações, cine,
+  textos, linhas, tela cheia, painéis), medidas guiadas (joelho, carótida, rim, derrame, costelas), layouts (grade
+  desenhada), arquivos, protocolos, reconstrução e ajuda. Nomes curtos sob os ícones na barra.
+
 ## [0.35.0] — 2026-12-08
 
 - **Barra de ferramentas em abas**, pelos grupos da barra: **Início** (arquivos, layout, sincronização, janelas),

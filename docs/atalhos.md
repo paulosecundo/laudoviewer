@@ -49,7 +49,7 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | Tecla | Ferramenta | Como usar |
 |---|---|---|
 | `W` | Janela/nível | arrastar |
-| `G` | Rolar imagens | arrastar para baixo avança, para cima volta (a altura da imagem percorre a série; séries curtas, mais devagar) |
+| `R` | Rolar imagens | arrastar para baixo avança, para cima volta (a altura da imagem percorre a série; séries curtas, mais devagar) |
 | `P` | Mover | arrastar |
 | `Z` | Zoom | arrastar para cima/baixo |
 | `D` | Distância | arrastar |
@@ -75,18 +75,19 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 **Quadro de texto das medidas:** arraste o quadro com os valores para onde não atrapalhe (uma linha tracejada liga
 o quadro à medida); duplo clique no quadro o devolve ao lugar padrão. A posição fica gravada com a medida.
 
-**Barra em abas:** os botões ficam em abas, pelos grupos da barra:
+**Barra em abas:** os botões ficam em abas (padrão):
 
-- **Início:** ocultar dados do paciente, abrir, banco de exames, PACS | layout, sincronização, nova janela, janelas
-  de TC, tags | configurações;
-- **Medidas:** janela/nível, rolar, mover, zoom | distância, ângulo, Cobb, elipse, retângulo, sonda, polígono,
-  polilinha, bidimensional, mão livre | lupa, cruz, vértebras, texto, seta | imagem-chave;
-- **Reconstrução:** MPR, volume 3D, alinhar TC de crânio | plano (original, axial, coronal, sagital, oblíquo), fino /
-  média / MIP / MinIP e espessura do quadro ativo;
-- **Análise:** mamografia, exame anterior | volumetria, lesão automática, medidas guiadas | calculadoras, RECIST,
-  laudo.
+- **Início:** abrir, banco de exames, PACS, ocultar dados do paciente, fechar exame, layout, nova janela, janela/nível,
+  janelas de TC, rolar, mover, zoom, girar 90° (horário e anti-horário), espelhar (horizontal e vertical), restaurar
+  visualização, sincronizar janela/nível, rolagem e zoom/posição, configurações;
+- **Medidas:** distância, ângulo, Cobb, elipse, retângulo, polígono, polilinha, seta, lupa, cruz (MPR), vértebras,
+  texto, mão livre, tags DICOM;
+- **Avançadas:** exame anterior, MPR, volume 3D, volumetria de órgãos, lesão automática, imagem-chave;
+- **Reconstrução:** plano (original, axial, coronal, sagital, oblíquo), fino / média / MIP / MinIP e espessura do
+  quadro ativo.
 
-A aba escolhida fica gravada. Os atalhos de teclado dos botões funcionam com qualquer aba aberta e com a barra oculta.
+Todos os comandos dos menus têm ícone e podem ir para qualquer aba (medidas guiadas, calculadoras, laudo, alinhar
+crânio, sonda, bidimensional...). A aba escolhida fica gravada. Os atalhos de teclado dos botões funcionam com qualquer aba aberta e com a barra oculta.
 
 | Tecla | Painel |
 |---|---|
@@ -141,7 +142,7 @@ diferentes) se repete no outro exame. Os protocolos salvos ficam em *Layout › 
 | `0` | janela original do DICOM |
 | `1`–`9` | presets de TC: cérebro (80/40), AVC (40/40), partes moles (400/40), pulmão (1500/−600), mediastino (350/50), osso (2000/500), fígado (160/60), angio (600/150), temporal (4000/700) |
 | `I` | inverter |
-| `R` | restaurar zoom, posição, rotação e janela (volta à orientação padrão automática) |
+| `Shift+R` | restaurar zoom, posição, rotação e janela (volta à orientação padrão automática) |
 | `H` / `V` | espelhar horizontal / vertical |
 | `.` / `,` | girar 90° horário / anti-horário |
 | `↑` `↓` `PgUp` `PgDn` `Home` `End` | navegar nos cortes |

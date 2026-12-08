@@ -25,7 +25,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 - **Calibração:** TC/RM, detector de RX/MG (sinalizada na tela) e regiões de ultrassom.
 - **Laudo:** `Ctrl+C` copia a imagem com as medidas para colar no laudo, e há exportação PNG/JPEG e visualizador de tags.
 - **Vídeo:** cine da série e rotação do 3D exportados em MP4, GIF ou AVI (`Ctrl+Alt+E`).
-- **Interface:** barra de ferramentas com ícones, ferramenta de rolar imagens (`G`), atalhos de teclado
+- **Interface:** barra de ferramentas com ícones, ferramenta de rolar imagens (`R`), atalhos de teclado
   personalizáveis, ferramenta escolhida para cada botão do mouse e várias janelas sincronizadas (duas telas).
 - **Configurações:** presets de janela editáveis, cache, lupa e comportamento (`Ctrl+,`).
 - **Imagens-chave:** marcadas com `Ctrl+K`, na coluna das medidas, para copiar (uma ou em grade) ou arrastar para o laudo.

@@ -1946,7 +1946,12 @@ void Viewport::keyPressEvent(QKeyEvent* e)
     case Qt::Key_Home: setIndex(0); break;
     case Qt::Key_End: setIndex(imageCount() - 1); break;
     case Qt::Key_I: toggleInvert(); break;
-    case Qt::Key_R: resetView(); resetWindow(); break;
+    case Qt::Key_R:   // R sozinho = ferramenta Rolar (atalho da janela); Shift+R restaura
+        if (e->modifiers() & Qt::ShiftModifier) {
+            resetView();
+            resetWindow();
+        }
+        break;
     case Qt::Key_H: flipHorizontal(); break;
     case Qt::Key_V: flipVertical(); break;
     case Qt::Key_Period: rotate(90); break;
