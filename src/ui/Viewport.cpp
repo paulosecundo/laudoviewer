@@ -288,6 +288,7 @@ QCursor Viewport::toolCursor(Tool t)
     case Tool::Polyline: name = QStringLiteral("polyline"); break;
     case Tool::Vertebra: name = QStringLiteral("vertebra"); break;
     case Tool::Text: name = QStringLiteral("text"); break;
+    case Tool::Freehand: name = QStringLiteral("freehand"); break;
     }
     const int size = 32;
     const QPoint hot(7, 7);
@@ -429,6 +430,14 @@ void Viewport::toggleCine()
 void Viewport::addMeasurement(const Measurement& m)
 {
     storeMeasurement(m);
+}
+
+quint64 Viewport::labelAt(const QPoint& pos) const
+{
+    for (auto it = m_labelRects.constBegin(); it != m_labelRects.constEnd(); ++it)
+        if (it.value().adjusted(-2, -2, 2, 2).contains(pos))
+            return it.key();
+    return 0;
 }
 
 bool Viewport::handleAt(const QPoint& screenPos, int* measurement, int* point) const
@@ -842,6 +851,7 @@ void Viewport::paintEvent(QPaintEvent*)
             s_paintHook(p, *this);
             p.restore();
         }
+        m_labelRects.clear();
         for (const Measurement& m : MeasurementStore::forImage(imageKey()))
             drawMeasurement(p, m, false);
         if (m_hasDraft)
@@ -1244,6 +1254,25 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         labelPos = right + QPointF(10, 0);
         break;
     }
+    case Tool::Freehand: {
+        // contorno traçado à mão: fechado depois de pronto; tracejado de volta ao início enquanto desenha
+        if (!draft) {
+            p.drawPolygon(QPolygonF(s));
+        } else {
+            p.drawPolyline(QPolygonF(s));
+            QPen dash = pen;
+            dash.setStyle(Qt::DashLine);
+            p.setPen(dash);
+            p.drawLine(s.last(), s.first());
+            p.setPen(pen);
+        }
+        QPointF right = s.first();
+        for (const QPointF& q : s)
+            if (q.x() > right.x())
+                right = q;
+        labelPos = right + QPointF(10, 0);
+        break;
+    }
     case Tool::Ellipse:
     case Tool::Rectangle: {
         p.save();
@@ -1356,13 +1385,29 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
     for (const QString& l : lines)
         w = std::max(w, fm.horizontalAdvance(l));
     QRectF box(labelPos, QSizeF(w + 8, fm.height() * lines.size() + 4));
+    // rótulo arrastado: desloca (em pixels da imagem, acompanha o zoom) e liga à medida por uma linha fina
+    const bool moved = !draft && !m.labelOffset.isNull() && m.type != Tool::Text;
+    if (moved) {
+        const QTransform t = imageToScreen();
+        box.translate(t.map(m.labelOffset) - t.map(QPointF(0, 0)));
+    }
     // mantém o rótulo dentro do viewport
     if (box.right() > width())
         box.moveRight(width() - 2);
+    if (box.left() < 0)
+        box.moveLeft(2);
     if (box.bottom() > height())
         box.moveBottom(height() - 2);
     if (box.top() < 0)
         box.moveTop(2);
+    if (moved) {
+        const QPointF anchor = labelPos;
+        const QPointF target(std::clamp(anchor.x(), box.left(), box.right()), std::clamp(anchor.y(), box.top(), box.bottom()));
+        p.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 170), 1, Qt::DashLine));
+        p.drawLine(anchor, target);
+    }
+    if (!draft && m.seq && m.type != Tool::Text)
+        m_labelRects.insert(m.seq, box);
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 150));
     p.drawRect(box);
@@ -1485,6 +1530,14 @@ void Viewport::finishDraft()
         }
         m_draft.text = text;
     }
+    if (had && m_draft.type == Tool::Freehand) {   // mão livre: tira o ponto inicial repetido; contorno curto descarta
+        if (m_draft.pts.size() > 1 && m_draft.pts[0] == m_draft.pts[1])
+            m_draft.pts.remove(1);
+        if (m_draft.pts.size() < 3) {
+            update();
+            return;
+        }
+    }
     if (had)
         storeMeasurement(m_draft);
     update();
@@ -1516,6 +1569,20 @@ void Viewport::mousePressEvent(QMouseEvent* e)
         m_tool != Tool::Magnifier && m_tool != Tool::Crosshair && handleAt(e->pos(), &m_editIndex, &m_editPoint)) {
         m_dragTool = Tool::Pan;   // não usado: o ajuste trata o arraste
         return;
+    }
+    // rótulo de uma medida: arrastar muda a posição do quadro de texto (não cobre a imagem nem outros rótulos)
+    if (e->button() == Qt::LeftButton && !m_hasDraft && !(e->modifiers() & Qt::ShiftModifier) &&
+        m_tool != Tool::Magnifier && m_tool != Tool::Crosshair && m_image) {
+        if (const quint64 seq = labelAt(e->pos())) {
+            for (const Measurement& m : MeasurementStore::forImage(imageKey()))
+                if (m.seq == seq)
+                    m_labelOffsetStart = m.labelOffset;
+            m_labelDrag = seq;
+            m_labelDragStart = screenToImage(e->pos());
+            m_editIndex = m_editPoint = -1;
+            m_dragTool = Tool::Pan;   // não usado: o arraste do rótulo trata o movimento
+            return;
+        }
     }
     m_editIndex = m_editPoint = -1;
     m_scrollAccum = 0;
@@ -1605,6 +1672,14 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     const QPoint d = e->pos() - m_lastPos;
     m_lastPos = e->pos();
 
+    if (m_labelDrag && m_image) {
+        if (m_dragButton == Qt::LeftButton)
+            for (Measurement& m : MeasurementStore::forImage(imageKey()))
+                if (m.seq == m_labelDrag)
+                    m.labelOffset = m_labelOffsetStart + (screenToImage(e->position()) - m_labelDragStart);
+        update();
+        return;
+    }
     if (m_editIndex >= 0 && m_image) {
         if (m_dragButton == Qt::LeftButton) {
             auto& list = MeasurementStore::forImage(imageKey());
@@ -1621,7 +1696,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     if (m_dragButton == Qt::NoButton && m_image && !m_hasDraft && !s_mouseHook) {   // cursor sobre as pontas
         int mi, pi;
         const bool over = m_tool == Tool::Crosshair ? overReferenceLine(e->pos())
-                          : m_tool != Tool::Magnifier && handleAt(e->pos(), &mi, &pi);
+                          : m_tool != Tool::Magnifier && (handleAt(e->pos(), &mi, &pi) || labelAt(e->pos()));
         if (over != m_overHandle) {
             m_overHandle = over;
             over ? setCursor(m_tool == Tool::Crosshair ? Qt::OpenHandCursor : Qt::SizeAllCursor) : refreshCursor();
@@ -1647,7 +1722,13 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
             // Shift durante o desenho: círculo perfeito (elipse) ou quadrado (retângulo)
             const bool square = (m_draft.type == Tool::Ellipse || m_draft.type == Tool::Rectangle) &&
                                 m_draft.pts.size() >= 2 && (e->modifiers() & Qt::ShiftModifier);
-            m_draft.pts.last() = square ? measure::squareCorner(m_draft.pts.first(), ip, *m_image) : ip;
+            if (m_draft.type == Tool::Freehand) {   // mão livre: acrescenta pontos a cada ~2 px na tela
+                const QTransform t = imageToScreen();
+                if (QLineF(t.map(m_draft.pts.last()), e->position()).length() >= 2)
+                    m_draft.pts << ip;
+            } else {
+                m_draft.pts.last() = square ? measure::squareCorner(m_draft.pts.first(), ip, *m_image) : ip;
+            }
             update();
         }
     }
@@ -1720,6 +1801,13 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
         return;
     if (e->button() == m_dragButton)
         m_rotating = false;
+    if (m_labelDrag && e->button() == Qt::LeftButton) {
+        m_labelDrag = 0;
+        m_dragButton = Qt::NoButton;
+        emit MeasurementNotifier::instance().changed();   // grava a posição (recuperação, sessão)
+        update();
+        return;
+    }
     if (m_editIndex >= 0 && e->button() == Qt::LeftButton) {
         auto& list = MeasurementStore::forImage(imageKey());
         if (m_editIndex < list.size() && m_image) {
@@ -1789,6 +1877,16 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent* e)
     // não deve deixar medida: desfaz a sonda criada por ele e cancela uma medida de cliques recém-iniciada.
     if (e->button() != Qt::LeftButton || (e->modifiers() & Qt::ShiftModifier))
         return;
+    if (!m_hasDraft && m_image)
+        if (const quint64 seq = labelAt(e->pos())) {   // duplo clique no rótulo: volta à posição padrão
+            for (Measurement& m : MeasurementStore::forImage(imageKey()))
+                if (m.seq == seq)
+                    m.labelOffset = QPointF();
+            m_labelDrag = 0;
+            emit MeasurementNotifier::instance().changed();
+            update();
+            return;
+        }
     if (m_hasDraft && isPolyTool(m_draft.type) && m_draftFixed > 1) {
         finishPolygon();   // duplo clique termina o polígono
         m_dragButton = Qt::NoButton;

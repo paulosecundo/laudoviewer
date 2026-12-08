@@ -310,6 +310,28 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(18.5, 6), QPointF(21.5, 6));
              p.drawLine(QPointF(18.5, 19), QPointF(21.5, 19));
          }},
+        {QStringLiteral("freehand"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Contorno irregular fechado, traçado à mão, com um lápis
+             QPainterPath blob;
+             blob.moveTo(4, 13);
+             blob.cubicTo(3, 6, 10, 3, 14, 6);
+             blob.cubicTo(18, 8, 21, 7, 20, 13);
+             blob.cubicTo(19, 19, 13, 17, 10, 20);
+             blob.cubicTo(6, 22, 5, 17, 4, 13);
+             p.drawPath(blob);
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(15, 16), QPointF(21, 22));
+         }},
+        {QStringLiteral("newwindow"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Duas janelas sobrepostas, com "+"
+             p.drawRect(QRectF(2, 7, 13, 11));
+             p.drawLine(QPointF(2, 10), QPointF(15, 10));
+             p.drawRect(QRectF(8, 3, 13, 11));
+             p.drawLine(QPointF(8, 6), QPointF(21, 6));
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(18, 15), QPointF(18, 22));
+             p.drawLine(QPointF(14.5, 18.5), QPointF(21.5, 18.5));
+         }},
         {QStringLiteral("privacy"), [](QPainter& p, const QColor&, const QColor& a) {
              // Olho cortado
              QPainterPath eye;

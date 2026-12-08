@@ -1863,6 +1863,7 @@ void MainWindow::buildActions()
         {Tool::Arrow, "Seta", "S", "arrow", "seta"},           {Tool::Bidimensional, "Bidimensional", "Q", "bidim", "bidimensional"},
         {Tool::Magnifier, "Lupa", "L", "magnifier", "lupa"},   {Tool::Crosshair, "Cruz (MPR)", "J", "crosshair", "cruz"},
         {Tool::Vertebra, "Vértebras", "Shift+V", "vertebra", "vertebras"}, {Tool::Text, "Texto", "Shift+T", "text", "texto"},
+        {Tool::Freehand, "Mão livre", "Shift+F", "freehand", "mao_livre"},
     };
     for (const ToolDef& d : defs) {
         QAction* a = tools->addAction(toolName(d.t));
@@ -2061,8 +2062,12 @@ void MainWindow::buildActions()
     connect(m_hideAction, &QAction::toggled, this, &MainWindow::setHidePatientData);
     QAction* aTags = view->addAction(QStringLiteral("Tags DICOM..."), this, &MainWindow::showTags);
     aTags->setShortcut(QKeySequence(QStringLiteral("T")));
-    view->addAction(QStringLiteral("Nova janela (segunda tela)"), QKeySequence(QStringLiteral("Ctrl+Shift+N")), this,
-                    [this]() { openNewWindow(); });
+    QAction* aNewWin = view->addAction(QStringLiteral("Nova janela (segunda tela)"), QKeySequence(QStringLiteral("Ctrl+Shift+N")),
+                                       this, [this]() { openNewWindow(); });
+    aNewWin->setObjectName(QStringLiteral("nova_janela"));
+    aNewWin->setIcon(icons::get(QStringLiteral("newwindow")));
+    aNewWin->setIconText(QStringLiteral("Janela"));
+    aNewWin->setToolTip(QStringLiteral("Abre outra janela do programa com os mesmos exames (para a segunda tela)"));
     QAction* aFull = view->addAction(QStringLiteral("Tela cheia"));
     aFull->setShortcut(QKeySequence(Qt::Key_F11));
     connect(aFull, &QAction::triggered, this, [this]() { isFullScreen() ? showNormal() : showFullScreen(); });
@@ -2085,6 +2090,7 @@ void MainWindow::buildActions()
     aTags->setIcon(icons::get(QStringLiteral("tags")));
     aTags->setIconText(QStringLiteral("Tags"));
     tb->addAction(aSync);
+    tb->addAction(aNewWin);
     tb->insertAction(afterFiles, m_hideAction);   // no começo da barra: nunca fica escondido no ">>"
     tb->addAction(aTags);
 

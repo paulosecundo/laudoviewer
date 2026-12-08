@@ -211,6 +211,11 @@ private:
 
     QImage m_rendered;
     bool m_dirty = true;
+    // rótulos das medidas (retângulo na tela, pela seq) para arrastar o rótulo
+    QHash<quint64, QRectF> m_labelRects;
+    quint64 m_labelDrag = 0;          // seq da medida com o rótulo sendo arrastado (0 = nenhum)
+    QPointF m_labelDragStart, m_labelOffsetStart;
+    quint64 labelAt(const QPoint& pos) const;
     bool m_loadPending = false;    // índice mudou e a imagem ainda está sendo lida (setIndexDeferred)
     bool m_loadInFlight = false;
 

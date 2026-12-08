@@ -9,7 +9,7 @@
 #include <QVector>
 #include "core/ImageLoader.h"
 
-enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair, Scroll, Polygon, Polyline, Vertebra, Text };
+enum class Tool { WindowLevel, Pan, Zoom, Length, Angle, Cobb, Ellipse, Rectangle, Probe, Arrow, Magnifier, Bidimensional, Crosshair, Scroll, Polygon, Polyline, Vertebra, Text, Freehand };
 
 QString toolName(Tool t);
 bool isMeasurementTool(Tool t);
@@ -35,6 +35,7 @@ struct Measurement {
     QString text;                 // anotação de texto (ferramenta Texto)
     QString name;                 // nome da lesão (ex.: "Lesão 1"), o mesmo entre exames
     QString priorText;            // valor no exame anterior (ex.: "anterior 12,0 mm em 01/06/2026; +25,0%")
+    QPointF labelOffset;          // rótulo arrastado pelo usuário (pixels da imagem a partir da posição padrão)
 };
 
 namespace measure {

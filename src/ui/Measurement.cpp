@@ -29,6 +29,7 @@ QString toolName(Tool t)
     case Tool::Polyline: return QStringLiteral("Polígono aberto");
     case Tool::Vertebra: return QStringLiteral("Contador de vértebras");
     case Tool::Text: return QStringLiteral("Texto");
+    case Tool::Freehand: return QStringLiteral("ROI à mão livre");
     }
     return {};
 }
@@ -58,6 +59,7 @@ int requiredPoints(Tool t)
     case Tool::Angle: return 3;
     case Tool::Cobb: return 4;
     case Tool::Polygon: return 3;
+    case Tool::Freehand: return 3;
     default: return 2;
     }
 }
@@ -146,7 +148,7 @@ double cobbDeg(const QPointF& a1, const QPointF& a2, const QPointF& b1, const QP
 
 bool isRoi(Tool t)
 {
-    return t == Tool::Ellipse || t == Tool::Rectangle || t == Tool::Polygon;
+    return t == Tool::Ellipse || t == Tool::Rectangle || t == Tool::Polygon || t == Tool::Freehand;
 }
 
 RoiStats roiStats(const Measurement& m, const LoadedImage& img, QVector<double>* values)
@@ -155,8 +157,9 @@ RoiStats roiStats(const Measurement& m, const LoadedImage& img, QVector<double>*
     QVector<double> all;
     if (m.pts.size() < 2)
         return s;
-    const bool isPoly = m.type == Tool::Polygon;
-    const QPolygonF poly(isPoly ? smoothPath(m.pts, true) : m.pts);
+    const bool isPoly = m.type == Tool::Polygon || m.type == Tool::Freehand;
+    // mão livre: o próprio traçado (pontos densos); polígono: a curva suave pelos vértices
+    const QPolygonF poly(m.type == Tool::Polygon ? smoothPath(m.pts, true) : m.pts);
     const QRectF r = isPoly ? poly.boundingRect() : QRectF(m.pts[0], m.pts[1]).normalized();
     const double cx = r.center().x(), cy = r.center().y();
     const double ax = r.width() / 2, ay = r.height() / 2;
@@ -269,6 +272,17 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
             }
         }
         break;
+    case Tool::Freehand:
+        if (m.pts.size() >= 3) {
+            const RoiStats s = roiStats(m, img);
+            out << QStringLiteral("Área: ") + num(s.areaMm2 / areaDiv, 2) + unitArea;
+            out << QStringLiteral("Perímetro: ") + num(pathLengthMm(m.pts, true, img)) + unitLen;
+            if (s.count > 0) {
+                out << QStringLiteral("Média: ") + num(s.mean) + u + QStringLiteral("  DP: ") + num(s.sd);
+                out << QStringLiteral("Mín: ") + num(s.min, 0) + QStringLiteral("  Máx: ") + num(s.max, 0);
+            }
+        }
+        break;
     case Tool::Polyline:
         if (m.pts.size() >= 2)
             out << QStringLiteral("Comprimento: ") + num(pathLengthMm(smoothPath(m.pts, false), false, img)) + unitLen;
@@ -364,6 +378,8 @@ QVector<QPointF> handles(const Measurement& m)
     }
     if (m.type == Tool::Length && m.pts.size() >= 2)
         return {m.pts[0], m.pts[1], (m.pts[0] + m.pts[1]) / 2};
+    if (m.type == Tool::Freehand && !m.pts.isEmpty())   // mão livre: só o centro (arrastar move o contorno)
+        return {QPolygonF(m.pts).boundingRect().center()};
     return m.pts;
 }
 
@@ -382,7 +398,7 @@ void moveHandle(Measurement& m, int index, const QPointF& p, const LoadedImage& 
         return;
     const bool box = (m.type == Tool::Ellipse || m.type == Tool::Rectangle) && m.pts.size() >= 2;
     const bool line = m.type == Tool::Length && m.pts.size() >= 2;
-    if ((box && index == 4) || (line && index == 2)) {   // mover a medida inteira
+    if ((box && index == 4) || (line && index == 2) || m.type == Tool::Freehand) {   // mover a medida inteira
         const QPointF d = p - h[index];
         for (QPointF& q : m.pts)
             q += d;
@@ -533,6 +549,8 @@ QJsonArray toJson(const QVector<Measurement>& list)
             o[QStringLiteral("nome")] = m.name;
         if (!m.priorText.isEmpty())
             o[QStringLiteral("anterior")] = m.priorText;
+        if (!m.labelOffset.isNull())
+            o[QStringLiteral("rotulo")] = QJsonArray{m.labelOffset.x(), m.labelOffset.y()};
         out.append(o);
     }
     return out;
@@ -556,7 +574,7 @@ QVector<Measurement> fromJson(const QJsonArray& arr)
     for (const QJsonValue& v : arr) {
         const QJsonObject o = v.toObject();
         const int t = o.value(QStringLiteral("tipo")).toInt(-1);
-        if (t < 0 || t > int(Tool::Text))
+        if (t < 0 || t > int(Tool::Freehand))
             continue;
         Measurement m(Tool(t), pointsFromJson(o.value(QStringLiteral("pontos")).toArray()));
         m.imageKey = o.value(QStringLiteral("imagem")).toString();
@@ -573,6 +591,9 @@ QVector<Measurement> fromJson(const QJsonArray& arr)
         for (int i = 0; i + 1 < outline.size(); i += 2)
             m.outline << QLineF(outline[i], outline[i + 1]);
         m.text = o.value(QStringLiteral("texto")).toString();
+        const QJsonArray lo = o.value(QStringLiteral("rotulo")).toArray();
+        if (lo.size() == 2)
+            m.labelOffset = QPointF(lo[0].toDouble(), lo[1].toDouble());
         out << m;
     }
     return out;

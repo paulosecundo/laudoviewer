@@ -334,6 +334,73 @@ private slots:
         MeasurementStore::forImage(key).clear();
     }
 
+    // ROI à mão livre e rótulo da medida arrastável
+    void freehandAndLabel()
+    {
+        appSettings().autoViewProtocol = false;
+        MainWindow w;
+        w.resize(900, 800);
+        w.setLayoutGrid(1, 1);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy spy(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.path()});
+        QVERIFY(spy.wait(20000));
+        Viewport* v = w.visibleViewports().value(0);
+        QVERIFY(v && v->currentRef());
+        const QString key = v->currentRef()->key();
+        auto& list = MeasurementStore::forImage(key);
+        list.clear();
+
+        // mão livre: arrastar desenha um contorno fechado (aqui um quadrado de 20 px = 10 mm de lado)
+        w.setTool(Tool::Freehand);
+        const QTransform t = v->imageToScreen();
+        const QVector<QPointF> path = {QPointF(20, 20), QPointF(30, 20), QPointF(40, 20), QPointF(40, 30), QPointF(40, 40),
+                                       QPointF(30, 40), QPointF(20, 40), QPointF(20, 30), QPointF(20, 21)};
+        QTest::mousePress(v, Qt::LeftButton, Qt::NoModifier, t.map(path[0]).toPoint());
+        for (const QPointF& q : path.mid(1))
+            moveWith(v, t.map(q).toPoint(), Qt::NoModifier);
+        QTest::mouseRelease(v, Qt::LeftButton, Qt::NoModifier, t.map(path.last()).toPoint());
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(list[0].type, Tool::Freehand);
+        QVERIFY(list[0].pts.size() >= 8);
+        const QString text = list[0].summary.join(' ');
+        QVERIFY2(text.contains(QStringLiteral("Área")) && text.contains(QStringLiteral("Média")), qPrintable(text));
+        const measure::RoiStats st = measure::roiStats(list[0], *v->currentImage());
+        QVERIFY2(std::abs(st.areaMm2 - 100) < 15, qPrintable(QString::number(st.areaMm2)));   // ~10 × 10 mm
+        // arrastar o centro move o contorno inteiro
+        const QPointF c0 = QPolygonF(list[0].pts).boundingRect().center();
+        drag(v, c0, c0 + QPointF(5, 0));
+        QVERIFY(std::abs(QPolygonF(list[0].pts).boundingRect().center().x() - c0.x() - 5) < 1);
+        // gravado e lido de novo
+        const auto back = measure::fromJson(measure::toJson({list[0]}));
+        QCOMPARE(back.size(), 1);
+        QCOMPARE(back[0].type, Tool::Freehand);
+
+        // rótulo: arrastar o quadro de texto muda só a posição do rótulo
+        list.clear();
+        w.setTool(Tool::Length);
+        drag(v, QPointF(10, 50), QPointF(30, 50));
+        QCOMPARE(list.size(), 1);
+        const QVector<QPointF> pts = list[0].pts;
+        v->repaint();
+        const QPoint label = v->imageToScreen().map(pts[1]).toPoint() + QPoint(14, -2);
+        QTest::mousePress(v, Qt::LeftButton, Qt::NoModifier, label);
+        moveWith(v, label + QPoint(30, 20), Qt::NoModifier);
+        moveWith(v, label + QPoint(60, 40), Qt::NoModifier);
+        QTest::mouseRelease(v, Qt::LeftButton, Qt::NoModifier, label + QPoint(60, 40));
+        QCOMPARE(list.size(), 1);                // não criou outra medida
+        QCOMPARE(list[0].pts, pts);              // a medida não mudou
+        QVERIFY2(list[0].labelOffset.x() > 5 && list[0].labelOffset.y() > 3,
+                 qPrintable(QStringLiteral("%1 %2").arg(list[0].labelOffset.x()).arg(list[0].labelOffset.y())));
+        QCOMPARE(measure::fromJson(measure::toJson({list[0]}))[0].labelOffset, list[0].labelOffset);
+        // duplo clique no rótulo: volta ao lugar padrão
+        v->repaint();
+        QTest::mouseDClick(v, Qt::LeftButton, Qt::NoModifier, label + QPoint(60, 40));
+        QVERIFY(list[0].labelOffset.isNull());
+        list.clear();
+    }
+
     // Rolagem sincronizada sem travar: cada quadro pré-carrega a própria série e os que acompanham leem em segundo
     // plano o que ainda não estiver na memória
     void syncScrollDeferred()
