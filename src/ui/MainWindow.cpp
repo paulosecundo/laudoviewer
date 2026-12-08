@@ -82,6 +82,8 @@
 #include "Icons.h"
 #include "LayoutPicker.h"
 #include <QWidgetAction>
+#include <QDateTime>
+#include <QProcess>
 #include <QTabWidget>
 #include <QTabBar>
 #include <QGuiApplication>
@@ -144,6 +146,21 @@ MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m
                 saveSession();
         });
         periodic->start(60000);
+    }
+    if (!m_secondary) {
+        // atualização automática: uma vez por dia, alguns segundos depois de abrir (não roda nos testes)
+        QDir old(update::downloadDir());
+        for (const QFileInfo& fi : old.entryInfoList({QStringLiteral("LaudoViewer-Instalador-*")}, QDir::Files)) {
+            const QString v = fi.fileName().section(QLatin1Char('-'), 2).remove(QStringLiteral(".exe")).remove(QStringLiteral(".parcial"));
+            if (update::compareVersions(v, QCoreApplication::applicationVersion()) <= 0 || fi.fileName().endsWith(QLatin1String(".parcial")))
+                QFile::remove(fi.filePath());   // instaladores já usados ou incompletos
+        }
+        const QDateTime last = QSettings().value(QStringLiteral("atualizacao/ultimaVerificacao")).toDateTime();
+        if (appSettings().autoUpdate && !qEnvironmentVariableIsSet("LAUDO_SEM_ATUALIZACAO")
+            && QGuiApplication::platformName() != QLatin1String("offscreen")
+            && (!last.isValid() || last.secsTo(QDateTime::currentDateTime()) > 20 * 3600))
+            QTimer::singleShot(15000, this, [this]() { checkForUpdates(false); });
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() { launchInstaller(); });
     }
     if (m_secondary) {
         setAttribute(Qt::WA_DeleteOnClose);
@@ -2637,6 +2654,10 @@ void MainWindow::buildActions()
         dlg.exec();
     });
     aLicense->setObjectName(QStringLiteral("licenca"));
+    QAction* aUpdate = help->addAction(QStringLiteral("Procurar atualizações..."), this, [this]() { checkForUpdates(true); });
+    aUpdate->setObjectName(QStringLiteral("procurar_atualizacoes"));
+    aUpdate->setIcon(icons::get(QStringLiteral("update")));
+    aUpdate->setIconText(QStringLiteral("Atualizar"));
     QAction* aAbout = help->addAction(QStringLiteral("Sobre o LaudoViewer..."), this, &MainWindow::showAbout);
     aAbout->setObjectName(QStringLiteral("sobre"));
     aAbout->setMenuRole(QAction::AboutRole);
@@ -5061,6 +5082,128 @@ void MainWindow::closeEvent(QCloseEvent* e)
         if (w != this && w->m_secondary)
             w->close();
     QMainWindow::closeEvent(e);
+    launchInstaller();   // atualização baixada: instala ao fechar
+}
+
+// ---------------------------------------------------------------- atualização automática
+
+update::Updater* MainWindow::updater()
+{
+    if (!m_updater) {
+        m_updater = new update::Updater(this);
+        m_updater->setCurrentVersion(QCoreApplication::applicationVersion());
+    }
+    return m_updater;
+}
+
+void MainWindow::checkForUpdates(bool manual)
+{
+    update::Updater* u = updater();
+    if (u->busy()) {
+        if (manual)
+            statusBar()->showMessage(QStringLiteral("Atualização em andamento..."), 5000);
+        return;
+    }
+    if (!m_pendingInstaller.isEmpty() && QFile::exists(m_pendingInstaller)) {
+        if (manual)
+            emit updateReady(m_pendingInstaller, QStringLiteral("A versão %1 já foi baixada.").arg(m_pendingVersion));
+        return;
+    }
+    statusBar()->showMessage(QStringLiteral("Procurando atualizações..."), 5000);
+    auto conn = std::make_shared<QMetaObject::Connection>();
+    *conn = connect(u, &update::Updater::checked, this, [this, u, manual, conn](bool newer, const update::Release& r, const QString& err) {
+        disconnect(*conn);
+        QSettings().setValue(QStringLiteral("atualizacao/ultimaVerificacao"), QDateTime::currentDateTime());
+        if (!err.isEmpty() || !newer) {
+            const QString msg = !err.isEmpty() ? QStringLiteral("Não foi possível procurar atualizações: %1").arg(err)
+                                               : QStringLiteral("O LaudoViewer está atualizado (versão %1).").arg(u->currentVersion());
+            statusBar()->showMessage(msg, 8000);
+            if (manual && QGuiApplication::platformName() != QLatin1String("offscreen"))
+                QMessageBox::information(this, QStringLiteral("Atualizações"), msg);
+            emit updateReady({}, msg);
+            return;
+        }
+#ifndef Q_OS_WIN
+        if (!u->property("permitirSemWindows").toBool()) {   // o instalador é só para Windows
+            const QString msg = QStringLiteral("Há uma versão nova (%1) em %2").arg(r.version, r.pageUrl);
+            statusBar()->showMessage(msg, 10000);
+            emit updateReady({}, msg);
+            return;
+        }
+#endif
+        statusBar()->showMessage(QStringLiteral("Baixando a versão %1 do LaudoViewer...").arg(r.version));
+        auto c2 = std::make_shared<QMetaObject::Connection>();
+        auto c3 = std::make_shared<QMetaObject::Connection>();
+        *c3 = connect(u, &update::Updater::progress, this, [this, r](qint64 got, qint64 total) {
+            if (total > 0)
+                statusBar()->showMessage(QStringLiteral("Baixando a versão %1 do LaudoViewer... %2%").arg(r.version).arg(100 * got / total));
+        });
+        *c2 = connect(u, &update::Updater::downloaded, this, [this, r, manual, c2, c3](const QString& path, const QString& derr) {
+            disconnect(*c2);
+            disconnect(*c3);
+            if (!derr.isEmpty()) {
+                statusBar()->showMessage(derr, 10000);
+                if (manual && QGuiApplication::platformName() != QLatin1String("offscreen"))
+                    QMessageBox::warning(this, QStringLiteral("Atualizações"), derr);
+                emit updateReady({}, derr);
+                return;
+            }
+            m_pendingInstaller = path;
+            m_pendingVersion = r.version;
+            statusBar()->showMessage(QStringLiteral("Versão %1 pronta: será instalada ao fechar o programa.").arg(r.version), 15000);
+            QString notes = r.notes.trimmed();
+            if (notes.size() > 1500)
+                notes = notes.left(1500) + QStringLiteral("\n...");
+            if (QGuiApplication::platformName() != QLatin1String("offscreen")) {
+                auto* box = new QMessageBox(QMessageBox::Information, QStringLiteral("Atualização do LaudoViewer"),
+                                            QStringLiteral("A versão %1 do LaudoViewer foi baixada e conferida (você usa a %2).\n\n"
+                                                           "Ela será instalada automaticamente ao fechar o programa. Licença, "
+                                                           "configurações, protocolos e exames são mantidos.")
+                                                .arg(r.version, QCoreApplication::applicationVersion()),
+                                            QMessageBox::NoButton, this);
+                box->setObjectName(QStringLiteral("avisoAtualizacao"));
+                box->setDetailedText(notes);
+                QPushButton* now = box->addButton(QStringLiteral("Instalar agora (reabre o programa)"), QMessageBox::AcceptRole);
+                box->addButton(QStringLiteral("Instalar ao fechar"), QMessageBox::RejectRole);
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                box->setWindowModality(Qt::NonModal);
+                connect(box, &QMessageBox::buttonClicked, this, [this, now](QAbstractButton* b) {
+                    if (b == now)
+                        installUpdateNow();
+                });
+                box->show();
+            }
+            emit updateReady(path, QStringLiteral("Versão %1 pronta para instalar.").arg(r.version));
+        });
+        u->download(r);
+    });
+    u->check();
+}
+
+void MainWindow::installUpdateNow()
+{
+    if (m_pendingInstaller.isEmpty())
+        return;
+    m_updateRelaunch = true;
+    close();   // grava sessão, medidas e layout; o instalador abre o programa de novo ao terminar
+}
+
+void MainWindow::launchInstaller()
+{
+    if (m_installerLaunched || m_pendingInstaller.isEmpty() || !QFile::exists(m_pendingInstaller))
+        return;
+    m_installerLaunched = true;
+#ifdef Q_OS_WIN
+    // instalação para todos os usuários (Arquivos de Programas) continua assim; senão, por usuário, sem administrador
+    const QString appDir = QDir::cleanPath(QCoreApplication::applicationDirPath()).toLower();
+    bool allUsers = false;
+    for (const char* var : {"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"}) {
+        const QString pf = QDir::cleanPath(qEnvironmentVariable(var)).toLower();
+        if (!pf.isEmpty() && appDir.startsWith(pf))
+            allUsers = true;
+    }
+    QProcess::startDetached(m_pendingInstaller, update::installerArguments(allUsers, m_updateRelaunch));
+#endif
 }
 
 // ---------------------------------------------------------------- exportação e diálogos

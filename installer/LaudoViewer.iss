@@ -3,6 +3,8 @@
 ; Instala por usuário (sem pedir administrador), mostra o aviso de uso não médico (é preciso aceitar) e pede a
 ; chave de licença, que é conferida pelo próprio LaudoViewer.exe ao fim da cópia (--ativar).
 ; Instalação silenciosa: LaudoViewer-Instalador.exe /VERYSILENT /CHAVE=LV1-...
+; Atualização automática (feita pelo próprio LaudoViewer): /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
+;   /CURRENTUSER (ou /ALLUSERS) [/RELANCAR=1]; instala por cima na mesma pasta, mantendo licença e configurações.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -64,6 +66,8 @@ Name: "{autodesktop}\LaudoViewer"; Filename: "{app}\LaudoViewer.exe"; Tasks: des
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LaudoViewer DICOM"""; Flags: runhidden; Tasks: firewall
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LaudoViewer DICOM"" dir=in action=allow protocol=TCP program=""{app}\LaudoViewer.exe"" profile=domain,private enable=yes"; Flags: runhidden; Tasks: firewall
 Filename: "{app}\LaudoViewer.exe"; Description: "Abrir o LaudoViewer"; Flags: nowait postinstall skipifsilent
+; Atualização automática ("Instalar agora"): o programa roda o instalador em silêncio com /RELANCAR=1 e é reaberto ao fim
+Filename: "{app}\LaudoViewer.exe"; Flags: nowait; Check: ShouldRelaunch
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LaudoViewer DICOM"""; Flags: runhidden; RunOnceId: "RemoverFirewall"; Tasks: firewall
@@ -71,6 +75,11 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 [Code]
 var
   KeyPage: TInputQueryWizardPage;
+
+function ShouldRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELANCAR|0}') = '1';
+end;
 
 function CleanKey(const S: String): String;
 var

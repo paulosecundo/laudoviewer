@@ -21,6 +21,7 @@ struct AppSettings {
     int cacheMb = 2048;
     bool autoMammoProtocol = true;
     bool autoOrient = true;          // cortes fora da orientação padrão giram/espelham sozinhos (anterior para cima...)
+    bool autoUpdate = true;          // procura, baixa e instala as versões novas (página de versões do GitHub)
     bool mprSeparateWindow = true;   // MPR em 3 planos numa janela própria (a janela principal fica como estava)
     bool syncWindowDefault = true;   // propaga janela/nível entre séries da mesma modalidade
     bool syncZoomDefault = false;    // propaga zoom/posição

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LaudoViewer VERSION 0.36.0 LANGUAGES C CXX)
+project(LaudoViewer VERSION 0.37.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,7 +42,7 @@ set(CORE_SOURCES
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
     src/core/Vertebrae.h src/core/Vertebrae.cpp
-    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp src/core/Recist.h src/core/Recist.cpp src/core/ProfileAlign.h src/core/ProfileAlign.cpp src/core/OrganVolumetry.h src/core/OrganVolumetry.cpp src/core/MeasureMatch.h src/core/MeasureMatch.cpp src/core/VideoWriter.h src/core/VideoWriter.cpp src/core/SeriesSplit.h src/core/SeriesSplit.cpp src/core/GuidedMeasure.h src/core/GuidedMeasure.cpp src/core/HeadAlign.h src/core/HeadAlign.cpp
+    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp src/core/Recist.h src/core/Recist.cpp src/core/ProfileAlign.h src/core/ProfileAlign.cpp src/core/OrganVolumetry.h src/core/OrganVolumetry.cpp src/core/MeasureMatch.h src/core/MeasureMatch.cpp src/core/VideoWriter.h src/core/VideoWriter.cpp src/core/SeriesSplit.h src/core/SeriesSplit.cpp src/core/GuidedMeasure.h src/core/GuidedMeasure.cpp src/core/HeadAlign.h src/core/HeadAlign.cpp src/core/Updater.h src/core/Updater.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -134,6 +134,9 @@ if(LAUDO_BUILD_TESTS)
     add_executable(features_test tests/features_test.cpp tests/TestDicom.h)
     target_link_libraries(features_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME features_test COMMAND features_test)
+    add_executable(update_test tests/update_test.cpp)
+    target_link_libraries(update_test PRIVATE laudo_core Qt6::Test)
+    add_test(NAME update_test COMMAND update_test)
     add_executable(mpr_test tests/mpr_test.cpp tests/TestDicom.h)
     target_link_libraries(mpr_test PRIVATE laudo_core Qt6::Test)
     add_test(NAME mpr_test COMMAND mpr_test)

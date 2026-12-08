@@ -79,7 +79,7 @@
 - [x] Licenças assinadas com validade, opcionalmente presas ao computador, e Gerenciador de licenças (v0.21)
 - [x] Instalador publicado na página Releases do GitHub a cada versão marcada (v0.21)
 - [ ] Assinatura de código do instalador (evita o aviso do SmartScreen; exige certificado pago)
-- [ ] Atualização automática (avisar quando houver versão nova)
+- [x] Atualização automática pela página de versões do GitHub: baixa, confere (SHA-256) e instala em silêncio (v0.37)
 
 ## Interface
 

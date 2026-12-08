@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.37.0] — 2026-12-08
+
+- **Atualização automática pela internet:** uma vez por dia o programa procura versão nova na página de versões do
+  GitHub, baixa o instalador em segundo plano, confere a soma SHA-256 e instala em silêncio ao fechar (ou na hora, em
+  *Instalar agora*, reabrindo o programa). Licença, configurações, protocolos e exames são mantidos.
+- *Ajuda › Procurar atualizações...* e opção para desligar em *Configurações › Visualização*.
+- Cada versão marcada publica o instalador, a soma de verificação e as novidades do CHANGELOG na página de versões.
+
 ## [0.36.0] — 2026-12-08
 
 - **Abas padrão reorganizadas:** *Início* (arquivos, layout, janela, rolar/mover/zoom, girar, espelhar, restaurar,

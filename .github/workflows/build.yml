@@ -144,6 +144,7 @@ jobs:
         shell: pwsh
         env:
           LAUDO_SEM_AVISO: "1"
+          LAUDO_SEM_ATUALIZACAO: "1"
         run: |
           $setup = (Get-ChildItem installer/Output/*.exe | Select-Object -First 1).FullName
           $dir = Join-Path $env:RUNNER_TEMP "LaudoViewerInstalado"
@@ -158,6 +159,13 @@ jobs:
           Write-Host "aviso aceito: $($reg.avisoAceito); chave gravada: $([bool]$reg.chave)"
           if ($reg.avisoAceito -ne "true") { exit 1 }
           if ($reg.chave) { Write-Host "chave inválida não deveria ser gravada"; exit 1 }
+          # atualização: o mesmo instalador por cima, com os parâmetros que o programa usa (sem /DIR: acha a pasta anterior)
+          $up = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/CURRENTUSER" -Wait -PassThru
+          Write-Host "atualização silenciosa: código $($up.ExitCode)"
+          if ($up.ExitCode -ne 0) { exit 1 }
+          if (-not (Test-Path (Join-Path $dir "LaudoViewer.exe"))) { Write-Host "a atualização não instalou na mesma pasta"; exit 1 }
+          $reg2 = Get-ItemProperty -Path "HKCU:\Software\LaudoViewer\LaudoViewer\licenca" -ErrorAction SilentlyContinue
+          if ($reg2.avisoAceito -ne "true") { Write-Host "a atualização perdeu as configurações"; exit 1 }
           $r = Start-Process (Join-Path $dir "LaudoViewer.exe") -ArgumentList "--teste-inicio", "6000" -Wait -PassThru
           Write-Host "programa instalado: código $($r.ExitCode)"
           if ($r.ExitCode -ne 0) { exit 1 }
@@ -181,11 +189,25 @@ jobs:
           name: LaudoViewer-gerenciador-licencas
           path: dist/GerenciadorLicencas
 
+      - name: Soma de verificação e novidades da versão (para a atualização automática)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer/Output/*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$($exe.FullName).sha256" -Value "$hash  $($exe.Name)" -NoNewline -Encoding ascii
+          $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(LaudoViewer VERSION ([\d.]+)').Matches[0].Groups[1].Value
+          $log = Get-Content CHANGELOG.md -Raw -Encoding utf8
+          $m = [regex]::Match($log, "(?ms)^## \[$([regex]::Escape($ver))\][^\n]*\n(.*?)(?=^## \[|\z)")
+          $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "" }
+          $body = "## Novidades da versão $ver`n`n$notes`n`n---`nInstalador do LaudoViewer para Windows (64 bits). Quem já usa o LaudoViewer recebe esta versão pela atualização automática.`nUso não médico: não é dispositivo médico e não tem registro na ANVISA. Para usar, é preciso uma chave de licença emitida pelo autor."
+          Set-Content -Path release-notes.md -Value $body -Encoding utf8
+
       - name: Publicar o instalador na página de versões
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: installer/Output/*.exe
-          body: |
-            Instalador do LaudoViewer para Windows (64 bits). Uso não médico: não é dispositivo médico e não tem registro na ANVISA.
-            Para usar, é preciso uma chave de licença emitida pelo autor.
+          files: |
+            installer/Output/*.exe
+            installer/Output/*.sha256
+          body_path: release-notes.md

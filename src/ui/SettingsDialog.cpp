@@ -108,6 +108,12 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     m_magFactor->setValue(cur.magnifierFactor);
     vf->addRow(QStringLiteral("Tamanho da lupa:"), m_magSize);
     vf->addRow(QStringLiteral("Ampliação da lupa:"), m_magFactor);
+    m_autoUpdate = new QCheckBox(QStringLiteral("Atualizar automaticamente pela internet (procura uma vez por dia; instala ao fechar)"));
+    m_autoUpdate->setObjectName(QStringLiteral("atualizacaoAutomatica"));
+    m_autoUpdate->setToolTip(QStringLiteral("Baixa as versões novas da página de versões do LaudoViewer no GitHub, confere o arquivo "
+                                            "e instala por cima, mantendo licença, configurações e exames."));
+    m_autoUpdate->setChecked(cur.autoUpdate);
+    vf->addRow(m_autoUpdate);
     tabs->addTab(vpage, QStringLiteral("Visualização"));
 
     // --- Banco de exames e rede DICOM
@@ -287,6 +293,7 @@ AppSettings SettingsDialog::result() const
     a.autoMammoProtocol = m_autoMammo->isChecked();
     a.autoOrient = m_autoOrient->isChecked();
     a.mprSeparateWindow = m_mprWindow->isChecked();
+    a.autoUpdate = m_autoUpdate->isChecked();
     a.syncWindowDefault = m_syncWindow->isChecked();
     a.syncZoomDefault = m_syncZoom->isChecked();
     a.smoothInterpolation = m_smooth->isChecked();

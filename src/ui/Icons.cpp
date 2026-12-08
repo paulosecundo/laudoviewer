@@ -991,6 +991,15 @@ const std::map<QString, Draw>& table()
              p.setBrush(a);
              p.drawPath(fl);
          }},
+        {QStringLiteral("update"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawArc(QRectF(3, 3, 18, 18), 40 * 16, 280 * 16);
+             p.drawLine(QPointF(18.9, 6.2), QPointF(19.5, 2.5));
+             p.drawLine(QPointF(18.9, 6.2), QPointF(15.2, 5.8));
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(12, 7.5), QPointF(12, 15.5));
+             p.drawLine(QPointF(8.8, 12.5), QPointF(12, 15.5));
+             p.drawLine(QPointF(15.2, 12.5), QPointF(12, 15.5));
+         }},
         {QStringLiteral("ribs"), [](QPainter& p, const QColor&, const QColor& a) {
              p.drawLine(QPointF(12, 3), QPointF(12, 21));
              for (int i = 0; i < 4; ++i) {

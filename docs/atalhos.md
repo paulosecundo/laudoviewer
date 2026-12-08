@@ -547,6 +547,26 @@ outra pasta de biblioteca nesta execução. Veja também [rede-pacs.md](rede-pac
 *Ajuda › Sobre o LaudoViewer* mostra a versão, a data da compilação, os créditos de desenvolvimento e a validade da
 licença.
 
+## Atualização automática
+
+O LaudoViewer procura versões novas na página de versões do projeto no GitHub **uma vez por dia**, alguns segundos
+depois de abrir (sem internet, nada acontece). Quando há versão nova:
+
+1. baixa o instalador em segundo plano (a barra de status mostra o andamento);
+2. confere o arquivo pela soma de verificação SHA-256 publicada junto (arquivo que não confere é descartado) e só
+   aceita endereços HTTPS do GitHub;
+3. avisa que a versão está pronta, com as novidades em *Mostrar detalhes*: **Instalar agora** fecha o programa
+   (gravando exames abertos, medidas e layout), instala e abre de novo; **Instalar ao fechar** instala quando você
+   fechar o programa.
+
+A instalação é silenciosa, por cima da atual e na mesma pasta: licença, configurações, atalhos, barra, protocolos e
+banco de exames continuam. Instalação por usuário não pede administrador; instalação para todos os usuários (em
+Arquivos de Programas) pede a confirmação do Windows. Como o instalador não tem assinatura digital paga, o Windows
+pode mostrar o aviso de editor desconhecido.
+
+*Ajuda › Procurar atualizações...* procura na hora. Para desligar: *Configurações › Visualização › Atualizar
+automaticamente pela internet*.
+
 ## Licença e aviso de uso
 
 O programa abre só com uma chave de licença válida (começa por `LV1-`), emitida pelo autor e com data de vencimento.

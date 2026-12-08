@@ -26,6 +26,7 @@ private:
     QCheckBox* m_autoMammo;
     QCheckBox* m_autoOrient;
     QCheckBox* m_mprWindow;
+    QCheckBox* m_autoUpdate;
     QSpinBox* m_cleanupDays;
     QCheckBox* m_syncWindow;
     QCheckBox* m_syncZoom;

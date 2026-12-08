@@ -3,6 +3,7 @@
 #include "core/MeasureMatch.h"
 #include "core/VideoWriter.h"
 #include "core/GuidedMeasure.h"
+#include "core/Updater.h"
 #include "ToolbarDialog.h"
 #include <QPointer>
 #include <QFuture>
@@ -164,6 +165,11 @@ public:
     void openGuidedMeasure(guided::Kind kind);
     // Alinha a TC de crânio (plano médio sagital e eixo CA-CP) e abre axial, coronal e sagital alinhados
     void alignHeadCt();
+    // Procura versão nova; manual = pelo menu (avisa também quando já está atualizado ou deu erro)
+    void checkForUpdates(bool manual);
+    class update::Updater* updater();
+    QString pendingInstaller() const { return m_pendingInstaller; }
+    void installUpdateNow();
     class GuidedMeasureDialog* guidedDialog() const;
     class LiverVolumetryDialog* liverDialog() const;
     // Apaga a posição gravada da janela e das barras (usado quando a inicialização anterior falhou)
@@ -252,6 +258,8 @@ signals:
     void comparisonAligned(bool ok, double shiftMm);
     void mprReady(bool ok, const QString& error);
     void headAligned(bool ok, const QString& error);
+    // atualização baixada e conferida, pronta para instalar (path vazio = falhou ou não há versão nova)
+    void updateReady(const QString& path, const QString& message);
     void curvedMprReady(const QString& seriesUid);
     void partialLoaded();   // parte do exame mostrada durante a leitura
     void volume3DReady(Volume3DWindow* window, const QString& error);
@@ -292,6 +300,10 @@ private:
     QAction* m_toggleMeasAction = nullptr;
     QDockWidget* m_seriesDock = nullptr;
     QDockWidget* m_measDock = nullptr;
+    class update::Updater* m_updater = nullptr;
+    QString m_pendingInstaller, m_pendingVersion;
+    bool m_updateRelaunch = false, m_installerLaunched = false;
+    void launchInstaller();
     void setToolbarTextStyle(bool on);
     Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;
     QActionGroup* m_rightGroup = nullptr;
