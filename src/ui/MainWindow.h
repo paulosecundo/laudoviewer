@@ -159,6 +159,8 @@ public:
     // Volumetria hepática (TC): janela não modal com segmentação, pincel e plano de ressecção
     void openLiverVolumetry();
     void openGuidedMeasure(guided::Kind kind);
+    // Alinha a TC de crânio (plano médio sagital e eixo CA-CP) e abre axial, coronal e sagital alinhados
+    void alignHeadCt();
     class GuidedMeasureDialog* guidedDialog() const;
     class LiverVolumetryDialog* liverDialog() const;
     // Apaga a posição gravada da janela e das barras (usado quando a inicialização anterior falhou)
@@ -241,6 +243,7 @@ signals:
     void anonymizedExported(const QString& folder, int files);
     void comparisonAligned(bool ok, double shiftMm);
     void mprReady(bool ok, const QString& error);
+    void headAligned(bool ok, const QString& error);
     void curvedMprReady(const QString& seriesUid);
     void partialLoaded();   // parte do exame mostrada durante a leitura
     void volume3DReady(Volume3DWindow* window, const QString& error);
@@ -332,6 +335,8 @@ private:
     void fetchPriorFor(const StudyPtr& study);
     bool ensureServerFor(const DicomNode& node, QString* error);
     void withVolume(const SeriesPtr& series, const std::function<void(int volumeId)>& then);
+    void showAlignedPlanes(const StudyPtr& study, const SeriesPtr& src, int id, double c, double w, bool hasWindow,
+                           const Vec3& left, const Vec3& posterior, const Vec3& superior, const Vec3& center);
     void replaceSeries(Viewport* v, const SeriesPtr& series);
     void onCrosshair(Viewport* v, const Vec3& point);
     QList<Viewport*> mprViewports(int volumeId) const;

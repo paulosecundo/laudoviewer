@@ -14,6 +14,8 @@
 #include "ui/MeasurementPanel.h"
 #include "ui/GuidedMeasureDialog.h"
 #include "core/GuidedMeasure.h"
+#include "core/HeadAlign.h"
+#include "core/Mpr.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Viewport.h"
 
@@ -33,6 +35,41 @@ static TestImage slice(const QByteArray& series, const QByteArray& modality, int
     t.pixel = [](int x, int y) { return Uint16((x + y) * 10); };
     return t;
 }
+
+
+// Crânio sintético (UH) girado por R (colunas = eixos esquerda, posterior, superior do crânio) em torno de c
+struct HeadPhantom {
+    Vec3 ax, ay, az, c;
+    HeadPhantom(double yawDeg, double rollDeg, double pitchDeg, const Vec3& center) : c(center)
+    {
+        const double k = 3.14159265358979 / 180;
+        ax = Vec3(1, 0, 0), ay = Vec3(0, 1, 0), az = Vec3(0, 0, 1);
+        auto rot = [](Vec3 v, const Vec3& axis, double a) { return mpr::rotate(v, axis, a); };
+        // pitch em torno de x, roll em torno de y, yaw em torno de z (nessa ordem)
+        for (Vec3* v : {&ax, &ay, &az})
+            *v = rot(rot(rot(*v, Vec3(1, 0, 0), pitchDeg * k), Vec3(0, 1, 0), -rollDeg * k), Vec3(0, 0, 1), yawDeg * k);
+    }
+    float hu(const Vec3& p) const
+    {
+        const Vec3 d = p - c;
+        const double x = d.dot(ax), y = d.dot(ay), z = d.dot(az);
+        auto e = [&](double cx, double cy, double cz, double a, double b, double cc) {
+            return std::pow((x - cx) / a, 2) + std::pow((y - cy) / b, 2) + std::pow((z - cz) / cc, 2);
+        };
+        if (e(8, -5, 10, 5, 20, 10) < 1 || e(-8, -5, 10, 5, 20, 10) < 1)
+            return 5;   // ventrículos
+        const double b = e(0, 0, 0, 68, 85, 60);
+        if (b < 1)
+            return 35;
+        if (b < 1.21)
+            return 1000;   // calota
+        if (b < 1.32)
+            return 40;     // couro cabeludo
+        if (e(0, -75, -55, 40, 25, 25) < 1)
+            return 900;    // face
+        return -1000;
+    }
+};
 
 class FeaturesTest : public QObject {
     Q_OBJECT
@@ -537,6 +574,74 @@ private slots:
         QCOMPARE(list.size(), 1);
         list.clear();
         d->close();
+    }
+
+    void headAlignPhantom()
+    {
+        const HeadPhantom ph(9, -6, 12, Vec3(6, -8, 15));
+        const auto r = headalign::align([&ph](const Vec3& p, bool* in) { *in = true; return ph.hu(p); }, Vec3(-130, -130, -110),
+                                        Vec3(130, 130, 130));
+        QVERIFY2(r.ok, qPrintable(r.error));
+        auto deg = [](const Vec3& a, const Vec3& b) { return std::acos(std::clamp(a.normalized().dot(b.normalized()), -1.0, 1.0)) * 57.2958; };
+        QVERIFY2(deg(r.left, ph.ax) < 2, qPrintable(QString::number(deg(r.left, ph.ax))));
+        QVERIFY2(deg(r.posterior, ph.ay) < 4, qPrintable(QString::number(deg(r.posterior, ph.ay))));
+        QVERIFY(deg(r.superior, ph.az) < 4);
+        QVERIFY(std::abs((r.center - ph.c).dot(ph.ax)) < 2);   // o centro está no plano médio
+        QVERIFY(r.symmetry > 0.8);
+        // sem crânio: erro claro
+        const auto bad = headalign::align([](const Vec3&, bool* in) { *in = true; return -1000.f; }, Vec3(-50, -50, -50), Vec3(50, 50, 50));
+        QVERIFY(!bad.ok && !bad.error.isEmpty());
+    }
+
+    void headAlignUi()
+    {
+        QTemporaryDir dir;
+        const HeadPhantom ph(8, 5, -10, Vec3(0, 0, 0));
+        for (int i = 0; i < 50; ++i) {
+            TestImage t;
+            t.seriesUid = "1.2.826.0.1.99.31.1";
+            t.studyUid = "1.2.826.0.1.99.31";
+            t.description = "Cranio axial";
+            t.frameOfRef = "1.2.826.0.1.99.31.9";
+            t.instanceNumber = i + 1;
+            t.orientation = "1\\0\\0\\0\\1\\0";
+            const double z = 100 - i * 4.0;
+            t.position = "-120\\-120\\" + QByteArray::number(z);
+            t.pixelSpacing = "2.5\\2.5";
+            t.rows = t.cols = 96;
+            t.pixel = [&ph, z](int x, int y) { return Uint16(ph.hu(Vec3(-120 + x * 2.5, -120 + y * 2.5, z)) + 1024); };
+            t.extra = [](DcmDataset* ds) {
+                ds->putAndInsertString(DCM_RescaleIntercept, "-1024");
+                ds->putAndInsertString(DCM_RescaleSlope, "1");
+            };
+            QVERIFY(writeTestImage(dir.filePath(QStringLiteral("h%1.dcm").arg(i)), t));
+        }
+        appSettings().autoViewProtocol = false;
+        appSettings().mprSeparateWindow = false;
+        MainWindow w;
+        w.resize(1200, 600);
+        w.setLayoutGrid(1, 1);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy spy(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(spy.wait(20000));
+        auto* act = w.findChild<QAction*>(QStringLiteral("alinhar_cranio"));
+        QVERIFY(act);
+        QSignalSpy done(&w, &MainWindow::headAligned);
+        act->trigger();
+        QVERIFY(done.wait(30000));
+        QVERIFY2(done.at(0).at(0).toBool(), qPrintable(done.at(0).at(1).toString()));
+        const auto vps = w.visibleViewports();
+        QCOMPARE(vps.size(), 3);
+        mpr::Spec spec;
+        QVERIFY(mpr::parseSeries(vps[0]->series(), &spec));
+        QVERIFY(mpr::isOblique(spec.plane));
+        Vec3 u, v;
+        QVERIFY(mpr::planeAxes(spec.plane, &u, &v));
+        // axial alinhado: direita da imagem = esquerda do crânio
+        QVERIFY2(u.dot(ph.ax) > 0.99, qPrintable(QString::number(u.dot(ph.ax))));
+        appSettings().mprSeparateWindow = true;
     }
 
     // Rolagem sincronizada sem travar: cada quadro pré-carrega a própria série e os que acompanham leem em segundo

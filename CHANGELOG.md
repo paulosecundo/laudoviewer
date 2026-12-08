@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.34.0] — 2026-12-08
+
+- **Medidas guiadas** (*Ferramentas › Medidas guiadas*): a janela pede cada passo e monta a frase para copiar ou
+  inserir no laudo.
+  - **TA-GT** (`Ctrl+Alt+T`): linha condilar posterior, garganta troclear e tuberosidade anterior da tíbia, em cortes
+    diferentes; distância ao longo da linha condilar, com a faixa de referência.
+  - **NASCET / ECST** (`Ctrl+Alt+N`): luz residual, carótida interna distal e bulbo (opcional), com o grau da estenose.
+  - **Cálculo renal** (`Ctrl+Alt+J`): maior diâmetro, densidade média e máxima (UH) e grupamento calicinal sugerido
+    pelos polos do rim, numa frase pronta.
+  - **Derrame pleural** (`Ctrl+Alt+P`): volume pela espessura máxima no plano axial (fórmula de Hazlinger et al., 2014).
+  - **Contador de arcos costais** (`Ctrl+Alt+C`): cada clique marca o arco seguinte, à direita ou à esquerda.
+- **ROI à mão livre** (`Shift+F`): contorno desenhado arrastando; área, perímetro, média, DP, mín/máx.
+- **Quadro de texto das medidas arrastável**, com linha até a medida; duplo clique devolve ao lugar.
+- **Alinhar TC de crânio** (`Ctrl+Alt+A`): plano médio sagital por simetria e inclinação pelo eixo CA-CP; abre axial,
+  coronal e sagital alinhados.
+- **Botão Janela** na barra para abrir uma segunda janela do programa.
+
 ## [0.33.0] — 2026-12-07
 
 - **Separar sequências agrupadas** (`Ctrl+F5`, *Reconstrução › Separar sequências da série*): difusão com vários b,

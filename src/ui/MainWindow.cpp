@@ -16,6 +16,7 @@
 #include "EnhancementCurveDialog.h"
 #include "LiverVolumetryDialog.h"
 #include "GuidedMeasureDialog.h"
+#include "core/HeadAlign.h"
 #include "MeasurementPanel.h"
 #include "VideoDialog.h"
 #include <QProgressDialog>
@@ -756,6 +757,83 @@ void MainWindow::openMpr()
         }
         emit mprReady(true, {});
     });
+}
+
+void MainWindow::alignHeadCt()
+{
+    if (!m_active || !m_active->series()) {
+        emit headAligned(false, QStringLiteral("Nenhuma série aberta."));
+        return;
+    }
+    SeriesPtr src = m_active->series();
+    mpr::Spec spec;
+    if (mpr::parseSeries(src, &spec)) {
+        const VolumePtr vol = mpr::volume(spec.volumeId);
+        if (!vol)
+            return;
+        src = vol->source;
+    }
+    const StudyPtr study = m_active->study();
+    const double c = m_active->windowCenter(), w = m_active->windowWidth();
+    const bool hasWindow = m_active->currentImage() != nullptr;
+    statusBar()->showMessage(QStringLiteral("Alinhando a TC de crânio..."));
+    withVolume(src, [this, study, src, c, w, hasWindow](int id) {
+        const VolumePtr vol = mpr::volume(id);
+        if (!vol) {
+            emit headAligned(false, QStringLiteral("Não foi possível montar o volume."));
+            return;
+        }
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        auto* watcher = new QFutureWatcher<headalign::Result>(this);
+        connect(watcher, &QFutureWatcher<headalign::Result>::finished, this, [=]() {
+            QApplication::restoreOverrideCursor();
+            const headalign::Result r = watcher->result();
+            watcher->deleteLater();
+            if (!r.ok) {
+                statusBar()->showMessage(r.error, 8000);
+                emit headAligned(false, r.error);
+                return;
+            }
+            MainWindow* target = appSettings().mprSeparateWindow && !m_isMprWindow ? ensureMprWindow() : this;
+            target->showAlignedPlanes(study, src, id, c, w, hasWindow, r.left, r.posterior, r.superior, r.center);
+            if (target != this) {
+                m_browser->setStudies(m_studies);
+                target->raise();
+                target->activateWindow();
+            }
+            QLocale br(QLocale::Portuguese, QLocale::Brazil);
+            const QString msg = QStringLiteral("Crânio alinhado: rotação axial %1°, inclinação lateral %2°, inclinação anteroposterior "
+                                               "%3° (simetria %4%). Ajuste fino: rotação do MPR.")
+                                    .arg(br.toString(r.yawDeg, 'f', 1), br.toString(r.rollDeg, 'f', 1), br.toString(r.pitchDeg, 'f', 1),
+                                         br.toString(r.symmetry * 100, 'f', 0));
+            statusBar()->showMessage(msg, 12000);
+            target->statusBar()->showMessage(msg, 12000);
+            emit headAligned(true, {});
+        });
+        watcher->setFuture(QtConcurrent::run([vol]() { return headalign::align(*vol); }));
+    });
+}
+
+void MainWindow::showAlignedPlanes(const StudyPtr& study, const SeriesPtr& src, int id, double c, double w, bool hasWindow,
+                                   const Vec3& left, const Vec3& posterior, const Vec3& superior, const Vec3& center)
+{
+    showMpr(study, src, id, c, w, hasWindow);
+    // axial: direita da imagem = esquerda do paciente, baixo = posterior, da cabeça para os pés
+    // coronal: baixo = pés, de anterior para posterior; sagital: direita da imagem = posterior, da direita para a esquerda
+    const mpr::Plane planes[3] = {mpr::registerPlane(left, posterior, true), mpr::registerPlane(left, superior * -1, false),
+                                  mpr::registerPlane(posterior, superior * -1, true)};
+    const auto vps = visibleViewports();
+    m_syncing = true;
+    for (int i = 0; i < 3 && i < vps.size(); ++i) {
+        Viewport* v = vps[i];
+        const double wc = v->windowCenter(), ww = v->windowWidth();
+        v->setSeries(study, mpr::makeSeries(id, planes[i], mpr::Mode::Average, 0), 0);
+        v->scrollToPosition(center);
+        v->setWindow(wc, ww);
+        v->setCrosshair(center);
+    }
+    m_syncing = false;
+    updateReferenceLines(id);
 }
 
 MainWindow* MainWindow::ensureMprWindow()
@@ -2345,6 +2423,11 @@ void MainWindow::buildActions()
                                        this, &MainWindow::openLiverVolumetry);
     aLiver->setObjectName(QStringLiteral("volumetria_hepatica"));
     aLiver->setIcon(icons::get(QStringLiteral("liver")));
+    QAction* aHead = recon->addAction(QStringLiteral("Alinhar TC de crânio (automático: plano médio e CA-CP)"),
+                                      QKeySequence(QStringLiteral("Ctrl+Alt+A")), this, &MainWindow::alignHeadCt);
+    aHead->setObjectName(QStringLiteral("alinhar_cranio"));
+    aHead->setIcon(icons::get(QStringLiteral("headalign")));
+    aHead->setIconText(QStringLiteral("Alinhar"));
     m_lesionAction = recon->addAction(QStringLiteral("Medir lesão (automático: volume e diâmetros)"));
     m_lesionAction->setObjectName(QStringLiteral("lesao_automatica"));
     m_lesionAction->setShortcut(QKeySequence(QStringLiteral("Shift+L")));

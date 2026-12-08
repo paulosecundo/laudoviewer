@@ -332,6 +332,16 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(18, 15), QPointF(18, 22));
              p.drawLine(QPointF(14.5, 18.5), QPointF(21.5, 18.5));
          }},
+        {QStringLiteral("headalign"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Crânio visto de cima, inclinado, com a linha média tracejada vertical
+             p.save();
+             p.translate(12, 12);
+             p.rotate(-12);
+             p.drawEllipse(QPointF(0, 0), 7.5, 9.5);
+             p.restore();
+             p.setPen(QPen(a, 1.8, Qt::DashLine, Qt::RoundCap));
+             p.drawLine(QPointF(12, 1), QPointF(12, 23));
+         }},
         {QStringLiteral("privacy"), [](QPainter& p, const QColor&, const QColor& a) {
              // Olho cortado
              QPainterPath eye;

@@ -37,7 +37,7 @@ Exemplos: esquerdo = distância e direito = janela/nível; esquerdo = janela/ní
 quando houver duas. Cada janela tem seu layout e suas séries; com a sincronização ligada, a rolagem, a janela/nível
 e o zoom/posição acompanham entre todas as janelas, como entre quadros da mesma janela. Ligar ou desligar a
 sincronização numa janela vale para todas. Fechar a janela principal fecha as extras. O banco de exames e o PACS
-ficam na janela principal.
+ficam na janela principal. O botão **Janela** da barra faz o mesmo.
 
 ## Ferramentas
 
@@ -62,6 +62,7 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | `Shift+T` | Texto | clique e escreva o texto; arrastando, cria uma seta com o texto na ponta de onde soltou. Arrastar um texto pronto o move; texto vazio cancela |
 | `Q` | Bidimensional | arrastar o eixo maior; depois arrastar o eixo menor (fica perpendicular automaticamente) |
 | `Y` | Polígono fechado | clicar os vértices; termina clicando no 1º ponto, com duplo clique ou `Enter`: perímetro, área, média, DP, mín/máx. Os lados fazem uma leve curva (a área e o perímetro seguem a curva) |
+| `Shift+F` | ROI à mão livre | arrastar contornando a área; ao soltar o contorno fecha: área, perímetro, média, DP, mín/máx. Arrastar o centro move o contorno |
 | `U` | Polilinha (polígono aberto) | clicar os pontos; termina com duplo clique, `Enter` ou outro botão: comprimento total, pela linha curva |
 | `Shift+V` | Contador de vértebras | cada clique marca a vértebra seguinte (veja abaixo) |
 | `L` | Lupa | segurar o botão esquerdo; a roda muda a ampliação |
@@ -70,6 +71,9 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | `Del` | Apagar a medida sob o cursor | |
 | `Ctrl+Del` | Apagar todas as medidas da imagem | |
 | `Esc` | Cancelar medida em andamento | |
+
+**Quadro de texto das medidas:** arraste o quadro com os valores para onde não atrapalhe (uma linha tracejada liga
+o quadro à medida); duplo clique no quadro o devolve ao lugar padrão. A posição fica gravada com a medida.
 
 **Barra personalizável:** clique com o botão direito numa área vazia da barra (ou *Visualizar › Personalizar barra de
 ferramentas*) para escolher quais botões aparecem, a ordem e os separadores. "Restaurar padrão" volta à barra
@@ -203,6 +207,15 @@ laranja marca o centro do quadro; arrastar com o botão esquerdo gira o plano mo
 câmera em órbita: na horizontal, em torno do eixo vertical da tela; na vertical, em torno do eixo horizontal.
 `Shift` + arrastar gira no próprio plano. A roda continua rolando os cortes (paralelos ao plano girado). Botão
 direito ou `Shift+B` de novo encerra; `Shift+O` volta ao plano original e `Shift+A/C/S` aos planos padrão.
+
+### Alinhar TC de crânio
+
+`Ctrl+Alt+A` (*Reconstrução › Alinhar TC de crânio*; botão **Alinhar**). Com uma TC de crânio volumétrica no quadro
+ativo, o programa procura o **plano médio sagital** pela simetria entre os lados (corrige a rotação no plano axial e a
+inclinação lateral) e a **inclinação anteroposterior** pelo eixo maior do conteúdo intracraniano, próximo da linha
+CA-CP. Abre axial, coronal e sagital já alinhados (na janela do MPR, se ela estiver ligada); a barra de status mostra
+os ângulos corrigidos e a simetria encontrada. O ajuste fino continua com a rotação dos planos do MPR. Em crânios
+muito assimétricos (cirurgia, grande lesão) o resultado pode precisar de correção manual.
 
 ## RM: difusão e dinâmico
 
@@ -388,6 +401,25 @@ clique seguinte marca a vértebra seguinte (C1 a C7, T1 a T12, L1 a L5, S1). Os 
 Clicar de novo com o mesmo nome substitui; `Ctrl` + clique apaga o rótulo mais próximo. Em *Ferramentas › Contador
 de vértebras*: opções (1ª vértebra e sentido), apagar o último, apagar os do exame e **copiar a contagem** para o
 laudo. Confira a contagem: variações (vértebra de transição, 13 costelas) não são detectadas.
+
+## Medidas guiadas
+
+*Ferramentas › Medidas guiadas*. Uma janela pequena mostra o passo pedido; faça cada passo com o **botão esquerdo**
+no corte que quiser (mude de corte, de série ou de plano entre os passos). Linhas: arrastar; pontos: clicar. O botão
+direito, o do meio e a roda seguem normais, e **Shift** + botão esquerdo usa a ferramenta normal. As marcas ficam
+desenhadas (fortes no corte em que foram feitas, tracejadas nos outros). **Desfazer** volta um passo, **Pular passo**
+pula os opcionais, **Copiar frase** copia o resultado e **Inserir no laudo** o envia ao texto do laudo. O lado
+(automático, direita ou esquerda) entra na frase.
+
+| Tecla | Medida | Passos |
+|---|---|---|
+| `Ctrl+Alt+T` | **Distância TA-GT** (joelho) | linha tangente aos côndilos posteriores; ponto mais profundo da garganta troclear; ponto mais anterior da tuberosidade anterior da tíbia. A distância é medida ao longo da linha condilar (normal até 15 mm; 15 a 20 mm limítrofe; acima de 20 mm aumentada, na TC) |
+| `Ctrl+Alt+N` | **Estenose carotídea** (NASCET / ECST) | menor diâmetro da luz residual; diâmetro da carótida interna distal normal (NASCET); diâmetro estimado do bulbo no ponto da estenose (ECST, opcional). NASCET = (1 − luz ÷ ACI distal) × 100; ECST = (1 − luz ÷ bulbo) × 100 |
+| `Ctrl+Alt+J` | **Cálculo renal** | maior diâmetro do cálculo (a densidade média e máxima em UH é medida no círculo desse diâmetro); polos superior e inferior do rim (opcionais). O grupamento calicinal é sugerido pelo terço da altura entre os polos; o lado, pela posição no corte, se não for escolhido. Ex.: "Cálculo no grupamento calicinal inferior do rim esquerdo, medindo 6,2 mm, com densidade média de 950 UH (máxima de 1.210 UH)." |
+| `Ctrl+Alt+P` | **Derrame pleural** (Hazlinger) | espessura máxima da lâmina líquida no plano axial (b, em cm). Volume = 0,365 × b³ − 4,529 × b² + 159,723 × b − 88,377 (mL), arredondado a 10 mL. Referência: Hazlinger M et al., Biomed Pap Med Fac Univ Palacky Olomouc Czech Repub. 2014;158(1):107-11 |
+| `Ctrl+Alt+C` | **Contador de arcos costais** | cada clique marca o arco seguinte (D1, D2... ou E1, E2...), com o primeiro número e o sentido escolhidos na janela; no lado automático, o lado vem da posição no corte. A frase resume os arcos marcados de cada lado |
+
+A sugestão do grupamento calicinal é aproximada (o rim pode estar rodado ou ter duplicidade); confira na imagem.
 
 ## Painel de medidas e volume
 
