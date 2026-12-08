@@ -1,5 +1,6 @@
 #include "ToolbarDialog.h"
 #include <QDialogButtonBox>
+#include <QInputDialog>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -17,7 +18,8 @@ ToolbarDialog::ToolbarDialog(std::vector<ToolbarItem> catalog, const QStringList
     resize(720, 560);
     auto* root = new QVBoxLayout(this);
     root->addWidget(new QLabel(QStringLiteral(
-        "Escolha os botões da barra e a ordem. Arraste ou use os botões; duplo clique também move o item.")));
+        "Escolha os botões da barra, as abas e a ordem. Cada \"Aba\" começa uma aba nova da barra; os separadores "
+        "dividem os grupos dentro da aba. Arraste ou use os botões; duplo clique move o item (numa aba, renomeia).")));
 
     auto* lists = new QHBoxLayout;
     auto* left = new QVBoxLayout;
@@ -38,9 +40,11 @@ ToolbarDialog::ToolbarDialog(std::vector<ToolbarItem> catalog, const QStringList
     auto* addBtn = new QPushButton(QStringLiteral("Adicionar →"));
     auto* removeBtn = new QPushButton(QStringLiteral("← Remover"));
     auto* sepBtn = new QPushButton(QStringLiteral("Separador"));
+    auto* tabBtn = new QPushButton(QStringLiteral("Nova aba..."));
+    tabBtn->setObjectName(QStringLiteral("novaAba"));
     auto* upBtn = new QPushButton(QStringLiteral("↑ Subir"));
     auto* downBtn = new QPushButton(QStringLiteral("↓ Descer"));
-    for (QPushButton* b : {addBtn, removeBtn, sepBtn, upBtn, downBtn})
+    for (QPushButton* b : {addBtn, removeBtn, sepBtn, tabBtn, upBtn, downBtn})
         mid->addWidget(b);
     mid->addStretch();
     lists->addLayout(mid);
@@ -74,7 +78,25 @@ ToolbarDialog::ToolbarDialog(std::vector<ToolbarItem> catalog, const QStringList
     connect(addBtn, &QPushButton::clicked, this, addSelected);
     connect(m_available, &QListWidget::itemDoubleClicked, this, addSelected);
     connect(removeBtn, &QPushButton::clicked, this, removeSelected);
-    connect(m_bar, &QListWidget::itemDoubleClicked, this, removeSelected);
+    connect(m_bar, &QListWidget::itemDoubleClicked, this, [this, removeSelected](QListWidgetItem* it) {
+        const QString id = it->data(Qt::UserRole).toString();
+        if (!id.startsWith(QLatin1Char('#'))) {
+            removeSelected();
+            return;
+        }
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, QStringLiteral("Renomear aba"), QStringLiteral("Nome da aba:"),
+                                                   QLineEdit::Normal, id.mid(1), &ok).trimmed();
+        if (ok && !name.isEmpty())
+            renameTab(id.mid(1), name);
+    });
+    connect(tabBtn, &QPushButton::clicked, this, [this]() {
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, QStringLiteral("Nova aba"), QStringLiteral("Nome da aba:"),
+                                                   QLineEdit::Normal, QString(), &ok).trimmed();
+        if (ok && !name.isEmpty())
+            addTab(name);
+    });
     connect(sepBtn, &QPushButton::clicked, this, &ToolbarDialog::addSeparator);
     auto move = [this](int delta) {
         const int row = m_bar->currentRow();
@@ -96,6 +118,16 @@ ToolbarDialog::ToolbarDialog(std::vector<ToolbarItem> catalog, const QStringList
 
 QListWidgetItem* ToolbarDialog::makeItem(const QString& id) const
 {
+    if (id.startsWith(QLatin1Char('#'))) {
+        auto* it = new QListWidgetItem(QStringLiteral("▼ Aba: %1").arg(id.mid(1)));
+        it->setData(Qt::UserRole, id);
+        QFont f = it->font();
+        f.setBold(true);
+        it->setFont(f);
+        it->setBackground(QColor(60, 80, 110));
+        it->setForeground(QColor(235, 240, 250));
+        return it;
+    }
     if (id == QLatin1String("|")) {
         auto* it = new QListWidgetItem(QString::fromUtf8(kSeparatorText));
         it->setData(Qt::UserRole, id);
@@ -194,4 +226,26 @@ void ToolbarDialog::addSeparator()
 void ToolbarDialog::restoreDefaults()
 {
     fill(m_defaults);
+}
+
+bool ToolbarDialog::addTab(const QString& name)
+{
+    const QString id = QLatin1Char('#') + name.trimmed();
+    if (name.trimmed().isEmpty() || rowOf(id) >= 0)
+        return false;
+    const int at = m_bar->currentRow() >= 0 ? m_bar->currentRow() + 1 : m_bar->count();
+    m_bar->insertItem(at, makeItem(id));
+    m_bar->setCurrentRow(at);
+    return true;
+}
+
+bool ToolbarDialog::renameTab(const QString& from, const QString& to)
+{
+    const int row = rowOf(QLatin1Char('#') + from);
+    if (row < 0 || to.trimmed().isEmpty() || rowOf(QLatin1Char('#') + to.trimmed()) >= 0)
+        return false;
+    delete m_bar->takeItem(row);
+    m_bar->insertItem(row, makeItem(QLatin1Char('#') + to.trimmed()));
+    m_bar->setCurrentRow(row);
+    return true;
 }

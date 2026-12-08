@@ -31,6 +31,9 @@ class QActionGroup;
 class MeasurementPanel;
 class QMenu;
 class QToolBar;
+class QTabWidget;
+class QToolButton;
+class QDockWidget;
 class QAction;
 class SeriesBrowser;
 class StoreServer;
@@ -227,7 +230,12 @@ public:
     std::vector<ShortcutEntry> shortcutEntries() const;
     void applyShortcutOverrides(const std::map<QString, QString>& overrides);   // grava nas configurações
     QAction* commandAction(const QString& id) const;
-    QToolBar* toolbar() const { return m_toolbar; }
+    QToolBar* toolbar() const { return m_toolbar; }   // barra de montagem (oculta); os botões ficam nas abas
+    QTabWidget* toolbarTabs() const { return m_ribbon; }
+    QToolBar* toolbarHost() const { return m_ribbonHost; }
+    QToolBar* toolbarPage(const QString& tab) const;
+    QToolBar* toolbarFor(QAction* action) const;     // aba que mostra o botão
+    bool showToolbarTab(const QString& tab);
     SeriesBrowser* seriesBrowser() const { return m_browser; }
 
     // Banco de exames e rede
@@ -274,6 +282,17 @@ private:
     QAction* toolbarAction(const QString& id) const;
     void applyToolbarItems(const QStringList& ids);
     QToolBar* m_toolbar = nullptr;
+    QToolBar* m_ribbonHost = nullptr;
+    QTabWidget* m_ribbon = nullptr;
+    bool m_applyingToolbar = false;
+    QList<QAction*> m_extraBarActions;
+    QList<QToolButton*> m_menuButtons;
+    QAction* m_toggleToolbarAction = nullptr;
+    QAction* m_toggleSeriesAction = nullptr;
+    QAction* m_toggleMeasAction = nullptr;
+    QDockWidget* m_seriesDock = nullptr;
+    QDockWidget* m_measDock = nullptr;
+    void setToolbarTextStyle(bool on);
     Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;
     QActionGroup* m_rightGroup = nullptr;
     QActionGroup* m_middleGroup = nullptr;

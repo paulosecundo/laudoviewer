@@ -342,6 +342,50 @@ const std::map<QString, Draw>& table()
              p.setPen(QPen(a, 1.8, Qt::DashLine, Qt::RoundCap));
              p.drawLine(QPointF(12, 1), QPointF(12, 23));
          }},
+        {QStringLiteral("ruler"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Régua inclinada com uma marca de passo (medida guiada)
+             p.save();
+             p.translate(12, 12);
+             p.rotate(-35);
+             p.drawRect(QRectF(-10, -3.5, 20, 7));
+             for (int k = 0; k < 5; ++k)
+                 p.drawLine(QPointF(-7 + k * 3.5, -3.5), QPointF(-7 + k * 3.5, k % 2 == 0 ? 0.5 : -1));
+             p.restore();
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(15, 19), QPointF(17.5, 21.5));
+             p.drawLine(QPointF(17.5, 21.5), QPointF(22, 16));
+         }},
+        {QStringLiteral("calc"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawRoundedRect(QRectF(5, 2, 14, 20), 2, 2);
+             p.drawRect(QRectF(7.5, 4.5, 9, 4));
+             for (int r = 0; r < 3; ++r)
+                 for (int c = 0; c < 3; ++c)
+                     p.drawPoint(QPointF(8.5 + c * 3.5, 12 + r * 3.3));
+             p.setPen(QPen(a, 1.6));
+             p.drawLine(QPointF(10, 6.5), QPointF(15, 6.5));
+         }},
+        {QStringLiteral("report"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Folha com linhas de texto
+             QPainterPath page;
+             page.moveTo(5, 2);
+             page.lineTo(15, 2);
+             page.lineTo(19, 6);
+             page.lineTo(19, 22);
+             page.lineTo(5, 22);
+             page.closeSubpath();
+             p.drawPath(page);
+             p.setPen(QPen(a, 1.6));
+             for (int i = 0; i < 4; ++i)
+                 p.drawLine(QPointF(8, 9 + i * 3.3), QPointF(i == 3 ? 12 : 16, 9 + i * 3.3));
+         }},
+        {QStringLiteral("recist"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Gráfico de evolução (lesões ao longo do tempo)
+             p.drawLine(QPointF(3, 3), QPointF(3, 21));
+             p.drawLine(QPointF(3, 21), QPointF(21, 21));
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+             const QPointF pts[] = {QPointF(5, 8), QPointF(10, 12), QPointF(15, 11), QPointF(20, 17)};
+             p.drawPolyline(pts, 4);
+         }},
         {QStringLiteral("privacy"), [](QPainter& p, const QColor&, const QColor& a) {
              // Olho cortado
              QPainterPath eye;

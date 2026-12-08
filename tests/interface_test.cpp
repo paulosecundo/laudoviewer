@@ -1,4 +1,6 @@
 // Testes da interface: ícones da barra, ferramenta Rolar e atalhos personalizáveis.
+#include <QMenuBar>
+#include <QDockWidget>
 #include <QKeySequenceEdit>
 #include <QSettings>
 #include <QSlider>
@@ -465,7 +467,9 @@ private slots:
         QVERIFY(v->index() > idx);
         // Gravado nas configurações; clique direito no ícone da barra escolhe o botão direito
         QCOMPARE(AppSettings::load().rightButtonTool, int(Tool::Length));
-        QWidget* zoomBtn = w.toolbar()->widgetForAction(w.commandAction(QStringLiteral("ferramenta_zoom")));
+        QAction* zoomAct = w.commandAction(QStringLiteral("ferramenta_zoom"));
+        QVERIFY(w.toolbarFor(zoomAct));
+        QWidget* zoomBtn = w.toolbarFor(zoomAct)->widgetForAction(zoomAct);
         QVERIFY(zoomBtn);
         QTest::mousePress(zoomBtn, Qt::RightButton);
         QCOMPARE(w.buttonTool(Qt::RightButton), Tool::Zoom);
@@ -520,7 +524,10 @@ private slots:
         Viewport* v = open(w);
         QVERIFY(v);
         QToolBar* bar = w.reconToolbar();
-        QVERIFY(bar && bar->isVisible());
+        QVERIFY(bar);
+        // a reconstrução fica na aba própria da barra
+        QVERIFY(w.showToolbarTab(QStringLiteral("Reconstrução")));
+        QTRY_VERIFY(bar->isVisible());
         auto action = [&w](const char* id) { return w.findChild<QAction*>(QString::fromLatin1(id)); };
         QAction* axial = action("plano_axial");
         QAction* coronal = action("plano_coronal");
@@ -566,8 +573,9 @@ private slots:
         axial->trigger();
         QVERIFY(mpr::parseSeries(v->series(), &spec));
         QCOMPARE(spec.plane, mpr::Plane::Axial);
-        // ocultar dados fica no início da barra principal
-        QToolBar* tb = w.toolbar();
+        // ocultar dados fica no início da primeira aba
+        QToolBar* tb = w.toolbarPage(QStringLiteral("Início"));
+        QVERIFY(tb);
         const QList<QAction*> acts = tb->actions();
         const int hide = acts.indexOf(action("ocultar_paciente"));
         QVERIFY(hide >= 0 && hide < 5);
@@ -1406,20 +1414,31 @@ private slots:
         QVERIFY(dlg.moveItem(QStringLiteral("plano_axial"), -1));
         QCOMPARE(dlg.items().indexOf(QStringLiteral("plano_axial")), before - 1);
         dlg.addSeparator();
+        QVERIFY(dlg.items().first().startsWith(QLatin1Char('#')));   // as abas vêm no diálogo
+        QVERIFY(dlg.addTab(QStringLiteral("Minha aba")));
+        QVERIFY(!dlg.addTab(QStringLiteral("Minha aba")));
+        QVERIFY(dlg.addItem(QStringLiteral("sobre")));
+        QVERIFY(dlg.renameTab(QStringLiteral("Minha aba"), QStringLiteral("Extras")));
         const QStringList custom = dlg.items();
 
         w.setToolbarItems(custom);
         QCOMPARE(w.toolbarItems(), custom);
-        auto* bar = w.findChild<QToolBar*>(QStringLiteral("mainToolbar"));
-        QVERIFY(bar);
         QAction* dist = w.commandAction(QStringLiteral("ferramenta_distancia"));
+        QToolBar* bar = w.toolbarFor(dist);
+        QVERIFY(bar);
         QVERIFY(dist && bar->widgetForAction(dist));
         QVERIFY(bar->widgetForAction(dist)->property("laudoTool").isValid());   // clique direito no ícone continua
+        QVERIFY(w.toolbarPage(QStringLiteral("Extras")));
+        QVERIFY(w.toolbarPage(QStringLiteral("Extras"))->actions().contains(w.commandAction(QStringLiteral("sobre"))));
         // gravado: nova janela abre com a barra personalizada
         {
             MainWindow w2;
             QCOMPARE(w2.toolbarItems(), custom);
         }
+        // lista gravada antes das abas (sem "#"): vira uma aba, e a reconstrução ganha a dela
+        w.setToolbarItems({QStringLiteral("ferramenta_distancia"), QStringLiteral("|"), QStringLiteral("ferramenta_zoom")});
+        QCOMPARE(w.toolbarTabs()->count(), 2);
+        QVERIFY(w.toolbarPage(QStringLiteral("Reconstrução")));
         // restaurar padrão (o botão com menu volta)
         w.setToolbarItems(def);
         QCOMPARE(w.toolbarItems(), def);
@@ -1749,21 +1768,66 @@ private slots:
         QVERIFY(icons::get(QStringLiteral("nao-existe")).pixmap(QSize(16, 16)).toImage().pixel(8, 8) == 0);
     }
 
+    void panelToggles()
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QAction* bar = w.findChild<QAction*>(QStringLiteral("mostrar_barra"));
+        QAction* series = w.findChild<QAction*>(QStringLiteral("mostrar_series"));
+        QAction* meas = w.findChild<QAction*>(QStringLiteral("mostrar_medidas"));
+        QVERIFY(bar && series && meas);
+        QCOMPARE(bar->shortcut(), QKeySequence(Qt::Key_F8));
+        QCOMPARE(series->shortcut(), QKeySequence(Qt::Key_F9));
+        QVERIFY(w.toolbarHost()->isVisible() && bar->isChecked());
+        bar->trigger();
+        QVERIFY(!w.toolbarHost()->isVisible());
+        QVERIFY(!bar->isChecked());
+        bar->trigger();
+        QVERIFY(w.toolbarHost()->isVisible());
+        auto* dock = w.findChild<QDockWidget*>(QStringLiteral("seriesDock"));
+        QVERIFY(dock && dock->isVisible() && series->isChecked());
+        series->trigger();
+        QVERIFY(!dock->isVisible());
+        series->trigger();
+        QVERIFY(dock->isVisible());
+        // também no menu Janela da barra superior
+        QMenu* janela = nullptr;
+        for (QAction* a : w.menuBar()->actions())
+            if (a->menu() && a->text().remove(QLatin1Char('&')) == QLatin1String("Janela"))
+                janela = a->menu();
+        QVERIFY(janela);
+        QVERIFY(janela->actions().contains(bar) && janela->actions().contains(series) && janela->actions().contains(meas));
+        // atalho do botão funciona com a aba dele escondida
+        QVERIFY(w.showToolbarTab(QStringLiteral("Início")));
+        QAction* dist = w.commandAction(QStringLiteral("ferramenta_distancia"));
+        QVERIFY(w.actions().contains(dist));
+    }
+
     void toolbarIcons()
     {
         MainWindow w;
-        QToolBar* tb = w.toolbar();
-        QVERIFY(tb);
-        QCOMPARE(tb->toolButtonStyle(), Qt::ToolButtonIconOnly);
+        QTabWidget* tabs = w.toolbarTabs();
+        QVERIFY(tabs);
+        QStringList names;
+        for (int i = 0; i < tabs->count(); ++i)
+            names << tabs->tabText(i);
+        QCOMPARE(names, QStringList({QStringLiteral("Início"), QStringLiteral("Medidas"), QStringLiteral("Reconstrução"),
+                                     QStringLiteral("Análise")}));
         int buttons = 0;
-        for (QAction* a : tb->actions()) {
-            if (a->isSeparator())
-                continue;
-            // Inclui os botões com menu (layout, janelas)
-            auto* b = qobject_cast<QToolButton*>(tb->widgetForAction(a));
-            QVERIFY2(b && !b->icon().isNull(), qPrintable(a->text()));
-            QVERIFY2(!b->toolTip().isEmpty(), qPrintable(a->text()));
-            ++buttons;
+        for (int i = 0; i < tabs->count(); ++i) {
+            auto* tb = qobject_cast<QToolBar*>(tabs->widget(i));
+            QVERIFY(tb);
+            QCOMPARE(tb->toolButtonStyle(), Qt::ToolButtonIconOnly);
+            for (QAction* a : tb->actions()) {
+                if (a->isSeparator() || a->objectName() == QLatin1String("controles_reconstrucao"))
+                    continue;
+                // Inclui os botões com menu (layout, janelas, medidas guiadas)
+                auto* b = qobject_cast<QToolButton*>(tb->widgetForAction(a));
+                QVERIFY2(b && !b->icon().isNull(), qPrintable(a->text()));
+                QVERIFY2(!b->toolTip().isEmpty(), qPrintable(a->text()));
+                ++buttons;
+            }
         }
         QVERIFY(buttons >= 25);
         // Dica com o nome completo e o atalho

@@ -82,6 +82,8 @@
 #include "Icons.h"
 #include "LayoutPicker.h"
 #include <QWidgetAction>
+#include <QTabWidget>
+#include <QTabBar>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QInputDialog>
@@ -153,15 +155,6 @@ MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m
     if (!restoreGeometry(s.value(QStringLiteral("geometry")).toByteArray()))
         resize(1400, 900);
     restoreState(s.value(QStringLiteral("windowState")).toByteArray());
-    // Estado salvo por versões antigas não conhece a barra de reconstrução: ela fica sempre na 2ª linha, visível
-    if (m_reconBar) {
-        if (!toolBarBreak(m_reconBar)) {
-            removeToolBar(m_reconBar);
-            addToolBarBreak();
-            addToolBar(Qt::TopToolBarArea, m_reconBar);
-        }
-        m_reconBar->show();
-    }
     openDatabase();
 }
 
@@ -1846,6 +1839,7 @@ void MainWindow::buildUi()
         }
     });
     auto* dock = new QDockWidget(QStringLiteral("Estudos e séries"), this);
+    m_seriesDock = dock;
     dock->setObjectName(QStringLiteral("seriesDock"));
     dock->setWidget(m_browser);
     dock->setMinimumWidth(130);   // a lista se ajusta à largura (descrição em cima, imagem embaixo)
@@ -1872,6 +1866,7 @@ void MainWindow::buildUi()
     measSplit->setStretchFactor(0, 3);
     measSplit->setStretchFactor(1, 2);
     auto* mdock = new QDockWidget(QStringLiteral("Medidas e imagens-chave"), this);
+    m_measDock = mdock;
     mdock->setObjectName(QStringLiteral("measurementDock"));
     mdock->setWidget(measSplit);
     addDockWidget(Qt::RightDockWidgetArea, mdock);
@@ -1888,8 +1883,10 @@ void MainWindow::buildUi()
 
 void MainWindow::buildActions()
 {
-    auto* tb = addToolBar(QStringLiteral("Ferramentas"));
-    tb->setObjectName(QStringLiteral("mainToolbar"));
+    // Barra de montagem (oculta): os botões são criados aqui e distribuídos nas abas por applyToolbarItems()
+    auto* tb = new QToolBar(QStringLiteral("Ferramentas"), this);
+    tb->hide();
+    tb->setObjectName(QStringLiteral("barraMontagem"));
     tb->setToolButtonStyle(appSettings().toolbarText ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly);
     tb->setIconSize(QSize(26, 26));
     tb->setMovable(false);
@@ -2038,15 +2035,21 @@ void MainWindow::buildActions()
     QAction* aCalc = tools->addAction(QStringLiteral("Calculadoras (Fleischner, Lung-RADS, TI-RADS...)"),
                                       QKeySequence(QStringLiteral("Ctrl+Shift+K")), this, [this]() { openCalculators(); });
     aCalc->setObjectName(QStringLiteral("calculadoras"));
+    aCalc->setIcon(icons::get(QStringLiteral("calc")));
+    aCalc->setIconText(QStringLiteral("Calculadoras"));
     QAction* aReport = tools->addAction(QStringLiteral("Laudo (modelos, macros, medidas, PDF e Word)..."),
                                         QKeySequence(QStringLiteral("Ctrl+Shift+E")), this, [this]() { openReport(); });
     aReport->setObjectName(QStringLiteral("laudo_acao"));
+    aReport->setIcon(icons::get(QStringLiteral("report")));
+    aReport->setIconText(QStringLiteral("Laudo"));
     QAction* aRoi = tools->addAction(QStringLiteral("Estatísticas das ROIs (histograma, washout)..."),
                                      QKeySequence(QStringLiteral("Ctrl+Shift+R")), this, &MainWindow::openRoiStats);
     aRoi->setObjectName(QStringLiteral("roi_estatisticas"));
     QAction* aRecist = tools->addAction(QStringLiteral("Acompanhamento de lesões (RECIST 1.1 / mRECIST)..."),
                                         QKeySequence(QStringLiteral("Ctrl+Alt+R")), this, &MainWindow::openRecist);
     aRecist->setObjectName(QStringLiteral("recist_acao"));
+    aRecist->setIcon(icons::get(QStringLiteral("recist")));
+    aRecist->setIconText(QStringLiteral("RECIST"));
     tools->addSeparator();
     // Ferramentas dos botões direito e do meio
     m_rightTool = Tool(std::clamp(appSettings().rightButtonTool, 0, int(Tool::Text)));
@@ -2197,6 +2200,29 @@ void MainWindow::buildActions()
     QAction* aMax = view->addAction(QStringLiteral("Maximizar viewport"));
     aMax->setShortcut(QKeySequence(QStringLiteral("F")));
     connect(aMax, &QAction::triggered, this, [this]() { toggleMaximize(m_active); });
+    view->addSeparator();
+    m_toggleToolbarAction = view->addAction(QStringLiteral("Mostrar barra de ferramentas"));
+    m_toggleToolbarAction->setObjectName(QStringLiteral("mostrar_barra"));
+    m_toggleToolbarAction->setCheckable(true);
+    m_toggleToolbarAction->setShortcut(QKeySequence(Qt::Key_F8));
+    connect(m_toggleToolbarAction, &QAction::triggered, this, [this](bool on) {
+        if (m_ribbonHost)
+            m_ribbonHost->setVisible(on);
+    });
+    if (m_seriesDock) {
+        m_toggleSeriesAction = m_seriesDock->toggleViewAction();
+        m_toggleSeriesAction->setText(QStringLiteral("Mostrar estudos e séries"));
+        m_toggleSeriesAction->setObjectName(QStringLiteral("mostrar_series"));
+        m_toggleSeriesAction->setShortcut(QKeySequence(Qt::Key_F9));
+        view->addAction(m_toggleSeriesAction);
+    }
+    if (m_measDock) {
+        m_toggleMeasAction = m_measDock->toggleViewAction();
+        m_toggleMeasAction->setText(QStringLiteral("Mostrar medidas e imagens-chave"));
+        m_toggleMeasAction->setObjectName(QStringLiteral("mostrar_medidas"));
+        m_toggleMeasAction->setShortcut(QKeySequence(QStringLiteral("Shift+F9")));
+        view->addAction(m_toggleMeasAction);
+    }
     QAction* aCustomize = view->addAction(QStringLiteral("Personalizar barra de ferramentas..."), this,
                                           &MainWindow::customizeToolbar);
     aCustomize->setObjectName(QStringLiteral("personalizar_barra"));
@@ -2206,7 +2232,8 @@ void MainWindow::buildActions()
     connect(aToolbarText, &QAction::toggled, this, [this](bool on) {
         appSettings().toolbarText = on;
         appSettings().save();
-        m_toolbar->setToolButtonStyle(on ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly);
+        for (MainWindow* w : s_windows)
+            w->setToolbarTextStyle(on);
     });
     aSync->setIcon(icons::get(QStringLiteral("sync")));
     aSync->setIconText(QStringLiteral("Sinc."));
@@ -2527,14 +2554,13 @@ void MainWindow::buildActions()
     tb->addAction(aSettings);
 
     // Segunda linha: reconstrução do quadro ativo distribuída em botões (plano, modo, espessura)
-    addToolBarBreak();
-    m_reconBar = addToolBar(QStringLiteral("Reconstrução"));
+    m_reconBar = new QToolBar(QStringLiteral("Reconstrução"), this);
     m_reconBar->setObjectName(QStringLiteral("reconToolbar"));
     m_reconBar->setMovable(false);
     m_reconBar->setIconSize(QSize(22, 22));
     m_reconBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     {
-        auto* title = new QLabel(QStringLiteral(" Reconstrução: "));
+        auto* title = new QLabel(QStringLiteral(" Plano: "));
         title->setStyleSheet(QStringLiteral("color: #aaa"));
         m_reconBar->addWidget(title);
         const char* shortNames[] = {"Original", "Axial", "Coronal", "Sagital"};
@@ -2599,7 +2625,6 @@ void MainWindow::buildActions()
     for (QToolButton* b : {layoutBtn, presetBtn, reconBtn}) {
         b->setToolButtonStyle(tb->toolButtonStyle());
         b->setIconSize(tb->iconSize());
-        connect(tb, &QToolBar::toolButtonStyleChanged, b, &QToolButton::setToolButtonStyle);
     }
 
     QMenu* help = menuBar()->addMenu(QStringLiteral("Aj&uda"));
@@ -2614,15 +2639,117 @@ void MainWindow::buildActions()
     aAbout->setObjectName(QStringLiteral("sobre"));
     aAbout->setMenuRole(QAction::AboutRole);
 
+    // Botão com o menu das medidas guiadas (para a aba Análise)
+    if (auto* gm = findChild<QMenu*>(QStringLiteral("medidas_guiadas"))) {
+        auto* btn = new QToolButton;
+        btn->setText(QStringLiteral("Guiadas"));
+        btn->setToolTip(QStringLiteral("Medidas guiadas: TA-GT, NASCET/ECST, cálculo renal, derrame pleural, arcos costais"));
+        btn->setIcon(icons::get(QStringLiteral("ruler")));
+        btn->setPopupMode(QToolButton::InstantPopup);
+        btn->setMenu(gm);
+        auto* wa = new QWidgetAction(this);
+        wa->setDefaultWidget(btn);
+        wa->setObjectName(QStringLiteral("botao_medidas_guiadas"));
+        wa->setText(QStringLiteral("Medidas guiadas (menu)"));
+        wa->setIcon(btn->icon());
+        m_menuButtons << btn;
+        m_extraBarActions << wa;
+    }
+    // Plano, modo e espessura da reconstrução num item só (a aba Reconstrução)
+    {
+        auto* wa = new QWidgetAction(this);
+        wa->setDefaultWidget(m_reconBar);
+        wa->setObjectName(QStringLiteral("controles_reconstrucao"));
+        wa->setText(QStringLiteral("Reconstrução do quadro: plano, fino/média/MIP/MinIP e espessura"));
+        wa->setIcon(icons::get(QStringLiteral("mpr")));
+        m_extraBarActions << wa;
+    }
+    for (QToolButton* b : {layoutBtn, presetBtn, reconBtn})
+        m_menuButtons << b;
+
     collectCommands();
     applyShortcuts();
-    for (QAction* a : tb->actions()) {
-        m_defaultToolbar << (a->isSeparator() ? QStringLiteral("|") : toolbarId(a));
+    for (QAction* a : tb->actions())
         if (!a->isSeparator())
             m_defaultActions << a;
+    m_defaultActions << m_extraBarActions;
+    // Abas padrão, pelos grupos da barra antiga
+    {
+        auto id = [this](const char* name) {
+            QAction* a = findChild<QAction*>(QString::fromLatin1(name));
+            return a ? toolbarId(a) : QString();
+        };
+        auto idOf = [this](QAction* a) { return a ? toolbarId(a) : QString(); };
+        QStringList d;
+        d << QStringLiteral("#Início") << idOf(m_hideAction) << idOf(aOpen) << idOf(aDb) << idOf(aPacs) << QStringLiteral("|")
+          << id("botao_layout") << idOf(aSync) << idOf(aNewWin) << id("botao_janelas") << idOf(aTags) << QStringLiteral("|")
+          << idOf(aSettings);
+        d << QStringLiteral("#Medidas");
+        const QStringList navTools = {QStringLiteral("ferramenta_janela"), QStringLiteral("ferramenta_rolar"),
+                                      QStringLiteral("ferramenta_mover"), QStringLiteral("ferramenta_zoom")};
+        const QStringList helperTools = {QStringLiteral("ferramenta_lupa"), QStringLiteral("ferramenta_cruz"),
+                                         QStringLiteral("ferramenta_vertebras"), QStringLiteral("ferramenta_texto"),
+                                         QStringLiteral("ferramenta_seta")};
+        for (QAction* a : m_toolGroup->actions())
+            if (navTools.contains(a->objectName()))
+                d << a->objectName();
+        d << QStringLiteral("|");
+        for (QAction* a : m_toolGroup->actions())
+            if (!navTools.contains(a->objectName()) && !helperTools.contains(a->objectName()))
+                d << a->objectName();
+        d << QStringLiteral("|");
+        for (const QString& h : helperTools)
+            d << h;
+        d << QStringLiteral("|") << idOf(m_keyImageAction);
+        d << QStringLiteral("#Reconstrução") << idOf(aMpr) << idOf(a3d) << id("alinhar_cranio") << QStringLiteral("|")
+          << QStringLiteral("controles_reconstrucao");
+        d << QStringLiteral("#Análise") << idOf(aMammo) << idOf(aCompare) << QStringLiteral("|") << idOf(aLiver)
+          << idOf(m_lesionAction) << QStringLiteral("botao_medidas_guiadas") << QStringLiteral("|") << id("calculadoras")
+          << id("recist_acao") << id("laudo_acao");
+        d.removeAll(QString());
+        m_defaultToolbar = d;
     }
-    if (!appSettings().toolbarItems.isEmpty())
-        applyToolbarItems(appSettings().toolbarItems);
+    // atalhos dos botões funcionam mesmo com a aba escondida ou a barra oculta
+    for (QAction* a : m_defaultActions)
+        if (!qobject_cast<QWidgetAction*>(a))
+            addAction(a);
+    for (QAction* a : m_planeGroup->actions())
+        addAction(a);
+    addAction(m_obliqueAction);
+    for (QAction* a : tb->actions())
+        tb->removeAction(a);
+
+    // Barra em abas: uma barra de ferramentas da janela com as abas dentro
+    m_ribbonHost = addToolBar(QStringLiteral("Barra de ferramentas"));
+    m_ribbonHost->setObjectName(QStringLiteral("barraAbas"));
+    m_ribbonHost->setMovable(false);
+    m_ribbonHost->setFloatable(false);
+    m_ribbon = new QTabWidget;
+    m_ribbon->setObjectName(QStringLiteral("abasBarra"));
+    m_ribbon->setDocumentMode(true);
+    m_ribbon->setUsesScrollButtons(true);
+    m_ribbon->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_ribbonHost->addWidget(m_ribbon);
+    m_ribbon->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_ribbon->tabBar(), &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        QMenu menu;
+        menu.addAction(QStringLiteral("Personalizar barra e abas..."), this, &MainWindow::customizeToolbar);
+        menu.addAction(m_toggleToolbarAction);
+        menu.exec(m_ribbon->tabBar()->mapToGlobal(pos));
+    });
+    connect(m_ribbon, &QTabWidget::currentChanged, this, [this](int i) {
+        if (!m_applyingToolbar && i >= 0)
+            QSettings().setValue(QStringLiteral("abaBarra"), m_ribbon->tabText(i));
+    });
+    m_toggleToolbarAction->setChecked(true);
+    connect(m_ribbonHost, &QToolBar::visibilityChanged, m_toggleToolbarAction, &QAction::setChecked);
+    applyToolbarItems(appSettings().toolbarItems);
+    {
+        const QString tab = QSettings().value(QStringLiteral("abaBarra")).toString();
+        for (int i = 0; i < m_ribbon->count(); ++i)
+            if (m_ribbon->tabText(i) == tab)
+                m_ribbon->setCurrentIndex(i);
+    }
     for (Viewport* v : m_viewports) {
         v->setButtonTool(Qt::RightButton, m_rightTool);
         v->setButtonTool(Qt::MiddleButton, m_middleTool);
@@ -2701,30 +2828,111 @@ QAction* MainWindow::toolbarAction(const QString& id) const
 QStringList MainWindow::toolbarItems() const
 {
     QStringList out;
-    for (QAction* a : m_toolbar->actions())
-        out << (a->isSeparator() ? QStringLiteral("|") : toolbarId(a));
+    for (int i = 0; i < m_ribbon->count(); ++i) {
+        out << QLatin1Char('#') + m_ribbon->tabText(i);
+        if (auto* bar = qobject_cast<QToolBar*>(m_ribbon->widget(i)))
+            for (QAction* a : bar->actions())
+                out << (a->isSeparator() ? QStringLiteral("|") : toolbarId(a));
+    }
     return out;
+}
+
+QToolBar* MainWindow::toolbarPage(const QString& tab) const
+{
+    for (int i = 0; i < m_ribbon->count(); ++i)
+        if (m_ribbon->tabText(i) == tab)
+            return qobject_cast<QToolBar*>(m_ribbon->widget(i));
+    return nullptr;
+}
+
+QToolBar* MainWindow::toolbarFor(QAction* action) const
+{
+    for (int i = 0; i < m_ribbon->count(); ++i)
+        if (auto* bar = qobject_cast<QToolBar*>(m_ribbon->widget(i)))
+            if (bar->actions().contains(action))
+                return bar;
+    return nullptr;
+}
+
+bool MainWindow::showToolbarTab(const QString& tab)
+{
+    for (int i = 0; i < m_ribbon->count(); ++i)
+        if (m_ribbon->tabText(i) == tab) {
+            m_ribbon->setCurrentIndex(i);
+            return true;
+        }
+    return false;
+}
+
+void MainWindow::setToolbarTextStyle(bool on)
+{
+    const Qt::ToolButtonStyle st = on ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly;
+    m_toolbar->setToolButtonStyle(st);
+    for (int i = 0; i < m_ribbon->count(); ++i)
+        if (auto* bar = qobject_cast<QToolBar*>(m_ribbon->widget(i)))
+            bar->setToolButtonStyle(st);
+    for (QToolButton* b : m_menuButtons)
+        b->setToolButtonStyle(st);
 }
 
 void MainWindow::applyToolbarItems(const QStringList& ids)
 {
-    const QStringList list = ids.isEmpty() ? m_defaultToolbar : ids;
-    for (QAction* a : m_toolbar->actions())
-        m_toolbar->removeAction(a);   // separadores criados pela barra são apagados por ela
+    QStringList list = ids.isEmpty() ? m_defaultToolbar : ids;
+    // lista gravada antes das abas: vira a aba "Barra", e a reconstrução ganha a aba dela
+    if (!list.isEmpty() && !list.first().startsWith(QLatin1Char('#'))) {
+        bool hasTab = false;
+        for (const QString& x : list)
+            hasTab |= x.startsWith(QLatin1Char('#'));
+        list.prepend(hasTab ? QStringLiteral("#Início") : QStringLiteral("#Barra"));
+        if (!hasTab && !list.contains(QStringLiteral("controles_reconstrucao")))
+            list << QStringLiteral("#Reconstrução") << QStringLiteral("controles_reconstrucao");
+    }
+    m_applyingToolbar = true;
+    const QString current = m_ribbon->currentIndex() >= 0 ? m_ribbon->tabText(m_ribbon->currentIndex()) : QString();
+    while (m_ribbon->count() > 0) {
+        QWidget* page = m_ribbon->widget(0);
+        m_ribbon->removeTab(0);
+        if (auto* bar = qobject_cast<QToolBar*>(page))
+            for (QAction* a : bar->actions())
+                bar->removeAction(a);   // devolve os widgets dos botões com menu antes de apagar a página
+        delete page;
+    }
+    QToolBar* bar = nullptr;
+    const Qt::ToolButtonStyle st = appSettings().toolbarText ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly;
     for (const QString& id : list) {
+        if (id.startsWith(QLatin1Char('#'))) {
+            bar = new QToolBar;
+            bar->setObjectName(QStringLiteral("aba_") + QString::number(m_ribbon->count()));
+            bar->setMovable(false);
+            bar->setFloatable(false);
+            bar->setIconSize(QSize(26, 26));
+            bar->setToolButtonStyle(st);
+            m_ribbon->addTab(bar, id.mid(1));
+            continue;
+        }
+        if (!bar)
+            continue;
         if (id == QLatin1String("|")) {
-            m_toolbar->addSeparator();
+            bar->addSeparator();
             continue;
         }
         if (QAction* a = toolbarAction(id))
-            m_toolbar->addAction(a);
+            bar->addAction(a);
     }
     // os botões das ferramentas são recriados: clique direito no ícone volta a escolher a ferramenta do botão direito
     for (QAction* a : m_toolGroup->actions())
-        if (QWidget* b = m_toolbar->widgetForAction(a)) {
-            b->setProperty("laudoTool", a->data());
-            b->installEventFilter(this);
-        }
+        if (QToolBar* tbar = toolbarFor(a))
+            if (QWidget* b = tbar->widgetForAction(a)) {
+                b->setProperty("laudoTool", a->data());
+                b->installEventFilter(this);
+            }
+    for (QToolButton* b : m_menuButtons) {
+        b->setToolButtonStyle(st);
+        b->setIconSize(QSize(26, 26));
+    }
+    m_applyingToolbar = false;
+    if (!showToolbarTab(current) && m_ribbon->count() > 0)
+        m_ribbon->setCurrentIndex(0);
 }
 
 void MainWindow::customizeToolbar()
@@ -5114,6 +5322,11 @@ void MainWindow::rebuildWindowMenu()
         m_windowMenu->addAction(QStringLiteral("%1  (W %2 / L %3)  [%4]").arg(p.name).arg(p.width).arg(p.center).arg(i + 1),
                                 this, [this, i]() { applyPreset(i); });
     }
+    // painéis da janela (também em Visualizar)
+    m_windowMenu->addSection(QStringLiteral("Painéis"));
+    for (QAction* a : {m_toggleToolbarAction, m_toggleSeriesAction, m_toggleMeasAction})
+        if (a)
+            m_windowMenu->addAction(a);
 }
 
 void MainWindow::openSettings()

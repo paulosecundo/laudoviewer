@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.35.0] — 2026-12-08
+
+- **Barra de ferramentas em abas**, pelos grupos da barra: **Início** (arquivos, layout, sincronização, janelas),
+  **Medidas** (ferramentas de navegação e de medida), **Reconstrução** (MPR, 3D, alinhar crânio e a antiga segunda
+  linha: plano, fino/média/MIP/MinIP e espessura) e **Análise** (mamografia, anterior, volumetria, lesão, medidas
+  guiadas, calculadoras, RECIST, laudo). As abas podem ser criadas, renomeadas e reorganizadas em *Personalizar barra*.
+- **`F8`** oculta/mostra a barra de ferramentas; **`F9`** oculta/mostra *Estudos e séries*; **`Shift+F9`**, *Medidas e
+  imagens-chave*. Também em *Visualizar* e na seção *Painéis* do menu *Janela*.
+- Ícones para calculadoras, RECIST, laudo e medidas guiadas.
+
 ## [0.34.0] — 2026-12-08
 
 - **Medidas guiadas** (*Ferramentas › Medidas guiadas*): a janela pede cada passo e monta a frase para copiar ou

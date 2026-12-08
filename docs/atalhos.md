@@ -75,9 +75,32 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 **Quadro de texto das medidas:** arraste o quadro com os valores para onde não atrapalhe (uma linha tracejada liga
 o quadro à medida); duplo clique no quadro o devolve ao lugar padrão. A posição fica gravada com a medida.
 
-**Barra personalizável:** clique com o botão direito numa área vazia da barra (ou *Visualizar › Personalizar barra de
-ferramentas*) para escolher quais botões aparecem, a ordem e os separadores. "Restaurar padrão" volta à barra
-original. A escolha fica gravada.
+**Barra em abas:** os botões ficam em abas, pelos grupos da barra:
+
+- **Início:** ocultar dados do paciente, abrir, banco de exames, PACS | layout, sincronização, nova janela, janelas
+  de TC, tags | configurações;
+- **Medidas:** janela/nível, rolar, mover, zoom | distância, ângulo, Cobb, elipse, retângulo, sonda, polígono,
+  polilinha, bidimensional, mão livre | lupa, cruz, vértebras, texto, seta | imagem-chave;
+- **Reconstrução:** MPR, volume 3D, alinhar TC de crânio | plano (original, axial, coronal, sagital, oblíquo), fino /
+  média / MIP / MinIP e espessura do quadro ativo;
+- **Análise:** mamografia, exame anterior | volumetria, lesão automática, medidas guiadas | calculadoras, RECIST,
+  laudo.
+
+A aba escolhida fica gravada. Os atalhos de teclado dos botões funcionam com qualquer aba aberta e com a barra oculta.
+
+| Tecla | Painel |
+|---|---|
+| `F8` | ocultar / mostrar a **barra de ferramentas** (abas) |
+| `F9` | ocultar / mostrar **Estudos e séries** |
+| `Shift+F9` | ocultar / mostrar **Medidas e imagens-chave** |
+
+Os três também estão em *Visualizar* e no fim do menu *Janela* da barra superior (seção **Painéis**).
+
+**Barra personalizável:** clique com o botão direito numa aba ou numa área vazia da barra (ou *Visualizar ›
+Personalizar barra de ferramentas*) para escolher quais botões aparecem, a ordem, os separadores e as abas: **Nova
+aba...** começa uma aba (tudo o que vem abaixo dela, até a próxima, fica nela); duplo clique numa aba a renomeia.
+"Restaurar padrão" volta à barra original. A escolha fica gravada; uma barra personalizada em versões anteriores
+vira a aba "Barra", e a reconstrução ganha a aba dela.
 
 ## Layout
 
@@ -163,7 +186,7 @@ data e o intervalo na legenda ("ANTERIOR 05/06/2026 (há 6 meses)"):
 
 ## Reconstrução (MPR e MIP)
 
-A barra **Reconstrução** (segunda linha da barra de ferramentas) age sobre o quadro ativo, sem abrir o MPR:
+A aba **Reconstrução** da barra de ferramentas age sobre o quadro ativo, sem abrir o MPR:
 
 - **Plano:** original (aquisição), axial, coronal ou sagital: `Shift+O`, `Shift+A`, `Shift+C`, `Shift+S`;
 - **Modo:** fino, média (average), MIP ou MinIP;

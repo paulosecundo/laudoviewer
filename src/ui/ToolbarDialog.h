@@ -13,7 +13,8 @@ struct ToolbarItem {
     QIcon icon;
 };
 
-// Personalizar a barra: à esquerda os comandos disponíveis, à direita os da barra, na ordem. "|" = separador.
+// Personalizar a barra: à esquerda os comandos disponíveis, à direita os da barra, na ordem. "|" = separador;
+// "#nome" = começo de uma aba da barra.
 class ToolbarDialog : public QDialog {
     Q_OBJECT
 public:
@@ -26,6 +27,8 @@ public:
     bool removeItem(const QString& id);
     bool moveItem(const QString& id, int delta);
     void addSeparator();
+    bool addTab(const QString& name);                     // "#nome": começa uma aba nova
+    bool renameTab(const QString& from, const QString& to);
     void restoreDefaults();
 
 private:

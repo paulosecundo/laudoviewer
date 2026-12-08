@@ -100,6 +100,7 @@
 - [x] ROI à mão livre, quadro de texto das medidas arrastável e botão de nova janela (v0.34)
 - [x] Medidas guiadas: TA-GT, NASCET/ECST, cálculo renal com grupamento calicinal, derrame pleural (Hazlinger) e contador de arcos costais (v0.34)
 - [x] Alinhamento automático da TC de crânio (plano médio sagital e CA-CP) (v0.34)
+- [x] Barra de ferramentas em abas (Início, Medidas, Reconstrução, Análise), personalizáveis; F8/F9 ocultam a barra e as séries (v0.35)
 
 ## Fase 5: laudo e inteligência
 
