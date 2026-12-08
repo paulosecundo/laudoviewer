@@ -12,6 +12,8 @@
 #include "ui/MainWindow.h"
 #include "ui/Measurement.h"
 #include "ui/MeasurementPanel.h"
+#include "ui/GuidedMeasureDialog.h"
+#include "core/GuidedMeasure.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Viewport.h"
 
@@ -399,6 +401,142 @@ private slots:
         QTest::mouseDClick(v, Qt::LeftButton, Qt::NoModifier, label + QPoint(60, 40));
         QVERIFY(list[0].labelOffset.isNull());
         list.clear();
+    }
+
+    void guidedFormulas()
+    {
+        QVERIFY(std::abs(guided::hazlingerVolume(5) - 642.6) < 0.1);
+        QVERIFY(std::abs(guided::hazlingerVolume(1) - 67.18) < 0.01);
+        QCOMPARE(qRound(guided::nascet(2, 8)), 75);
+        QCOMPARE(qRound(guided::ecst(2, 10)), 80);
+        QCOMPARE(guided::nascet(9, 8), 0.0);
+        QCOMPARE(guided::calyxGroup(90, 100, 0), 2);
+        QCOMPARE(guided::calyxGroup(50, 100, 0), 1);
+        QCOMPARE(guided::calyxGroup(10, 0, 100), 0);   // polos trocados
+        QCOMPARE(guided::ribLabel(false, 7), QStringLiteral("E7"));
+        // TA-GT: só conta a distância ao longo da linha condilar (e no plano dela)
+        guided::Point a, b, g, t;
+        a.world = Vec3(0, 0, 0);
+        b.world = Vec3(100, 0, 3);   // linha um pouco fora do plano
+        a.normal = b.normal = Vec3(0, 0, 1);
+        g.world = Vec3(40, -30, 0);
+        t.world = Vec3(58, -10, -40);
+        QVERIFY(std::abs(guided::taGtDistance(a, b, g, t) - 18) < 1e-9);
+
+        QVector<guided::Mark> m(1);
+        m[0].done = true;
+        m[0].a.world = Vec3(0, 0, 0);
+        m[0].b.world = Vec3(50, 0, 0);
+        m[0].a.normal = Vec3(0, 0, 1);
+        guided::Options o;
+        o.side = guided::Side::Right;
+        const guided::Result r = guided::compute(guided::Kind::PleuralEffusion, m, o);
+        QVERIFY2(r.text.contains(QStringLiteral("Derrame pleural direito")) && r.text.contains(QStringLiteral("5,0 cm"))
+                     && r.text.contains(QStringLiteral("640 mL")),
+                 qPrintable(r.text));
+        QVERIFY(r.details.join(' ').contains(QStringLiteral("10.5507/bp.2012.042")));
+        // carótida: sem o bulbo (pulado) dá só o NASCET; com o bulbo, os dois
+        QVector<guided::Mark> c(3);
+        c[0].done = c[1].done = true;
+        c[0].b.world = Vec3(1.5, 0, 0);
+        c[1].b.world = Vec3(6, 0, 0);
+        c[2].skipped = true;
+        o.side = guided::Side::Left;
+        QString ct = guided::compute(guided::Kind::Carotid, c, o).text;
+        QVERIFY2(ct.contains(QStringLiteral("interna esquerda")) && ct.contains(QStringLiteral("75%")) && !ct.contains("ECST")
+                     && ct.contains(QStringLiteral("igual ou superior a 70%")),
+                 qPrintable(ct));
+        c[2].skipped = false;
+        c[2].done = true;
+        c[2].b.world = Vec3(10, 0, 0);
+        ct = guided::compute(guided::Kind::Carotid, c, o).text;
+        QVERIFY2(ct.contains(QStringLiteral("85% pelo critério ECST")), qPrintable(ct));
+        // cálculo renal com os polos: grupamento pela altura
+        QVector<guided::Mark> k(3);
+        for (auto& x : k)
+            x.done = true;
+        k[0].a.world = Vec3(60, 0, -40);
+        k[0].b.world = Vec3(66, 0, -40);
+        k[0].hasDensity = true;
+        k[0].huMean = 950;
+        k[0].huMax = 1210;
+        k[1].a.world = Vec3(60, 0, 40);
+        k[2].a.world = Vec3(60, 0, -60);
+        guided::Options ok;
+        ok.side = guided::Side::Left;
+        const QString kt = guided::compute(guided::Kind::RenalStone, k, ok).text;
+        QCOMPARE(kt, QStringLiteral("Cálculo no grupamento calicinal inferior do rim esquerdo, medindo 6,0 mm, com densidade média "
+                                    "de 950 UH (máxima de 1.210 UH)."));
+    }
+
+    void guidedDialog()
+    {
+        appSettings().autoViewProtocol = false;
+        MainWindow w;
+        w.resize(900, 800);
+        w.setLayoutGrid(1, 1);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy spy(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.path()});
+        QVERIFY(spy.wait(20000));
+        Viewport* v = w.visibleViewports().value(0);
+        QVERIFY(v && v->currentRef());
+        const QString key = v->currentRef()->key();
+        auto& list = MeasurementStore::forImage(key);
+        list.clear();
+
+        auto* act = w.findChild<QAction*>(QStringLiteral("guiada_calculo_renal"));
+        QVERIFY(act);
+        act->trigger();
+        GuidedMeasureDialog* d = w.guidedDialog();
+        QVERIFY(d && d->isVisible());
+        // a linha do cálculo é desenhada pelo gancho, sem criar medida comum
+        drag(v, QPointF(10, 30), QPointF(20, 30));
+        QCOMPARE(list.size(), 0);
+        QCOMPARE(d->marks().size(), 1);
+        QVERIFY(std::abs(d->marks()[0].lengthMm() - 5) < 0.6);
+        QVERIFY(d->marks()[0].hasDensity);
+        QVERIFY(d->resultText().isEmpty());   // faltam os polos (ou pular)
+        d->skip();
+        d->skip();
+        QString text = d->resultText();
+        QVERIFY2(text.startsWith(QStringLiteral("Cálculo no rim direito, medindo 5")) && text.contains(QStringLiteral("UH")),
+                 qPrintable(text));
+        v->repaint();   // desenho do gancho não falha
+
+        // costelas: cada clique é o arco seguinte
+        w.findChild<QAction*>(QStringLiteral("guiada_costelas"))->trigger();
+        QCOMPARE(d->kind(), guided::Kind::Ribs);
+        d->setSide(guided::Side::Left);
+        d->setRibStart(3);
+        const QTransform t = v->imageToScreen();
+        for (int i = 0; i < 3; ++i)
+            QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, t.map(QPointF(40, 10 + i * 10)).toPoint());
+        QCOMPARE(d->marks().size(), 3);
+        QCOMPARE(d->marks()[2].label, QStringLiteral("E5"));
+        QVERIFY2(d->resultText().contains(QStringLiteral("à esquerda, 3º ao 5º arco")), qPrintable(d->resultText()));
+        d->undo();
+        QCOMPARE(d->marks().size(), 2);
+
+        // derrame pleural: 20 px = 10 mm → b = 1 cm → ~67 mL
+        w.findChild<QAction*>(QStringLiteral("guiada_derrame_pleural"))->trigger();
+        d->setSide(guided::Side::Auto);
+        drag(v, QPointF(10, 40), QPointF(30, 40));
+        QVERIFY2(d->resultText().contains(QStringLiteral("cerca de 70 mL")), qPrintable(d->resultText()));
+
+        // TA-GT no mesmo corte: linha horizontal, GT e TA a 10 px (5 mm) na direção da linha
+        w.findChild<QAction*>(QStringLiteral("guiada_tagt"))->trigger();
+        drag(v, QPointF(10, 50), QPointF(50, 50));
+        QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, t.map(QPointF(30, 20)).toPoint());
+        QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, t.map(QPointF(40, 25)).toPoint());
+        QVERIFY2(d->resultText().contains(QStringLiteral("(TA-GT) de 5")), qPrintable(d->resultText()));
+        // terminado: o botão esquerdo volta à ferramenta normal
+        w.setTool(Tool::Length);
+        drag(v, QPointF(10, 10), QPointF(30, 10));
+        QCOMPARE(list.size(), 1);
+        list.clear();
+        d->close();
     }
 
     // Rolagem sincronizada sem travar: cada quadro pré-carrega a própria série e os que acompanham leem em segundo

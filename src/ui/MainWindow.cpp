@@ -15,6 +15,7 @@
 #include "core/Perfusion.h"
 #include "EnhancementCurveDialog.h"
 #include "LiverVolumetryDialog.h"
+#include "GuidedMeasureDialog.h"
 #include "MeasurementPanel.h"
 #include "VideoDialog.h"
 #include <QProgressDialog>
@@ -683,6 +684,32 @@ void MainWindow::openLiverVolumetry()
     m_liverDialog->raise();
     m_liverDialog->activateWindow();
     statusBar()->showMessage(QStringLiteral("Volumetria: escolha o órgão, clique em \"Marcar ponto\" e depois no parênquima."), 8000);
+}
+
+void MainWindow::openGuidedMeasure(guided::Kind kind)
+{
+    setLesionToolArmed(false);
+    setObliqueToolArmed(false);
+    if (m_liverDialog)
+        m_liverDialog->close();   // os ganchos do mouse são de uma ferramenta por vez
+    if (!m_guidedDialog) {
+        m_guidedDialog = new GuidedMeasureDialog(kind, [this](const QString& t) {
+            openReport();
+            if (m_report)
+                m_report->insertText(t);
+        }, this);
+        m_guidedDialog->setAttribute(Qt::WA_DeleteOnClose);
+    } else if (m_guidedDialog->kind() != kind) {
+        m_guidedDialog->setKind(kind);
+    }
+    m_guidedDialog->show();
+    m_guidedDialog->raise();
+    statusBar()->showMessage(guided::title(kind) + QStringLiteral(": siga os passos indicados na janela."), 6000);
+}
+
+GuidedMeasureDialog* MainWindow::guidedDialog() const
+{
+    return m_guidedDialog;
 }
 
 void MainWindow::replaceSeries(Viewport* v, const SeriesPtr& series)
@@ -1911,6 +1938,24 @@ void MainWindow::buildActions()
             }
         });
         copyV->setObjectName(QStringLiteral("vertebra_copiar"));
+    }
+    {
+        QMenu* gm = tools->addMenu(icons::get(QStringLiteral("ruler")), QStringLiteral("Medidas guiadas"));
+        gm->setObjectName(QStringLiteral("medidas_guiadas"));
+        const struct {
+            guided::Kind kind;
+            const char* text;
+            const char* key;
+        } items[] = {{guided::Kind::TaGt, "Distância TA-GT (joelho)...", "Ctrl+Alt+T"},
+                     {guided::Kind::Carotid, "Estenose carotídea (NASCET / ECST)...", "Ctrl+Alt+N"},
+                     {guided::Kind::RenalStone, "Cálculo renal (tamanho, UH, grupamento calicinal)...", "Ctrl+Alt+J"},
+                     {guided::Kind::PleuralEffusion, "Derrame pleural (volume por Hazlinger)...", "Ctrl+Alt+P"},
+                     {guided::Kind::Ribs, "Contador de arcos costais...", "Ctrl+Alt+C"}};
+        for (const auto& it : items) {
+            QAction* a = gm->addAction(QString::fromUtf8(it.text), QKeySequence(QString::fromLatin1(it.key)), this,
+                                       [this, k = it.kind]() { openGuidedMeasure(k); });
+            a->setObjectName(QStringLiteral("guiada_") + guided::shortName(it.kind));
+        }
     }
     QAction* aCalc = tools->addAction(QStringLiteral("Calculadoras (Fleischner, Lung-RADS, TI-RADS...)"),
                                       QKeySequence(QStringLiteral("Ctrl+Shift+K")), this, [this]() { openCalculators(); });

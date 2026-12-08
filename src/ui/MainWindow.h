@@ -2,6 +2,7 @@
 #include "core/StudyLayout.h"
 #include "core/MeasureMatch.h"
 #include "core/VideoWriter.h"
+#include "core/GuidedMeasure.h"
 #include "ToolbarDialog.h"
 #include <QPointer>
 #include <QFuture>
@@ -157,6 +158,8 @@ public:
     void openMpr();
     // Volumetria hepática (TC): janela não modal com segmentação, pincel e plano de ressecção
     void openLiverVolumetry();
+    void openGuidedMeasure(guided::Kind kind);
+    class GuidedMeasureDialog* guidedDialog() const;
     class LiverVolumetryDialog* liverDialog() const;
     // Apaga a posição gravada da janela e das barras (usado quando a inicialização anterior falhou)
     static void forgetWindowState();
@@ -417,6 +420,7 @@ private:   // leitura em andamento já mostrada na tela
     bool m_fetchingPrior = false;
     bool m_loadingPrior = false;
     QPointer<class LiverVolumetryDialog> m_liverDialog;
+    QPointer<class GuidedMeasureDialog> m_guidedDialog;
     QAction* m_lesionAction = nullptr;
     QMenu* m_applyProtocolMenu = nullptr;
     QString m_protocolStudy;          // estudo ao qual o protocolo foi aplicado automaticamente

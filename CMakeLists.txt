@@ -42,7 +42,7 @@ set(CORE_SOURCES
     src/core/LesionMeasure.h     src/core/LesionMeasure.cpp
     src/core/ViewProtocol.h      src/core/ViewProtocol.cpp
     src/core/Vertebrae.h src/core/Vertebrae.cpp
-    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp src/core/Recist.h src/core/Recist.cpp src/core/ProfileAlign.h src/core/ProfileAlign.cpp src/core/OrganVolumetry.h src/core/OrganVolumetry.cpp src/core/MeasureMatch.h src/core/MeasureMatch.cpp src/core/VideoWriter.h src/core/VideoWriter.cpp src/core/SeriesSplit.h src/core/SeriesSplit.cpp
+    src/core/RecentStudies.h src/core/RecentStudies.cpp src/core/Calculators.h src/core/Calculators.cpp src/core/CurvedMpr.h src/core/CurvedMpr.cpp src/core/Report.h src/core/Report.cpp src/core/DisplayOrientation.h src/core/DisplayOrientation.cpp src/core/StudyLayout.h src/core/StudyLayout.cpp src/core/Session.h src/core/Session.cpp src/core/Recist.h src/core/Recist.cpp src/core/ProfileAlign.h src/core/ProfileAlign.cpp src/core/OrganVolumetry.h src/core/OrganVolumetry.cpp src/core/MeasureMatch.h src/core/MeasureMatch.cpp src/core/VideoWriter.h src/core/VideoWriter.cpp src/core/SeriesSplit.h src/core/SeriesSplit.cpp src/core/GuidedMeasure.h src/core/GuidedMeasure.cpp
     src/ui/SettingsDialog.h      src/ui/SettingsDialog.cpp
     src/ui/Icons.h               src/ui/Icons.cpp
     src/ui/LayoutPicker.h        src/ui/LayoutPicker.cpp
@@ -54,7 +54,7 @@ set(CORE_SOURCES
     src/ui/ToolbarDialog.h src/ui/ToolbarDialog.cpp
     src/ui/KeyImages.h src/ui/KeyImages.cpp
     src/ui/LicenseDialog.h src/ui/LicenseDialog.cpp
-    src/ui/WelcomePage.h src/ui/WelcomePage.cpp src/ui/OverlayLayout.h src/ui/OverlayLayout.cpp src/ui/CalculatorDialog.h src/ui/CalculatorDialog.cpp src/ui/ReportEditor.h src/ui/ReportEditor.cpp src/ui/RoiDialog.h src/ui/RoiDialog.cpp src/ui/RecistDialog.h src/ui/RecistDialog.cpp src/ui/VideoDialog.h src/ui/VideoDialog.cpp
+    src/ui/WelcomePage.h src/ui/WelcomePage.cpp src/ui/OverlayLayout.h src/ui/OverlayLayout.cpp src/ui/CalculatorDialog.h src/ui/CalculatorDialog.cpp src/ui/ReportEditor.h src/ui/ReportEditor.cpp src/ui/RoiDialog.h src/ui/RoiDialog.cpp src/ui/RecistDialog.h src/ui/RecistDialog.cpp src/ui/VideoDialog.h src/ui/VideoDialog.cpp src/ui/GuidedMeasureDialog.h src/ui/GuidedMeasureDialog.cpp
     src/ui/ProtocolDialog.h src/ui/ProtocolDialog.cpp
     src/ui/MeasurementPanel.h    src/ui/MeasurementPanel.cpp
     src/ui/Measurement.h         src/ui/Measurement.cpp
