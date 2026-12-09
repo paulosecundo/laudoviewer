@@ -40,6 +40,9 @@ std::vector<StudyRow> findPriorStudies(const QString& localAe, const DicomNode& 
                                        const QString& excludeStudyUid, const QString& beforeDate,
                                        QString* error = nullptr);
 
+// Nomes dos formatos de transferência do C-GET, na ordem de DicomNode::transferSyntax
+QStringList transferSyntaxNames();
+
 // Sintaxes de transferência aceitas no recebimento (só as que o programa consegue abrir).
 QStringList acceptedTransferSyntaxes();
 

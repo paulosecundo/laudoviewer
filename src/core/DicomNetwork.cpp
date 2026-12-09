@@ -48,11 +48,14 @@ QStringList dicomnet::acceptedTransferSyntaxes()
     return l;
 }
 
-static OFList<OFString> acceptedList()
+// Todos os formatos aceitos, sem compressão primeiro (para contextos que oferecem vários formatos de uma vez)
+static OFList<OFString> uncompressedFirstList()
 {
-    OFList<OFString> l;
-    for (const QString& s : dicomnet::acceptedTransferSyntaxes())
-        l.push_back(ofs(s));
+    OFList<OFString> l = uncompressedSyntaxes();
+    for (const QString& t : dicomnet::acceptedTransferSyntaxes())
+        if (t != QLatin1String(UID_LittleEndianExplicitTransferSyntax) && t != QLatin1String(UID_BigEndianExplicitTransferSyntax)
+            && t != QLatin1String(UID_LittleEndianImplicitTransferSyntax))
+            l.push_back(ofs(t));
     return l;
 }
 
@@ -241,9 +244,139 @@ public:
 
 } // namespace
 
-bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, const QString& studyUid, StudyDatabase* db,
-                             RetrieveProgress* progress, QString* error)
+QStringList dicomnet::transferSyntaxNames()
 {
+    return {QStringLiteral("Automático"), QStringLiteral("Explicit VR Little Endian"),
+            QStringLiteral("Implicit VR Little Endian"), QStringLiteral("JPEG sem perda")};
+}
+
+namespace {
+
+// Tipos de imagem mais comuns: no modo automático cada um ganha contextos separados (sem compressão, comprimido sem
+// perda, comprimido com perda). Assim o PACS acha sempre um contexto com o formato em que guardou a imagem ou, se não
+// tiver esse, converte para sem compressão. Um contexto único com todos os formatos deixa o PACS escolher uma
+// compressão que ele não sabe gerar, e as imagens falham.
+const char* const kMainImageClasses[] = {
+    UID_CTImageStorage, UID_EnhancedCTImageStorage, UID_LegacyConvertedEnhancedCTImageStorage, UID_MRImageStorage,
+    UID_EnhancedMRImageStorage, UID_LegacyConvertedEnhancedMRImageStorage, UID_ComputedRadiographyImageStorage,
+    UID_DigitalXRayImageStorageForPresentation, UID_DigitalXRayImageStorageForProcessing,
+    UID_DigitalMammographyXRayImageStorageForPresentation, UID_DigitalMammographyXRayImageStorageForProcessing,
+    UID_BreastTomosynthesisImageStorage, UID_UltrasoundImageStorage, UID_UltrasoundMultiframeImageStorage,
+    UID_SecondaryCaptureImageStorage, UID_MultiframeGrayscaleByteSecondaryCaptureImageStorage,
+    UID_MultiframeGrayscaleWordSecondaryCaptureImageStorage, UID_MultiframeTrueColorSecondaryCaptureImageStorage,
+    UID_NuclearMedicineImageStorage, UID_PositronEmissionTomographyImageStorage, UID_XRayAngiographicImageStorage,
+    UID_XRayRadiofluoroscopicImageStorage, UID_EnhancedXAImageStorage, UID_VLPhotographicImageStorage};
+
+// Documentos sem pixels: só sem compressão
+const char* const kDocumentClasses[] = {
+    UID_BasicTextSRStorage, UID_EnhancedSRStorage, UID_ComprehensiveSRStorage, UID_XRayRadiationDoseSRStorage,
+    UID_KeyObjectSelectionDocumentStorage, UID_GrayscaleSoftcopyPresentationStateStorage, UID_EncapsulatedPDFStorage};
+
+OFList<OFString> syntaxList(std::initializer_list<const char*> uids)
+{
+    OFList<OFString> l;
+    for (const char* u : uids)
+        l.push_back(u);
+    return l;
+}
+
+OFList<OFString> losslessSyntaxes()
+{
+    OFList<OFString> l = syntaxList({UID_JPEGProcess14SV1TransferSyntax, UID_JPEGProcess14TransferSyntax,
+                                     UID_JPEGLSLosslessTransferSyntax, UID_RLELosslessTransferSyntax});
+    const QStringList jp2 = j2k::supportedSyntaxes();
+    for (const char* uid : {"1.2.840.10008.1.2.4.90", "1.2.840.10008.1.2.4.201", "1.2.840.10008.1.2.4.202"})
+        if (jp2.contains(QLatin1String(uid)))
+            l.push_back(uid);
+    return l;
+}
+
+OFList<OFString> lossySyntaxes()
+{
+    OFList<OFString> l = syntaxList({UID_JPEGProcess1TransferSyntax, UID_JPEGProcess2_4TransferSyntax,
+                                     UID_JPEGLSLossyTransferSyntax});
+    const QStringList jp2 = j2k::supportedSyntaxes();
+    for (const char* uid : {"1.2.840.10008.1.2.4.91", "1.2.840.10008.1.2.4.203"})
+        if (jp2.contains(QLatin1String(uid)))
+            l.push_back(uid);
+    return l;
+}
+
+} // namespace
+
+// Contextos de armazenamento propostos no C-GET (esta estação no papel de SCP). Limite: 128 contextos por conexão,
+// um já é o do C-GET.
+static void addGetStorageContexts(DcmSCU& scu, int mode)
+{
+    const int maxContexts = 126;
+    int used = 0;
+    QSet<QString> done;
+    auto add = [&](const char* sop, const OFList<OFString>& xfers) {
+        if (used >= maxContexts)
+            return;
+        scu.addPresentationContext(sop, xfers, ASC_SC_ROLE_SCP);
+        ++used;
+        done.insert(QString::fromLatin1(sop));
+    };
+    const OFList<OFString> uncompressed = syntaxList({UID_LittleEndianExplicitTransferSyntax,
+                                                      UID_LittleEndianImplicitTransferSyntax});
+    const OFList<OFString> explicitOnly = syntaxList({UID_LittleEndianExplicitTransferSyntax});
+    const OFList<OFString> implicitOnly = syntaxList({UID_LittleEndianImplicitTransferSyntax});
+    const OFList<OFString> jpegLossless = syntaxList({UID_JPEGProcess14SV1TransferSyntax});
+    if (mode == 1 || mode == 2) {
+        // Um só formato, sem compressão: o PACS converte o que tiver guardado (como em outros visualizadores)
+        const OFList<OFString>& only = mode == 1 ? explicitOnly : implicitOnly;
+        for (const char* sop : kMainImageClasses)
+            add(sop, only);
+        for (const char* sop : kDocumentClasses)
+            add(sop, only);
+        for (int i = 0; i < numberOfDcmLongSCUStorageSOPClassUIDs; ++i)
+            if (!done.contains(QString::fromLatin1(dcmLongSCUStorageSOPClassUIDs[i])))
+                add(dcmLongSCUStorageSOPClassUIDs[i], only);
+        return;
+    }
+    if (mode == 3) {
+        for (const char* sop : kMainImageClasses)
+            add(sop, jpegLossless);
+        for (const char* sop : kDocumentClasses)
+            add(sop, uncompressed);
+        return;
+    }
+    // Automático
+    const OFList<OFString> lossless = losslessSyntaxes();
+    const OFList<OFString> lossy = lossySyntaxes();
+    for (const char* sop : kMainImageClasses) {
+        scu.addPresentationContext(sop, uncompressed, ASC_SC_ROLE_SCP);
+        scu.addPresentationContext(sop, lossless, ASC_SC_ROLE_SCP);
+        add(sop, lossy);
+        used += 2;
+    }
+    for (const char* sop : kDocumentClasses)
+        add(sop, uncompressed);
+    const OFList<OFString> all = uncompressedFirstList();
+    for (int i = 0; i < numberOfDcmLongSCUStorageSOPClassUIDs; ++i) {
+        const char* sop = dcmLongSCUStorageSOPClassUIDs[i];
+        if (!done.contains(QString::fromLatin1(sop)) && !QByteArray(dcmFindNameOfUID(sop, "")).startsWith("RETIRED_"))
+            add(sop, all);
+    }
+}
+
+namespace {
+
+struct RetrieveAttempt {
+    OFCondition cond = EC_Normal;
+    Uint16 status = 0;
+    int failed = 0;
+    int completed = 0;
+    int storeFailures = 0;
+    QString lastStoreError;
+    bool noContext = false;
+};
+
+RetrieveAttempt runRetrieve(const QString& localAe, const DicomNode& node, const QString& studyUid, StudyDatabase* db,
+                            dicomnet::RetrieveProgress* progress, int mode, QString* error)
+{
+    RetrieveAttempt out;
     RetrieveScu scu;
     scu.db = db;
     scu.progress = progress;
@@ -253,42 +386,71 @@ bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, cons
     const char* model = node.useGet ? UID_GETStudyRootQueryRetrieveInformationModel
                                     : UID_MOVEStudyRootQueryRetrieveInformationModel;
     scu.addPresentationContext(model, uncompressedSyntaxes());
-    if (node.useGet) {
-        // C-GET: esta estação atua como SCP de armazenamento na mesma conexão (limite de 128 contextos)
-        const OFList<OFString> xfers = acceptedList();
-        for (int i = 0; i < numberOfDcmLongSCUStorageSOPClassUIDs && i < 120; ++i)
-            scu.addPresentationContext(dcmLongSCUStorageSOPClassUIDs[i], xfers, ASC_SC_ROLE_SCP);
+    if (node.useGet)
+        addGetStorageContexts(scu, mode);
+    if (!connectScu(scu, error)) {
+        out.cond = EC_IllegalCall;
+        return out;
     }
-    if (!connectScu(scu, error))
-        return false;
     const T_ASC_PresentationContextID pc = scu.findPresentationContextID(model, "");
     if (pc == 0) {
-        if (error)
-            *error = node.useGet ? QStringLiteral("O PACS não aceita C-GET; desmarque a opção para usar C-MOVE")
-                                 : QStringLiteral("O PACS não aceitou o C-MOVE");
+        out.noContext = true;
         scu.releaseAssociation();
-        return false;
+        return out;
     }
     DcmDataset keys;
     keys.putAndInsertString(DCM_QueryRetrieveLevel, "STUDY");
     keys.putAndInsertString(DCM_StudyInstanceUID, ofs(studyUid).c_str());
     OFList<RetrieveResponse*> responses;
-    const OFCondition c = node.useGet ? scu.sendCGETRequest(pc, &keys, &responses)
-                                      : scu.sendMOVERequest(pc, ofs(localAe), &keys, &responses);
-    Uint16 finalStatus = 0;
-    int failed = 0, completed = 0;
+    out.cond = node.useGet ? scu.sendCGETRequest(pc, &keys, &responses)
+                           : scu.sendMOVERequest(pc, ofs(localAe), &keys, &responses);
     for (RetrieveResponse* r : responses) {
-        finalStatus = r->m_status;
-        failed = r->m_numberOfFailedSubops;
-        completed = r->m_numberOfCompletedSubops;
+        out.status = r->m_status;
+        out.failed = r->m_numberOfFailedSubops;
+        out.completed = r->m_numberOfCompletedSubops;
         delete r;
     }
+    out.storeFailures = scu.storeFailures;
+    out.lastStoreError = scu.lastStoreError;
     scu.releaseAssociation();
-    if (c.bad()) {
+    if (out.cond.bad() && error)
+        *error = QStringLiteral("Erro ao baixar: %1").arg(QString::fromLatin1(out.cond.text()));
+    return out;
+}
+
+} // namespace
+
+bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, const QString& studyUid, StudyDatabase* db,
+                             RetrieveProgress* progress, QString* error)
+{
+    const int mode = qBound(0, node.transferSyntax, 3);
+    QString connectError;
+    RetrieveAttempt a = runRetrieve(localAe, node, studyUid, db, progress, mode, &connectError);
+    if (node.useGet && mode == 0 && a.cond.good() && !a.noContext && a.failed > 0 && a.storeFailures == 0
+        && a.status != STATUS_GET_Cancel_SubOperationsTerminatedDueToCancelIndication
+        && !(progress && progress->cancel)) {
+        // O PACS não entregou parte das imagens com os formatos oferecidos: tenta de novo pedindo só sem compressão,
+        // que todo PACS sabe gerar (as imagens já recebidas são regravadas sem duplicar)
+        QString err2;
+        const RetrieveAttempt b = runRetrieve(localAe, node, studyUid, db, progress, 1, &err2);
+        if (b.cond.good() && !b.noContext && b.failed < a.failed) {
+            a = b;
+            connectError = err2;
+        }
+    }
+    if (a.cond.bad()) {
         if (error)
-            *error = QStringLiteral("Erro ao baixar: %1").arg(QString::fromLatin1(c.text()));
+            *error = connectError;
         return false;
     }
+    if (a.noContext) {
+        if (error)
+            *error = node.useGet ? QStringLiteral("O PACS não aceita C-GET; desmarque a opção para usar C-MOVE")
+                                 : QStringLiteral("O PACS não aceitou o C-MOVE");
+        return false;
+    }
+    const Uint16 finalStatus = a.status;
+    const int failed = a.failed, completed = a.completed;
     if (finalStatus != STATUS_Success) {
         if (error) {
             if (finalStatus == STATUS_MOVE_Cancel_SubOperationsTerminatedDueToCancelIndication)
@@ -297,19 +459,23 @@ bool dicomnet::retrieveStudy(const QString& localAe, const DicomNode& node, cons
                 *error = QStringLiteral("O PACS não conhece o destino %1. Cadastre esta estação (AE, IP e porta) no PACS "
                                         "ou use C-GET.").arg(localAe);
             else {
-                const QString code = QStringLiteral("status 0x%1, %2 falha(s), %3 recebida(s)")
+                const QString code = QStringLiteral("%1, status 0x%2, %3 falha(s), %4 recebida(s)")
+                                         .arg(node.useGet ? QStringLiteral("C-GET") : QStringLiteral("C-MOVE"))
                                          .arg(finalStatus, 4, 16, QLatin1Char('0'))
                                          .arg(failed)
                                          .arg(completed);
-                if (scu.storeFailures > 0)
+                if (a.storeFailures > 0)
                     *error = QStringLiteral("As imagens chegaram, mas %1 não puderam ser gravadas neste computador (%2). "
                                             "Confira o espaço em disco e a pasta da biblioteca. (%3)")
-                                 .arg(scu.storeFailures)
-                                 .arg(scu.lastStoreError, code);
+                                 .arg(a.storeFailures)
+                                 .arg(a.lastStoreError, code);
                 else if (failed > 0 && node.useGet)
                     *error = QStringLiteral("O PACS achou o exame, mas não conseguiu enviar as imagens pela conexão do "
-                                            "C-GET. Alguns PACS só entregam por C-MOVE: desmarque \"C-GET\" no cadastro "
-                                            "e peça à TI o cadastro desta estação (AE %1). (%2)")
+                                            "C-GET, provavelmente por causa do formato (compressão) das imagens. Em "
+                                            "Configurações › Banco e rede, troque a coluna \"Formato\" deste PACS "
+                                            "(tente \"Explicit VR Little Endian\" ou \"Implicit VR Little Endian\"). "
+                                            "Se não resolver, desmarque \"C-GET\" para usar C-MOVE e peça à TI o "
+                                            "cadastro desta estação (AE %1). (%2)")
                                  .arg(localAe, code);
                 else if (failed > 0)
                     *error = QStringLiteral("O PACS achou o exame, mas não conseguiu entregar as imagens nesta estação "
@@ -582,7 +748,10 @@ void StoreServer::run()
     scp.setACSETimeout(30);
     scp.setDIMSETimeout(60);
     scp.setRespondWithCalledAETitle(OFFalse);
-    const OFList<OFString> xfers = acceptedList();
+    // Preferência: sem compressão primeiro. Quando o PACS oferece vários formatos no mesmo contexto, escolher uma
+    // compressão faz o PACS que não sabe gerá-la falhar em todas as imagens; sem compressão todo PACS entrega.
+    // Os formatos comprimidos continuam aceitos quando o PACS os oferece em contexto próprio.
+    const OFList<OFString> xfers = uncompressedFirstList();
     scp.addPresentationContext(UID_VerificationSOPClass, uncompressedSyntaxes());
     for (int i = 0; i < numberOfDcmAllStorageSOPClassUIDs; ++i)
         scp.addPresentationContext(dcmAllStorageSOPClassUIDs[i], xfers);

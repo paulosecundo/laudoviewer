@@ -244,7 +244,10 @@ void StudyBrowser::reloadNodes()
     const QString cur = m_node->currentText();
     m_node->clear();
     for (const DicomNode& d : appSettings().nodes)
-        m_node->addItem(QStringLiteral("%1 (%2@%3:%4)").arg(d.name, d.aeTitle, d.host).arg(d.port));
+        m_node->addItem(QStringLiteral("%1 (%2@%3:%4)%5")
+                            .arg(d.name, d.aeTitle, d.host)
+                            .arg(d.port)
+                            .arg(d.useGet ? QStringLiteral(" · C-GET") : QString()));
     if (m_node->count() == 0)
         m_node->addItem(QStringLiteral("Nenhuma estação: cadastre em Configurações › Banco e rede"));
     const int i = m_node->findText(cur);
@@ -783,8 +786,9 @@ void StudyBrowser::retrieveSelected(bool openAfter)
                 const QString why = server && err != QStringLiteral("Cancelado")
                                         ? dicomnet::moveDiagnosis(before, server->stats(), ae, port)
                                         : QString();
-                const QString code = err.section(QStringLiteral(" (status"), 1);
-                error = why.isEmpty() ? err : why + (code.isEmpty() ? QString() : QStringLiteral(" (status") + code);
+                const QString code = err.section(QStringLiteral(" (C-MOVE, status"), 1);
+                error = why.isEmpty() ? err
+                                      : why + (code.isEmpty() ? QString() : QStringLiteral(" (C-MOVE, status") + code);
             }
         }
         db->releaseThreadConnection();

@@ -533,6 +533,10 @@ miniatura mostra no canto o número de imagens da série.
 | Aba PACS → Consultar | busca no PACS com os mesmos filtros (sem filtro, só os exames de hoje) |
 | Duplo clique no resultado do PACS | baixa e abre |
 
+No cadastro do PACS (*Configurações › Banco e rede*), a coluna **Formato** escolhe como as imagens são pedidas no
+C-GET (Automático, Explicit VR Little Endian, Implicit VR Little Endian ou JPEG sem perda). Se muitas imagens
+falharem no download, troque para *Explicit VR Little Endian*.
+
 Ao abrir um exame, o anterior do mesmo paciente é baixado do PACS em segundo plano (se ligado nas configurações):
 a barra de status avisa, e `K` compara.
 

@@ -27,7 +27,11 @@ Use os nomes que a TI indicar: AE Title diferencia maiúsculas e minúsculas em 
 1. **Esta estação:** AE Title e porta combinados com a TI. Marque "Ligar o recebimento ao abrir o programa" se o
    PACS for enviar exames por conta própria.
 2. **PACS e estações remotas:** botão **Adicionar**, preencha nome, AE Title, IP e porta. Marque **C-GET** se o
-   PACS aceitar.
+   PACS aceitar. A coluna **Formato** diz como as imagens são pedidas no C-GET: **Automático** (padrão) oferece sem
+   compressão e comprimido em contextos separados e, se o PACS falhar, tenta de novo só sem compressão;
+   **Explicit VR Little Endian** e **Implicit VR Little Endian** pedem só sem compressão (o PACS converte), como em
+   outros visualizadores; **JPEG sem perda** economiza rede, mas só funciona se o PACS tiver as imagens nesse formato
+   ou souber converter.
 3. **Testar conexão (C-ECHO).** Se responder, a rede e o AE estão corretos.
 
 ## 3. Liberar a porta no Firewall do Windows (para C-MOVE e recebimento)
@@ -70,7 +74,7 @@ um CD externo importado que precisa ir para o PACS do hospital). O PACS precisa 
 | "O PACS não conseguiu se conectar a este computador..." ou "status 0xb000 / 0xa702 com N falhas" e 0 recebidas | C-MOVE: o PACS achou o exame mas não consegue abrir a conexão de volta. Confira no cadastro do PACS o AE, o **IP** (a mensagem mostra o deste computador) e a **porta** desta estação; libere a porta no Firewall do Windows; ou use **C-GET** |
 | "O PACS se conectou a este computador, mas não enviou imagens" | o PACS chama outro AE Title ou usa uma compressão não aceita |
 | "As imagens chegaram, mas N não puderam ser gravadas" | disco cheio ou pasta da biblioteca sem permissão de escrita |
-| C-GET com falhas e 0 recebidas | o PACS não entrega pela mesma conexão: use C-MOVE com esta estação cadastrada |
+| C-GET com muitas falhas e poucas recebidas ("...provavelmente por causa do formato") | o PACS escolheu um formato que não sabe gerar. Troque a coluna **Formato** para *Explicit VR Little Endian* (ou *Implicit*). Se não resolver, use C-MOVE com esta estação cadastrada |
 | "Não foi possível abrir a porta 11112" | outro programa (outro visualizador) já usa a porta: escolha outra e avise a TI |
 | Exame chega incompleto | o PACS usa uma compressão que o programa não abre (ex.: HTJ2K com DCMTK antigo). JPEG 2000 comum é aceito desde a v0.10. Peça ao PACS para enviar sem compressão ou em JPEG 2000/JPEG sem perda |
 | Envio ao PACS de exame em JPEG 2000 recusado | o destino não aceita JPEG 2000 e o programa não recomprime: peça à TI para aceitar a sintaxe ou envie a partir do original |

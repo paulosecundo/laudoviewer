@@ -40,6 +40,8 @@
 - [x] Gravar CD/pendrive com DICOMDIR e visualizador
 - [x] Receber do PACS e das modalidades (C-STORE SCP) com C-ECHO
 - [x] Consultar e baixar do PACS (C-FIND, C-MOVE ou C-GET)
+- [x] Formato de transferência por PACS (automático, Explicit/Implicit VR Little Endian, JPEG sem perda) e nova
+  tentativa sem compressão quando o PACS falha (v0.38)
 - [x] Enviar para o PACS (C-STORE SCU)
 - [x] Busca automática do exame anterior do paciente no PACS ao abrir um exame
 - [x] Limpeza automática da biblioteca (apagar exames com mais de N dias) (v0.26)

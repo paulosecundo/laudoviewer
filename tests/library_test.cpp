@@ -33,7 +33,8 @@ public:
     DicomNode node;
     QString error;
 
-    bool start(const QString& dir, int port, int destPort, const QStringList& files)
+    bool start(const QString& dir, int port, int destPort, const QStringList& files,
+               const QStringList& extraArgs = {})
     {
         QDir().mkpath(dir + QStringLiteral("/db"));
         const QString cfg = dir + QStringLiteral("/dcmqrscp.cfg");
@@ -47,7 +48,7 @@ public:
                     .arg(port).arg(destPort).arg(dir).toUtf8());
         f.close();
         process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-        process.start(QStringLiteral("dcmqrscp"), {QStringLiteral("-c"), cfg});
+        process.start(QStringLiteral("dcmqrscp"), extraArgs + QStringList{QStringLiteral("-c"), cfg});
         if (!process.waitForStarted())
             return false;
         node = {QStringLiteral("PACS do teste"), QStringLiteral("PACSTESTE"), QStringLiteral("127.0.0.1"), port, false};
@@ -456,6 +457,55 @@ private slots:
         DicomNode off{QStringLiteral("x"), QStringLiteral("X"), QStringLiteral("127.0.0.1"), m_basePort + 3, false};
         QVERIFY(!dicomnet::echo(QStringLiteral("LAUDOTESTE"), off, &err, 2));
         QVERIFY(!err.isEmpty());
+    }
+
+    // PACS que escolhe a compressão JPEG quando o pedido a oferece, mas guarda as imagens sem compressão e não
+    // converte (comum na vida real): só a negociação com formatos separados por contexto recebe as imagens.
+    void retrieveTransferSyntaxes()
+    {
+        if (!hasTool("dcmqrscp") || !hasTool("storescu"))
+            QSKIP("dcmqrscp/storescu (DCMTK) não instalados");
+        TestPacs pacs;
+        QVERIFY2(pacs.start(m_tmp.filePath(QStringLiteral("pacs_sintaxe")), m_basePort + 10, m_basePort + 11, m_filesA,
+                            {QStringLiteral("+xs"), QStringLiteral("-xt")}),
+                 qPrintable(pacs.error));
+        QCOMPARE(dicomnet::transferSyntaxNames().size(), 4);
+        for (int mode : {0, 1, 2}) {
+            StudyDatabase db(m_tmp.filePath(QStringLiteral("sintaxe%1").arg(mode)));
+            QVERIFY(db.open());
+            DicomNode n = pacs.node;
+            n.useGet = true;
+            n.transferSyntax = mode;
+            dicomnet::RetrieveProgress progress;
+            QString err;
+            QVERIFY2(dicomnet::retrieveStudy(QStringLiteral("QUALQUER"), n, QString::fromLatin1(kStudyA), &db, &progress,
+                                             &err),
+                     qPrintable(QStringLiteral("modo %1: %2").arg(mode).arg(err)));
+            QCOMPARE(db.instanceCount(QString::fromLatin1(kStudyA)), 5);
+        }
+        // C-MOVE: o PACS oferece JPEG-LS e sem compressão no mesmo contexto; o recebimento escolhe sem compressão
+        {
+            StudyDatabase db(m_tmp.filePath(QStringLiteral("sintaxe_move")));
+            QVERIFY(db.open());
+            StoreServer server(&db);
+            QString err;
+            QVERIFY2(server.startServer(QStringLiteral("LAUDOTESTE"), m_basePort + 11, &err), qPrintable(err));
+            QVERIFY2(dicomnet::retrieveStudy(QStringLiteral("LAUDOTESTE"), pacs.node, QString::fromLatin1(kStudyA), &db,
+                                             nullptr, &err),
+                     qPrintable(err));
+            QCOMPARE(db.instanceCount(QString::fromLatin1(kStudyA)), 5);
+            server.stopServer();
+        }
+        // Só JPEG sem perda: o PACS não converte, as imagens falham e a mensagem aponta o formato
+        StudyDatabase db(m_tmp.filePath(QStringLiteral("sintaxe3")));
+        QVERIFY(db.open());
+        DicomNode n = pacs.node;
+        n.useGet = true;
+        n.transferSyntax = 3;
+        QString err;
+        QVERIFY(!dicomnet::retrieveStudy(QStringLiteral("QUALQUER"), n, QString::fromLatin1(kStudyA), &db, nullptr, &err));
+        QVERIFY2(err.contains(QStringLiteral("Formato")) && err.contains(QStringLiteral("C-GET")), qPrintable(err));
+        qInfo().noquote() << err;
     }
 
     void sendToPacs()

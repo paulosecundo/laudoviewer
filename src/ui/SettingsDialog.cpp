@@ -3,6 +3,7 @@
 #include "core/DicomNetwork.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QApplication>
 #include <QDoubleSpinBox>
@@ -165,13 +166,18 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
 
     auto* nodesBox = new QGroupBox(QStringLiteral("PACS e estações remotas"));
     auto* rl = new QVBoxLayout(nodesBox);
-    m_nodes = new QTableWidget(0, 5);
+    m_nodes = new QTableWidget(0, 6);
+    m_nodes->setObjectName(QStringLiteral("tabelaEstacoes"));
     m_nodes->setHorizontalHeaderLabels({QStringLiteral("Nome"), QStringLiteral("AE Title"), QStringLiteral("IP / host"),
-                                        QStringLiteral("Porta"), QStringLiteral("C-GET")});
+                                        QStringLiteral("Porta"), QStringLiteral("C-GET"), QStringLiteral("Formato")});
     m_nodes->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_nodes->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     m_nodes->setToolTip(QStringLiteral("C-GET: baixa pela mesma conexão, sem precisar cadastrar esta estação no PACS. "
-                                       "Desmarcado: C-MOVE (o PACS precisa conhecer o AE, IP e porta desta estação)."));
+                                       "Desmarcado: C-MOVE (o PACS precisa conhecer o AE, IP e porta desta estação).\n"
+                                       "Formato: como as imagens são pedidas no C-GET. Automático oferece sem compressão "
+                                       "e comprimido e, se o PACS falhar, tenta de novo sem compressão. Se as imagens "
+                                       "falharem, escolha Explicit VR Little Endian (ou Implicit), como em outros "
+                                       "visualizadores."));
     rl->addWidget(m_nodes);
     auto* nb = new QHBoxLayout;
     auto* nAdd = new QPushButton(QStringLiteral("Adicionar"));
@@ -243,6 +249,11 @@ void SettingsDialog::addNodeRow(const DicomNode& d)
     get->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable);
     get->setCheckState(d.useGet ? Qt::Checked : Qt::Unchecked);
     m_nodes->setItem(r, 4, get);
+    auto* fmt = new QComboBox;
+    fmt->addItems(dicomnet::transferSyntaxNames());
+    fmt->setCurrentIndex(qBound(0, d.transferSyntax, fmt->count() - 1));
+    fmt->setToolTip(QStringLiteral("Formato das imagens pedido ao PACS no C-GET"));
+    m_nodes->setCellWidget(r, 5, fmt);
 }
 
 std::vector<DicomNode> SettingsDialog::nodes() const
@@ -256,6 +267,8 @@ std::vector<DicomNode> SettingsDialog::nodes() const
         d.name = text(0).isEmpty() ? d.aeTitle : text(0);
         d.port = text(3).toInt();
         d.useGet = m_nodes->item(r, 4) && m_nodes->item(r, 4)->checkState() == Qt::Checked;
+        if (auto* fmt = qobject_cast<QComboBox*>(m_nodes->cellWidget(r, 5)))
+            d.transferSyntax = fmt->currentIndex();
         if (!d.aeTitle.isEmpty() && !d.host.isEmpty() && d.port > 0)
             out.push_back(d);
     }

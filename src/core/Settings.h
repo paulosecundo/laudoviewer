@@ -13,6 +13,9 @@ struct DicomNode {
     QString host;
     int port = 104;
     bool useGet = false;   // baixar com C-GET (não exige cadastrar esta estação no PACS) em vez de C-MOVE
+    // Formato pedido ao PACS no C-GET (dicomnet::transferSyntaxNames): 0 automático, 1 Explicit VR Little Endian,
+    // 2 Implicit VR Little Endian, 3 JPEG sem perda
+    int transferSyntax = 0;
 };
 
 // Preferências do usuário, gravadas no registro do Windows (QSettings).

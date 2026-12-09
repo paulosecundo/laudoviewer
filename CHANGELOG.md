@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.38.0] — 2026-12-09
+
+- **Download do PACS corrigido para PACS que não convertem compressão:** antes o programa oferecia todos os formatos
+  num único contexto, com JPEG-LS primeiro; alguns PACS escolhiam essa compressão sem saber gerá-la, e quase todas as
+  imagens falhavam (ex.: "status 0xb000, 1163 falha(s), 1 recebida(s)"). Agora, no C-GET, os formatos sem
+  compressão, comprimidos sem perda e com perda vão em contextos separados; e no recebimento do C-MOVE o formato sem
+  compressão é o preferido quando o PACS oferece vários de uma vez.
+- **Coluna "Formato" no cadastro do PACS** (*Configurações › Banco e rede*): Automático, Explicit VR Little Endian,
+  Implicit VR Little Endian ou JPEG sem perda. No Automático, se o PACS falhar, o programa tenta de novo sozinho só
+  sem compressão.
+- A mensagem de erro mostra se o download foi por C-GET ou C-MOVE, e a lista de PACS do banco indica os que usam C-GET.
+
 ## [0.37.0] — 2026-12-08
 
 - **Atualização automática pela internet:** uma vez por dia o programa procura versão nova na página de versões do

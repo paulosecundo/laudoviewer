@@ -17,6 +17,8 @@
 #include "core/HeadAlign.h"
 #include "core/Mpr.h"
 #include "ui/SettingsDialog.h"
+#include <QTableWidget>
+#include <QComboBox>
 #include "ui/Viewport.h"
 
 static TestImage slice(const QByteArray& series, const QByteArray& modality, int i)
@@ -160,8 +162,14 @@ private slots:
         a.syncZoomDefault = true;
         a.ctPresets = {{QStringLiteral("Pulmão"), 1600, -550, QStringLiteral("1")},
                        {QStringLiteral("Osso"), 2500, 480, QStringLiteral("2")}};
+        DicomNode pacs{QStringLiteral("PACS"), QStringLiteral("PACS"), QStringLiteral("10.0.0.5"), 104, true};
+        pacs.transferSyntax = 1;
+        a.nodes = {pacs};
         a.save();
         const AppSettings b = AppSettings::load();
+        QCOMPARE(int(b.nodes.size()), 1);
+        QVERIFY(b.nodes[0].useGet);
+        QCOMPARE(b.nodes[0].transferSyntax, 1);
         QCOMPARE(b.cacheMb, 1024);
         QVERIFY(b.syncZoomDefault);
         QCOMPARE(int(b.ctPresets.size()), 2);
@@ -176,6 +184,9 @@ private slots:
         AppSettings a;
         a.cacheMb = 3072;
         a.autoMammoProtocol = false;
+        DicomNode pacs{QStringLiteral("PACS"), QStringLiteral("PACS"), QStringLiteral("10.0.0.5"), 104, true};
+        pacs.transferSyntax = 2;
+        a.nodes = {pacs};
         SettingsDialog dlg(a);
         dlg.show();
         if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_SETTINGS"))
@@ -186,6 +197,16 @@ private slots:
         QCOMPARE(int(r.ctPresets.size()), int(a.ctPresets.size()));
         QCOMPARE(r.ctPresets[3].name, a.ctPresets[3].name);
         QCOMPARE(r.ctPresets[3].center, a.ctPresets[3].center);
+        QCOMPARE(int(r.nodes.size()), 1);
+        QCOMPARE(r.nodes[0].transferSyntax, 2);
+        // Coluna "Formato": trocar para Explicit VR Little Endian
+        auto* table = dlg.findChild<QTableWidget*>(QStringLiteral("tabelaEstacoes"));
+        QVERIFY(table);
+        auto* fmt = qobject_cast<QComboBox*>(table->cellWidget(0, 5));
+        QVERIFY(fmt);
+        QCOMPARE(fmt->currentText(), QStringLiteral("Implicit VR Little Endian"));
+        fmt->setCurrentIndex(1);
+        QCOMPARE(dlg.result().nodes[0].transferSyntax, 1);
     }
 
     void interface()

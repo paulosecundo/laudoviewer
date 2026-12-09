@@ -65,6 +65,7 @@ AppSettings AppSettings::load()
         d.host = s.value(QStringLiteral("host")).toString();
         d.port = s.value(QStringLiteral("porta"), 104).toInt();
         d.useGet = s.value(QStringLiteral("cget"), false).toBool();
+        d.transferSyntax = qBound(0, s.value(QStringLiteral("sintaxe"), 0).toInt(), 3);
         if (!d.aeTitle.isEmpty() && !d.host.isEmpty())
             a.nodes.push_back(d);
     }
@@ -139,6 +140,7 @@ void AppSettings::save() const
         s.setValue(QStringLiteral("host"), nodes[i].host);
         s.setValue(QStringLiteral("porta"), nodes[i].port);
         s.setValue(QStringLiteral("cget"), nodes[i].useGet);
+        s.setValue(QStringLiteral("sintaxe"), nodes[i].transferSyntax);
     }
     s.endArray();
     s.remove(QStringLiteral("presetsTC"));
