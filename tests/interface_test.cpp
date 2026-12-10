@@ -1402,6 +1402,37 @@ private slots:
         }
         QImage shot = v->grab().toImage();
         QVERIFY(!shot.isNull());   // marca do pivô desenhada sem erro
+        // Passando dos extremos (45°, 90°): a apresentação da tela não troca sozinha (sem girar/espelhar a imagem)
+        // e cada passo de 30° move o eixo vertical da tela exatamente 30° (giro contínuo, sem salto)
+        {
+            Vec3 pv;
+            QVERIFY(v->worldAt(v->rect().center(), pv));
+            const int rot0 = v->rotation();
+            const bool flipH0 = v->flippedH();
+            auto screenDown = [v]() {
+                Vec3 a, b;
+                v->worldAt(v->rect().center(), a);
+                v->worldAt(v->rect().center() + QPoint(0, 50), b);
+                return (b - a).normalized();
+            };
+            Vec3 down = screenDown();
+            for (int step = 1; step <= 4; ++step) {
+                const ImagePtr prev = v->currentImage();
+                ready.clear();
+                QVERIFY(w.swivelPlane(v, 0, 30, 0, &pv));
+                QTRY_VERIFY(ready.count() >= 1);
+                QTRY_VERIFY(v->currentImage() && v->currentImage() != prev);
+                QCOMPARE(v->rotation(), rot0);
+                QCOMPARE(v->flippedH(), flipH0);
+                const Vec3 d2 = screenDown();
+                QVERIFY2(std::abs(deg(d2, down) - 30) < 1,
+                         qPrintable(QStringLiteral("passo %1: %2°").arg(step).arg(deg(d2, down))));
+                down = d2;
+                QPointF sp;
+                QVERIFY(v->screenOf(pv, &sp));
+                QVERIFY(QLineF(sp, QRectF(v->rect()).center()).length() < 1.5);
+            }
+        }
         QVERIFY(w.obliqueToolArmed());   // continua ativa para novos ajustes
         QCOMPARE(MeasurementStore::all().size(), 0);
         // botão direito encerra

@@ -230,7 +230,8 @@ continua movendo a cruz. Repetindo em outro plano, obtém-se um oblíquo duplo. 
 com o botão esquerdo no ponto que deve ficar fixo (por exemplo, a origem de um vaso ou o centro de uma lesão): aparece
 um alvo laranja marcado "pivô". Arrastando sem soltar, o plano gira em torno desse ponto, que continua parado na tela:
 na horizontal, em torno do eixo vertical que passa pelo pivô; na vertical, em torno do eixo horizontal. `Shift` +
-arrastar gira no próprio plano. Um novo clique escolhe outro pivô. A roda continua rolando os cortes (paralelos ao
+arrastar gira no próprio plano. O giro é contínuo em qualquer ângulo: passando de 45° ou 90° a imagem não troca de
+plano nem vira sozinha. Um novo clique escolhe outro pivô. A roda continua rolando os cortes (paralelos ao
 plano girado). Botão direito ou `Shift+B` de novo encerra; `Shift+O` volta ao plano original e `Shift+A/C/S` aos
 planos padrão.
 

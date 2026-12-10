@@ -79,6 +79,31 @@ void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int ind
     emit imageChanged(this);
 }
 
+void Viewport::setSeriesKeepingDisplay(const StudyPtr& study, const SeriesPtr& series)
+{
+    const int autoRotation = m_autoRotation, rotation = m_rotation;
+    const bool autoFlipH = m_autoFlipH, flipH = m_flipH, flipV = m_flipV, defFlipH = m_defFlipH,
+               defFlipV = m_defFlipV, invert = m_invert, windowSet = m_windowSet;
+    const int alignH = m_alignH;
+    const double zoom = m_zoom, center = m_wc, width = m_ww;
+    const QPointF pan = m_pan;
+    setSeries(study, series);
+    m_autoRotation = autoRotation;
+    m_autoFlipH = autoFlipH;
+    m_defFlipH = defFlipH;
+    m_defFlipV = defFlipV;
+    m_alignH = alignH;
+    m_rotation = rotation;
+    m_flipH = flipH;
+    m_flipV = flipV;
+    m_invert = invert;
+    m_zoom = zoom;
+    m_pan = pan;
+    setWindow(center, width);
+    m_windowSet = windowSet;
+    update();
+}
+
 void Viewport::updateSeries(const StudyPtr& study, const SeriesPtr& series)
 {
     if (!series)

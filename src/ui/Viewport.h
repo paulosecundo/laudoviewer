@@ -20,6 +20,9 @@ public:
     ~Viewport() override;
 
     void setSeries(const StudyPtr& study, const SeriesPtr& series, int index = -1);
+    // Troca a série mantendo a apresentação da tela (giro, espelhamento, orientação automática, zoom, deslocamento,
+    // janela e inversão): usado ao pivotar o plano, para a imagem não "pular" quando o plano passa de 45°
+    void setSeriesKeepingDisplay(const StudyPtr& study, const SeriesPtr& series);
     void clear();
     // Mesma série com mais imagens (leitura em andamento): mantém a imagem atual, a janela e o zoom
     void updateSeries(const StudyPtr& study, const SeriesPtr& series);

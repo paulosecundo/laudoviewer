@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.1] — 2026-12-10
+
+- **Pivotar não troca mais o plano nos extremos:** ao passar de 45° ou 90°, a orientação automática da tela (giro e
+  espelhamento) era recalculada e a imagem "pulava" para outro plano. Agora a apresentação fica fixa durante todo o
+  giro, que é contínuo em qualquer ângulo, e os eixos de giro seguem a tela como o usuário a vê (inclusive com a
+  imagem girada ou espelhada).
+
 ## [0.39.0] — 2026-12-10
 
 - **Pivotar (swivel) substitui o oblíquo orbital** (`Shift+B`, aba Reconstrução): o clique fixa o pivô no ponto do

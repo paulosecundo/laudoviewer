@@ -1106,18 +1106,30 @@ bool MainWindow::swivelPlane(Viewport* v, double yawDeg, double pitchDeg, double
         pivotScreen = *pivotScreenIn;
     else if (pivotIn)
         v->screenOf(pivot, &pivotScreen);
+    // Eixos de giro pela tela (como o usuário vê, já com giro/espelhamento da exibição): vertical e horizontal da
+    // tela no espaço do paciente
+    Vec3 p0, pRight, pDown;
+    const QPoint sc = v->rect().center();
+    if (!v->worldAt(sc, p0) || !v->worldAt(sc + QPoint(50, 0), pRight) || !v->worldAt(sc + QPoint(0, 50), pDown))
+        return false;
+    const Vec3 screenRight = (pRight - p0).normalized(), screenDown = (pDown - p0).normalized();
     m_swivelBusy = true;
     QPointer<Viewport> vp(v);
-    withPlaneOf(v, [this, vp, pivot, pivotScreen, yawDeg, pitchDeg, rollDeg](int id, Vec3 u, Vec3 w, bool reverse,
-                                                                             mpr::Spec spec) {
+    withPlaneOf(v, [this, vp, pivot, pivotScreen, yawDeg, pitchDeg, rollDeg, screenRight, screenDown](
+                       int id, Vec3 u, Vec3 w, bool reverse, mpr::Spec spec) {
         m_swivelBusy = false;
         if (!vp)
             return;
         const double k = M_PI / 180;
-        if (yawDeg != 0)   // arrastar na horizontal: gira em torno do eixo vertical da tela
-            u = mpr::rotate(u, w, yawDeg * k);
-        if (pitchDeg != 0)   // na vertical: em torno do eixo horizontal
-            w = mpr::rotate(w, u, pitchDeg * k);
+        if (yawDeg != 0) {   // arrastar na horizontal: gira em torno do eixo vertical da tela
+            u = mpr::rotate(u, screenDown, yawDeg * k);
+            w = mpr::rotate(w, screenDown, yawDeg * k);
+        }
+        if (pitchDeg != 0) {   // na vertical: em torno do eixo horizontal da tela
+            const Vec3 axis = mpr::rotate(screenRight, screenDown, yawDeg * k);
+            u = mpr::rotate(u, axis, pitchDeg * k);
+            w = mpr::rotate(w, axis, pitchDeg * k);
+        }
         if (rollDeg != 0) {   // Shift: no próprio plano
             const Vec3 n = u.cross(w).normalized();
             u = mpr::rotate(u, n, rollDeg * k);
@@ -1126,12 +1138,9 @@ bool MainWindow::swivelPlane(Viewport* v, double yawDeg, double pitchDeg, double
         u = u.normalized();
         w = (w - u * w.dot(u)).normalized();
         const mpr::Plane plane = mpr::registerPlane(u, w, reverse);
-        const double c = vp->windowCenter(), ww = vp->windowWidth();
-        const double zoom = vp->zoom();
-        vp->setSeries(vp->study(), mpr::makeSeries(id, plane, spec.mode, spec.thickness));
+        // mesma apresentação de tela (giro, espelhamento, zoom, janela): sem "pular" quando o plano passa de 45°
+        vp->setSeriesKeepingDisplay(vp->study(), mpr::makeSeries(id, plane, spec.mode, spec.thickness));
         vp->scrollToPosition(pivot);   // o corte mostrado passa pelo pivô
-        vp->setWindow(c, ww);
-        vp->setViewState(zoom, vp->pan());
         vp->placeAt(pivot, pivotScreen);   // o pivô fica parado na tela
         if (vp == m_active)
             updateReconControls();
