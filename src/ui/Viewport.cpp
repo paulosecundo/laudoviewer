@@ -688,12 +688,28 @@ void Viewport::drawVertebrae(QPainter& p)
 
 bool Viewport::centerOn(const Vec3& p)
 {
+    return placeAt(p, QPointF(width() / 2.0, height() / 2.0));
+}
+
+bool Viewport::screenOf(const Vec3& p, QPointF* screen, double* distToPlane) const
+{
     if (!m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_image->hasSpacing)
         return false;
     const Vec3 d = p - m_image->position;
     const QPointF ip(d.dot(m_image->rowDir) / m_image->spacingX, d.dot(m_image->colDir) / m_image->spacingY);
-    const QPointF s = imageToScreen().map(ip);
-    setViewState(m_zoom, m_pan + (QPointF(width() / 2.0, height() / 2.0) - s));
+    if (screen)
+        *screen = imageToScreen().map(ip);
+    if (distToPlane)
+        *distToPlane = std::abs(d.dot(m_image->rowDir.cross(m_image->colDir).normalized()));
+    return true;
+}
+
+bool Viewport::placeAt(const Vec3& p, const QPointF& screen)
+{
+    QPointF s;
+    if (!screenOf(p, &s))
+        return false;
+    setViewState(m_zoom, m_pan + (screen - s));
     return true;
 }
 

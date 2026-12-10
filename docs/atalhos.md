@@ -226,11 +226,13 @@ planos:** com a cruz (`J`), arraste uma linha colorida longe do centro (as bolin
 vira uma mão): a linha acompanha o mouse e os outros dois planos giram junto, em torno da cruz. Clicar perto do centro
 continua movendo a cruz. Repetindo em outro plano, obtém-se um oblíquo duplo. `Alt+0` restaura os três planos.
 
-**Oblíquo orbital no quadro (sem abrir o MPR):** `Shift+B` (ícone de órbita na barra Reconstrução). Um círculo
-laranja marca o centro do quadro; arrastar com o botão esquerdo gira o plano mostrado em torno desse centro, como uma
-câmera em órbita: na horizontal, em torno do eixo vertical da tela; na vertical, em torno do eixo horizontal.
-`Shift` + arrastar gira no próprio plano. A roda continua rolando os cortes (paralelos ao plano girado). Botão
-direito ou `Shift+B` de novo encerra; `Shift+O` volta ao plano original e `Shift+A/C/S` aos planos padrão.
+**Pivotar o plano no quadro (swivel, sem abrir o MPR):** `Shift+B` (ícone *Pivotar* na aba Reconstrução). Clique
+com o botão esquerdo no ponto que deve ficar fixo (por exemplo, a origem de um vaso ou o centro de uma lesão): aparece
+um alvo laranja marcado "pivô". Arrastando sem soltar, o plano gira em torno desse ponto, que continua parado na tela:
+na horizontal, em torno do eixo vertical que passa pelo pivô; na vertical, em torno do eixo horizontal. `Shift` +
+arrastar gira no próprio plano. Um novo clique escolhe outro pivô. A roda continua rolando os cortes (paralelos ao
+plano girado). Botão direito ou `Shift+B` de novo encerra; `Shift+O` volta ao plano original e `Shift+A/C/S` aos
+planos padrão.
 
 ### Alinhar TC de crânio
 

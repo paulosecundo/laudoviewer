@@ -183,12 +183,15 @@ public:
     void editViewProtocols();
     bool applyViewProtocol(int index, StudyPtr study = nullptr);   // índice em appSettings().viewProtocols
     QString appliedProtocolStudy() const { return m_protocolStudy; }
-    // Oblíquo orbital no quadro: arma a ferramenta (arrastar no quadro gira o plano)
+    // Pivotar (swivel) no quadro: arma a ferramenta (clique fixa o pivô; arrastar gira o plano em torno dele)
     void setObliqueToolArmed(bool on);
     bool obliqueToolArmed() const;
-    // Oblíquo orbital: gira o plano do quadro (graus) em torno do pivô (padrão: centro do quadro). Assíncrono na 1ª
-    // vez numa série original (monta o volume); emite mprReady.
-    bool orbitPlane(Viewport* v, double yawDeg, double pitchDeg, double rollDeg = 0, const Vec3* pivot = nullptr);
+    // Pivotar: gira o plano do quadro (graus) em torno do pivô (padrão: centro do quadro), que fica parado na tela
+    // em pivotScreen (padrão: onde está agora). Assíncrono na 1ª vez numa série original (monta o volume); emite mprReady.
+    bool swivelPlane(Viewport* v, double yawDeg, double pitchDeg, double rollDeg = 0, const Vec3* pivot = nullptr,
+                     const QPointF* pivotScreen = nullptr);
+    // Pivô fixado pelo último clique da ferramenta (false se nenhum)
+    bool swivelPivot(Viewport** view, Vec3* pivot) const;
     // Barra de ferramentas personalizável: ids dos comandos na ordem ("|" = separador; vazio = padrão)
     void customizeToolbar();
     void setToolbarItems(const QStringList& ids);
@@ -467,14 +470,16 @@ private:   // leitura em andamento já mostrada na tela
     void applySlotExtras(Viewport* v, const ProtocolSlot& slot);
     QAction* m_obliqueAction = nullptr;
     bool m_obliqueArmed = false;
-    QPointer<Viewport> m_orbitView;   // quadro sendo girado (arraste em andamento)
-    QPoint m_orbitLast;
-    QPointF m_orbitPending;           // graus acumulados (horizontal, vertical) ainda não aplicados
-    double m_orbitRollPending = 0;
-    Vec3 m_orbitPivot;
-    bool m_orbitBusy = false;
-    QTimer* m_orbitTimer = nullptr;
-    void flushOrbit();
+    QPointer<Viewport> m_swivelView;       // quadro sendo girado (arraste em andamento)
+    QPointer<Viewport> m_swivelPivotView;  // quadro onde está o pivô (marca desenhada)
+    QPoint m_swivelLast;
+    QPointF m_swivelPending;               // graus acumulados (horizontal, vertical) ainda não aplicados
+    double m_swivelRollPending = 0;
+    Vec3 m_swivelPivot;                    // ponto fixo do paciente (onde se clicou)
+    QPointF m_swivelPivotScreen;           // onde o pivô fica na tela
+    bool m_swivelBusy = false;
+    QTimer* m_swivelTimer = nullptr;
+    void flushSwivel();
     void withPlaneOf(Viewport* v, const std::function<void(int, Vec3, Vec3, bool, mpr::Spec)>& then);
     bool m_lesionArmed = false;
     double m_lesionMaxDiameter = 80;

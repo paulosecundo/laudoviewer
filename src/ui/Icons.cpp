@@ -480,6 +480,30 @@ const std::map<QString, Draw>& table()
              p.setPen(Qt::NoPen);
              p.drawPolygon(head);
          }},
+        {QStringLiteral("swivel"), [](QPainter& p, const QColor& fg, const QColor& a) {
+             // Pivotar: plano inclinado preso num ponto fixo (alvo), com seta curva de giro em volta do ponto
+             QPolygonF pl;
+             pl << QPointF(4, 8) << QPointF(17, 5) << QPointF(20, 16) << QPointF(7, 19);
+             QColor fill = a;
+             fill.setAlpha(70);
+             p.setBrush(fill);
+             p.setPen(QPen(fg, 1.2));
+             p.drawPolygon(pl);
+             const QPointF c(12, 12);
+             p.setBrush(a);
+             p.setPen(Qt::NoPen);
+             p.drawEllipse(c, 2.2, 2.2);
+             p.setBrush(Qt::NoBrush);
+             p.setPen(QPen(a, 1.2));
+             p.drawEllipse(c, 4.2, 4.2);
+             p.setPen(QPen(a, 1.8, Qt::SolidLine, Qt::RoundCap));
+             p.drawArc(QRectF(1.5, 1.5, 21, 21), 30 * 16, 120 * 16);
+             QPolygonF head;
+             head << QPointF(2.2, 9.5) << QPointF(1.5, 4.8) << QPointF(5.6, 7.2);
+             p.setBrush(a);
+             p.setPen(Qt::NoPen);
+             p.drawPolygon(head);
+         }},
         {QStringLiteral("vertebra"), [](QPainter& p, const QColor& fg, const QColor& a) {
              // Três corpos vertebrais empilhados, o do meio rotulado
              for (int i = 0; i < 3; ++i) {

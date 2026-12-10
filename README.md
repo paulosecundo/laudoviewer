@@ -39,7 +39,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
   esplênico e rins com volume relativo.
 - **Lesões:** medição automática com um clique: volume, eixo longo × curto, craniocaudal e eixos 3D. No controle, a
   medida no mesmo lugar do exame anterior recebe o mesmo nome, com o valor anterior e a variação.
-- **Reconstrução:** volume 3D (ossos, vasos, pele, MIP) na placa de vídeo quando houver, senão em todos os núcleos, MPR axial, coronal e sagital com cruz de navegação, MPR oblíquo em 3 planos (arrastar as linhas de referência), oblíquo orbital no quadro (`Shift+B`), e MIP/MinIP/média com espessura ajustável
+- **Reconstrução:** volume 3D (ossos, vasos, pele, MIP) na placa de vídeo quando houver, senão em todos os núcleos, MPR axial, coronal e sagital com cruz de navegação, MPR oblíquo em 3 planos (arrastar as linhas de referência), pivotar o plano no quadro em torno de um ponto clicado (`Shift+B`), e MIP/MinIP/média com espessura ajustável
   (também no plano de aquisição, para procurar nódulos).
 - **Banco de exames:** histórico dos exames deste computador com busca por nome, ID, data e modalidade; importação
   de CD para o disco; gravação de CD/pendrive com DICOMDIR e visualizador; exportação anonimizada.

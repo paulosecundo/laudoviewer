@@ -1331,7 +1331,7 @@ private slots:
         Vec3 pivot;
         QVERIFY(v->worldAt(v->rect().center(), pivot));
         QSignalSpy ready(&w, &MainWindow::mprReady);
-        QVERIFY(w.orbitPlane(v, 30, 0));
+        QVERIFY(w.swivelPlane(v, 30, 0));
         QTRY_VERIFY(ready.count() >= 1);
         QCOMPARE(w.layoutRows() * w.layoutCols(), 1);   // fica no mesmo quadro
         mpr::Spec spec;
@@ -1350,7 +1350,7 @@ private slots:
         // inclinar 15° em torno do eixo horizontal e girar 90° no plano
         const Vec3 row1 = t->rowDir, col1 = t->colDir;
         ready.clear();
-        QVERIFY(w.orbitPlane(v, 0, 15));
+        QVERIFY(w.swivelPlane(v, 0, 15));
         QTRY_VERIFY(ready.count() >= 1);
         QTRY_VERIFY(v->currentImage() && v->currentImage() != t);
         t = v->currentImage();
@@ -1358,22 +1358,32 @@ private slots:
         QVERIFY2(std::abs(deg(t->colDir, col1) - 15) < 0.5, qPrintable(QString::number(deg(t->colDir, col1))));
         const Vec3 col2 = t->colDir;
         ready.clear();
-        QVERIFY(w.orbitPlane(v, 0, 0, 90));
+        QVERIFY(w.swivelPlane(v, 0, 0, 90));
         QTRY_VERIFY(ready.count() >= 1);
         QTRY_VERIFY(v->currentImage() && std::abs(v->currentImage()->rowDir.dot(col2)) > 0.99);
 
-        // ferramenta pelo botão: arrastar na horizontal gira em órbita (graus proporcionais ao arraste)
+        // ferramenta pelo botão: o clique fixa o pivô fora do centro; arrastar na horizontal gira o plano em torno
+        // dele (graus proporcionais ao arraste) e o ponto clicado continua no mesmo lugar da tela
         auto* action = w.findChild<QAction*>(QStringLiteral("plano_obliquo"));
         QVERIFY(action);
         QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Shift+B")));
+        QCOMPARE(action->iconText(), QStringLiteral("Pivotar"));
         w.setReconPlane(int(mpr::Plane::Axial));
         QTRY_VERIFY(v->currentImage() && std::abs(v->currentImage()->rowDir.x - 1) < 1e-6);
         const Vec3 rowA = v->currentImage()->rowDir;
         const ImagePtr before = v->currentImage();
         action->trigger();
         QVERIFY(w.obliqueToolArmed());
-        const QPoint c = v->rect().center();
+        QVERIFY(!w.swivelPivot(nullptr, nullptr));
+        const QPoint c = v->rect().center() + QPoint(-v->width() / 6, v->height() / 8);
+        Vec3 clicked;
+        QVERIFY(v->worldAt(c, clicked));
         QTest::mousePress(v, Qt::LeftButton, {}, c);
+        Viewport* pivotView = nullptr;
+        Vec3 pivotAt;
+        QVERIFY(w.swivelPivot(&pivotView, &pivotAt));
+        QCOMPARE(pivotView, v);
+        QVERIFY((pivotAt - clicked).length() < 1e-6);
         for (int i = 1; i <= 4; ++i) {
             QTest::mouseMove(v, c + QPoint(i * 15, 0));
             QTest::qWait(60);
@@ -1382,6 +1392,16 @@ private slots:
         QTRY_VERIFY(v->currentImage() && v->currentImage() != before);
         QTRY_VERIFY2(std::abs(deg(v->currentImage()->rowDir, rowA) - 60 * 0.35) < 1,
                      qPrintable(QString::number(deg(v->currentImage()->rowDir, rowA))));
+        {
+            // o ponto fixo continua sob o lugar do clique e no corte mostrado
+            QPointF sp;
+            double dist = 99;
+            QVERIFY(v->screenOf(clicked, &sp, &dist));
+            QVERIFY2(QLineF(sp, QPointF(c)).length() < 1.5, qPrintable(QStringLiteral("%1 %2").arg(sp.x()).arg(sp.y())));
+            QVERIFY2(dist < 1.5, qPrintable(QString::number(dist)));
+        }
+        QImage shot = v->grab().toImage();
+        QVERIFY(!shot.isNull());   // marca do pivô desenhada sem erro
         QVERIFY(w.obliqueToolArmed());   // continua ativa para novos ajustes
         QCOMPARE(MeasurementStore::all().size(), 0);
         // botão direito encerra

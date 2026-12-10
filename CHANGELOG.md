@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0] — 2026-12-10
+
+- **Pivotar (swivel) substitui o oblíquo orbital** (`Shift+B`, aba Reconstrução): o clique fixa o pivô no ponto do
+  paciente sob o mouse e arrastar gira o plano do quadro em torno dele, com o ponto parado no mesmo lugar da tela
+  (antes o giro era sempre em torno do centro do quadro). Alvo laranja marca o pivô; novo clique troca o ponto;
+  `Shift` + arrastar gira no próprio plano. Ícone novo.
+
 ## [0.38.0] — 2026-12-09
 
 - **Download do PACS corrigido para PACS que não convertem compressão:** antes o programa oferecia todos os formatos

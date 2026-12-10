@@ -1088,30 +1088,36 @@ void MainWindow::withPlaneOf(Viewport* v, const std::function<void(int, Vec3, Ve
     });
 }
 
-bool MainWindow::orbitPlane(Viewport* v, double yawDeg, double pitchDeg, double rollDeg, const Vec3* pivotIn)
+bool MainWindow::swivelPlane(Viewport* v, double yawDeg, double pitchDeg, double rollDeg, const Vec3* pivotIn,
+                             const QPointF* pivotScreenIn)
 {
-    // Modelo orbital: o plano do quadro gira em torno de um ponto (centro do quadro), como uma câmera em órbita.
-    // yaw = em torno do eixo vertical da tela, pitch = do eixo horizontal, roll = no próprio plano.
-    if (!v || !v->currentImage() || m_orbitBusy)
+    // Pivotar (swivel): o plano do quadro gira em torno de um ponto fixo do paciente (o pivô, onde se clicou), que
+    // continua no mesmo lugar da tela. yaw = em torno do eixo vertical da tela que passa pelo pivô, pitch = do eixo
+    // horizontal, roll = no próprio plano.
+    if (!v || !v->currentImage() || m_swivelBusy)
         return false;
     Vec3 pivot;
     if (pivotIn)
         pivot = *pivotIn;
     else if (!v->worldAt(v->rect().center(), pivot))
         return false;
-    m_orbitBusy = true;
+    QPointF pivotScreen = QRectF(v->rect()).center();
+    if (pivotScreenIn)
+        pivotScreen = *pivotScreenIn;
+    else if (pivotIn)
+        v->screenOf(pivot, &pivotScreen);
+    m_swivelBusy = true;
     QPointer<Viewport> vp(v);
-    withPlaneOf(v, [this, vp, pivot, yawDeg, pitchDeg, rollDeg](int id, Vec3 u, Vec3 w, bool reverse, mpr::Spec spec) {
-        m_orbitBusy = false;
+    withPlaneOf(v, [this, vp, pivot, pivotScreen, yawDeg, pitchDeg, rollDeg](int id, Vec3 u, Vec3 w, bool reverse,
+                                                                             mpr::Spec spec) {
+        m_swivelBusy = false;
         if (!vp)
             return;
         const double k = M_PI / 180;
-        if (yawDeg != 0) {   // arrastar na horizontal: gira em torno do eixo vertical da tela
+        if (yawDeg != 0)   // arrastar na horizontal: gira em torno do eixo vertical da tela
             u = mpr::rotate(u, w, yawDeg * k);
-        }
-        if (pitchDeg != 0) {   // na vertical: em torno do eixo horizontal
+        if (pitchDeg != 0)   // na vertical: em torno do eixo horizontal
             w = mpr::rotate(w, u, pitchDeg * k);
-        }
         if (rollDeg != 0) {   // Shift: no próprio plano
             const Vec3 n = u.cross(w).normalized();
             u = mpr::rotate(u, n, rollDeg * k);
@@ -1123,34 +1129,45 @@ bool MainWindow::orbitPlane(Viewport* v, double yawDeg, double pitchDeg, double 
         const double c = vp->windowCenter(), ww = vp->windowWidth();
         const double zoom = vp->zoom();
         vp->setSeries(vp->study(), mpr::makeSeries(id, plane, spec.mode, spec.thickness));
-        vp->scrollToPosition(pivot);
+        vp->scrollToPosition(pivot);   // o corte mostrado passa pelo pivô
         vp->setWindow(c, ww);
         vp->setViewState(zoom, vp->pan());
-        vp->centerOn(pivot);   // o pivô continua no centro do quadro
+        vp->placeAt(pivot, pivotScreen);   // o pivô fica parado na tela
         if (vp == m_active)
             updateReconControls();
         emit mprReady(true, {});
         // movimento acumulado enquanto este passo era calculado
-        if (vp == m_orbitView && (m_orbitPending != QPointF() || m_orbitRollPending != 0))
-            QTimer::singleShot(0, this, [this]() { flushOrbit(); });
+        if (vp == m_swivelView && (m_swivelPending != QPointF() || m_swivelRollPending != 0))
+            QTimer::singleShot(0, this, [this]() { flushSwivel(); });
     });
     return true;
 }
 
-void MainWindow::flushOrbit()
+void MainWindow::flushSwivel()
 {
-    if (!m_orbitView || m_orbitBusy || (m_orbitPending == QPointF() && m_orbitRollPending == 0))
+    if (!m_swivelView || m_swivelBusy || (m_swivelPending == QPointF() && m_swivelRollPending == 0))
         return;
-    const QPointF d = m_orbitPending;
-    const double roll = m_orbitRollPending;
-    m_orbitPending = QPointF();
-    m_orbitRollPending = 0;
-    orbitPlane(m_orbitView, d.x(), d.y(), roll, &m_orbitPivot);
+    const QPointF d = m_swivelPending;
+    const double roll = m_swivelRollPending;
+    m_swivelPending = QPointF();
+    m_swivelRollPending = 0;
+    swivelPlane(m_swivelView, d.x(), d.y(), roll, &m_swivelPivot, &m_swivelPivotScreen);
 }
 
 bool MainWindow::obliqueToolArmed() const
 {
     return m_obliqueArmed;
+}
+
+bool MainWindow::swivelPivot(Viewport** view, Vec3* pivot) const
+{
+    if (!m_swivelPivotView)
+        return false;
+    if (view)
+        *view = m_swivelPivotView;
+    if (pivot)
+        *pivot = m_swivelPivot;
+    return true;
 }
 
 void MainWindow::setObliqueToolArmed(bool on)
@@ -1168,7 +1185,8 @@ void MainWindow::setObliqueToolArmed(bool on)
     if (on == m_obliqueArmed)
         return;
     m_obliqueArmed = on;
-    m_orbitView = nullptr;
+    m_swivelView = nullptr;
+    m_swivelPivotView = nullptr;
     if (!on) {
         Viewport::setMouseHook(nullptr);
         Viewport::setPaintHook(nullptr);
@@ -1178,20 +1196,27 @@ void MainWindow::setObliqueToolArmed(bool on)
         return;
     }
     for (Viewport* v : Viewport::all())
-        v->setCursor(Qt::SizeAllCursor);
-    // guia da órbita: círculo e centro (ponto em torno do qual o plano gira)
-    Viewport::setPaintHook([](QPainter& p, const Viewport& v) {
-        if (!v.currentImage())
+        v->setCursor(Qt::CrossCursor);
+    // Marca do pivô: alvo laranja no ponto fixo, com os dois eixos de giro (horizontal e vertical da tela)
+    Viewport::setPaintHook([this](QPainter& p, const Viewport& v) {
+        if (!v.currentImage() || &v != m_swivelPivotView)
             return;
-        const QPointF c = QRectF(v.rect()).center();
-        const double r = std::min(v.width(), v.height()) * 0.38;
+        QPointF c;
+        double dist = 0;
+        if (!v.screenOf(m_swivelPivot, &c, &dist) || dist > std::max(2.0, v.currentImage()->sliceThickness))
+            return;   // fora do corte mostrado (após rolar)
         p.setRenderHint(QPainter::Antialiasing, true);
+        const QColor orange(255, 140, 0, 230);
+        p.setPen(QPen(QColor(255, 140, 0, 120), 1, Qt::DashLine));
+        p.drawLine(QPointF(0, c.y()), QPointF(v.width(), c.y()));
+        p.drawLine(QPointF(c.x(), 0), QPointF(c.x(), v.height()));
+        p.setPen(QPen(orange, 2));
         p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(QColor(255, 140, 0, 170), 1.5, Qt::DashLine));
-        p.drawEllipse(c, r, r);
-        p.setPen(QPen(QColor(255, 140, 0, 220), 1.5));
-        p.drawLine(c - QPointF(8, 0), c + QPointF(8, 0));
-        p.drawLine(c - QPointF(0, 8), c + QPointF(0, 8));
+        p.drawEllipse(c, 9, 9);
+        p.setBrush(orange);
+        p.drawEllipse(c, 2.5, 2.5);
+        p.setPen(QPen(orange));
+        p.drawText(c + QPointF(13, -11), QStringLiteral("pivô"));
     });
     Viewport::setMouseHook([this](Viewport& v, QMouseEvent* e) {
         if (e->type() == QEvent::MouseButtonPress) {
@@ -1201,38 +1226,42 @@ void MainWindow::setObliqueToolArmed(bool on)
             }
             if (e->button() != Qt::LeftButton)
                 return false;
-            if (!v.worldAt(v.rect().center(), m_orbitPivot))
+            // o clique fixa o pivô no ponto do paciente sob o mouse
+            if (!v.worldAt(e->position().toPoint(), m_swivelPivot))
                 return true;
-            m_orbitView = &v;
-            m_orbitLast = e->position().toPoint();
-            m_orbitPending = QPointF();
-            m_orbitRollPending = 0;
+            m_swivelPivotScreen = e->position();
+            m_swivelPivotView = &v;
+            m_swivelView = &v;
+            m_swivelLast = e->position().toPoint();
+            m_swivelPending = QPointF();
+            m_swivelRollPending = 0;
             emit v.activated(&v);
+            Viewport::updateAll();
             return true;
         }
-        if (e->type() == QEvent::MouseMove && m_orbitView == &v && (e->buttons() & Qt::LeftButton)) {
-            const QPoint d = e->position().toPoint() - m_orbitLast;
-            m_orbitLast = e->position().toPoint();
+        if (e->type() == QEvent::MouseMove && m_swivelView == &v && (e->buttons() & Qt::LeftButton)) {
+            const QPoint d = e->position().toPoint() - m_swivelLast;
+            m_swivelLast = e->position().toPoint();
             const double k = 0.35;   // graus por pixel
             if (e->modifiers() & Qt::ShiftModifier)
-                m_orbitRollPending += d.x() * k;
+                m_swivelRollPending += d.x() * k;
             else
-                m_orbitPending += QPointF(d.x() * k, d.y() * k);
-            if (!m_orbitTimer->isActive())
-                m_orbitTimer->start();
+                m_swivelPending += QPointF(d.x() * k, d.y() * k);
+            if (!m_swivelTimer->isActive())
+                m_swivelTimer->start();
             return true;
         }
-        if (e->type() == QEvent::MouseButtonRelease && m_orbitView == &v && e->button() == Qt::LeftButton) {
-            m_orbitTimer->stop();
-            flushOrbit();
-            m_orbitView = nullptr;
+        if (e->type() == QEvent::MouseButtonRelease && m_swivelView == &v && e->button() == Qt::LeftButton) {
+            m_swivelTimer->stop();
+            flushSwivel();
+            m_swivelView = nullptr;
             return true;
         }
         return false;
     });
     Viewport::updateAll();
-    statusBar()->showMessage(QStringLiteral("Oblíquo orbital: arraste para girar o plano em torno do centro do quadro "
-                                            "(Shift + arrastar gira no próprio plano; roda rola os cortes; "
+    statusBar()->showMessage(QStringLiteral("Pivotar: clique no ponto que deve ficar fixo e arraste para girar o plano "
+                                            "em torno dele (Shift + arrastar gira no próprio plano; roda rola os cortes; "
                                             "botão direito ou Shift+B encerra)."),
                              10000);
 }
@@ -2414,20 +2443,20 @@ void MainWindow::buildActions()
             const int plane = int(d.plane);
             connect(a, &QAction::triggered, this, [this, plane]() { setReconPlane(plane); });
         }
-        // Oblíquo orbital: arrastar no quadro gira o plano em torno do centro (como uma câmera em órbita)
-        m_obliqueAction = recon->addAction(QStringLiteral("Oblíquo orbital (arrastar gira o plano do quadro)"));
+        // Pivotar (swivel): o clique fixa um ponto e arrastar gira o plano do quadro em torno dele
+        m_obliqueAction = recon->addAction(QStringLiteral("Pivotar plano (clique no ponto fixo e arraste)"));
         m_obliqueAction->setObjectName(QStringLiteral("plano_obliquo"));
         m_obliqueAction->setShortcut(QKeySequence(QStringLiteral("Shift+B")));
-        m_obliqueAction->setIcon(icons::get(QStringLiteral("orbit")));
-        m_obliqueAction->setIconText(QStringLiteral("Orbital"));
+        m_obliqueAction->setIcon(icons::get(QStringLiteral("swivel")));
+        m_obliqueAction->setIconText(QStringLiteral("Pivotar"));
         m_obliqueAction->setCheckable(true);
         connect(m_obliqueAction, &QAction::toggled, this, &MainWindow::setObliqueToolArmed);
-        m_orbitTimer = new QTimer(this);
-        m_orbitTimer->setInterval(40);   // até ~25 reconstruções por segundo durante o arraste
-        connect(m_orbitTimer, &QTimer::timeout, this, [this]() {
-            flushOrbit();
-            if (!m_orbitView)
-                m_orbitTimer->stop();
+        m_swivelTimer = new QTimer(this);
+        m_swivelTimer->setInterval(40);   // até ~25 reconstruções por segundo durante o arraste
+        connect(m_swivelTimer, &QTimer::timeout, this, [this]() {
+            flushSwivel();
+            if (!m_swivelView)
+                m_swivelTimer->stop();
         });
     }
     recon->addSeparator();
@@ -5445,7 +5474,7 @@ void MainWindow::showShortcuts()
         "F maximizar · F11 tela cheia · Ctrl+Shift+N nova janela (segunda tela) · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+C copiar imagem · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
-        "<b>Reconstrução:</b> Shift+A/C/S axial, coronal, sagital no quadro · Shift+O original · Ctrl+M / Ctrl+Shift+M MPR em 3 planos · J cruz (arrastar uma linha colorida: oblíquo; Alt+0 restaura) · Shift+B oblíquo orbital no quadro · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
+        "<b>Reconstrução:</b> Shift+A/C/S axial, coronal, sagital no quadro · Shift+O original · Ctrl+M / Ctrl+Shift+M MPR em 3 planos · J cruz (arrastar uma linha colorida: oblíquo; Alt+0 restaura) · Shift+B pivotar o plano do quadro em torno de um ponto · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura · Ctrl+Shift+V volumetria hepática · Shift+L medir lesão (automático) · Ctrl+Shift+L ajustar a lesão<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));
 }

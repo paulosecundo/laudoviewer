@@ -88,6 +88,10 @@ public:
     void scrollToPosition(const Vec3& p, bool deferred = false);   // deferred: veja setIndexDeferred
     // Desloca a imagem (pan) para que o ponto p (no plano atual) fique no centro do quadro
     bool centerOn(const Vec3& p);
+    // Desloca a imagem para que o ponto do paciente p fique na posição screen do quadro (zoom mantido)
+    bool placeAt(const Vec3& p, const QPointF& screen);
+    // Posição no quadro do ponto p projetado no plano da imagem; distToPlane (opcional) = distância em mm ao plano
+    bool screenOf(const Vec3& p, QPointF* screen, double* distToPlane = nullptr) const;
     // Cruz do MPR: ponto em coordenadas do paciente (marcado se estiver perto do plano exibido)
     void setCrosshair(const Vec3& p) { m_crosshair = p; m_hasCrosshair = true; update(); }
     void clearCrosshair() { m_hasCrosshair = false; m_refLines.clear(); update(); }
