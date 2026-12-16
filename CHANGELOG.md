@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.2] — 2026-12-16
+
+- **Zoom sincronizado só entre séries do mesmo plano:** com *Sincronizar zoom/posição* ligado, o zoom e a posição de
+  um quadro passam apenas para os quadros no mesmo plano principal (axial com axial, coronal com coronal, sagital com
+  sagital; oblíquos contam pelo plano mais próximo, inclusive reconstruções MPR). Radiografias e mamografias, sem
+  orientação, continuam sincronizando entre si.
+
 ## [0.39.1] — 2026-12-10
 
 - **Pivotar não troca mais o plano nos extremos:** ao passar de 45° ou 90°, a orientação automática da tela (giro e

@@ -51,3 +51,21 @@ Transform standardDisplay(const Vec3& rowIn, const Vec3& colIn)
 }
 
 } // namespace orient
+
+int orient::dominantPlane(const Vec3& row, const Vec3& col)
+{
+    const Vec3 n = row.cross(col);
+    if (n.length() < 1e-6)
+        return -1;
+    const double ax = std::abs(n.x), ay = std::abs(n.y), az = std::abs(n.z);
+    if (az >= ax && az >= ay)
+        return 0;
+    return ay >= ax ? 1 : 2;
+}
+
+bool orient::samePlane(bool hasA, const Vec3& rowA, const Vec3& colA, bool hasB, const Vec3& rowB, const Vec3& colB)
+{
+    const int a = hasA ? dominantPlane(rowA, colA) : -1;
+    const int b = hasB ? dominantPlane(rowB, colB) : -1;
+    return a == b;
+}

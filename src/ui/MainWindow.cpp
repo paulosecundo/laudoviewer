@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "core/DisplayOrientation.h"
 #include "core/Anonymizer.h"
 #include "core/Session.h"
 #include "RoiDialog.h"
@@ -5529,8 +5530,14 @@ void MainWindow::onViewChanged(Viewport* v)
     if (!m_syncZoom || m_syncing || !v->currentImage())
         return;
     m_syncing = true;
+    const ImagePtr vi = v->currentImage();
     for (Viewport* o : syncViewports()) {
         if (o == v || !o->currentImage())
+            continue;
+        // Só entre séries do mesmo plano (axial com axial, coronal com coronal...): zoom de um axial não vale
+        // para um sagital, que tem outro campo de visão
+        const ImagePtr oi = o->currentImage();
+        if (!orient::samePlane(vi->hasOrientation, vi->rowDir, vi->colDir, oi->hasOrientation, oi->rowDir, oi->colDir))
             continue;
         // Posição proporcional ao tamanho do viewport; espelhada entre mamas direita/esquerda
         QPointF pan(v->pan().x() * o->width() / std::max(1, v->width()),

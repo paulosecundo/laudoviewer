@@ -23,4 +23,11 @@ Vec3 screenToPatient(const Vec3& row, const Vec3& col, const Transform& t, doubl
 // inválida). Planos oblíquos vão para o plano principal mais próximo.
 Transform standardDisplay(const Vec3& row, const Vec3& col);
 
+// Plano principal (0 axial, 1 coronal, 2 sagital) mais próximo do corte de orientação (linha, coluna); -1 se inválida
+int dominantPlane(const Vec3& row, const Vec3& col);
+
+// Dois cortes no mesmo plano principal (axial com axial...), para sincronizar o zoom. Sem orientação nos dois
+// (radiografia, mamografia) também conta como o mesmo; só um com orientação, não.
+bool samePlane(bool hasA, const Vec3& rowA, const Vec3& colA, bool hasB, const Vec3& rowB, const Vec3& colB);
+
 } // namespace orient

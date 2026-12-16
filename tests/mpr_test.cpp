@@ -159,6 +159,16 @@ private slots:
         const Vec3 L(1, 0, 0), P(0, 1, 0), H(0, 0, 1);
         // já padrão: identidade
         QVERIFY(orient::standardDisplay(L, P).isIdentity());
+        // plano principal para a sincronização do zoom
+        QCOMPARE(orient::dominantPlane(L, P), 0);
+        QCOMPARE(orient::dominantPlane(L, -H), 1);
+        QCOMPARE(orient::dominantPlane(P, -H), 2);
+        const Vec3 tilted = (P * std::cos(0.5) - H * std::sin(0.5));   // axial inclinado ~29°
+        QCOMPARE(orient::dominantPlane(L, tilted), 0);
+        QVERIFY(orient::samePlane(true, L, P, true, -L, tilted));
+        QVERIFY(!orient::samePlane(true, L, P, true, L, -H));
+        QVERIFY(orient::samePlane(false, {}, {}, false, {}, {}));      // radiografias
+        QVERIFY(!orient::samePlane(true, L, P, false, {}, {}));
         QVERIFY(orient::standardDisplay(L, -H).isIdentity());
         QVERIFY(orient::standardDisplay(P, -H).isIdentity());
         // axiais em todas as 8 combinações de giro/espelho

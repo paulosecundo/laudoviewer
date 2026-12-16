@@ -23,7 +23,7 @@
 - [x] Comparação com exame anterior para TC/RM/RX (série correspondente + sincronismo por deslocamento)
 - [x] Comparação: anterior aberto da biblioteca, escolha do anterior e alinhamento pela anatomia (v0.27)
 - [x] Protocolos de visualização configuráveis pelo usuário (layout e séries por tipo de exame, automáticos) (v0.19)
-- [x] Sincronizar janela e zoom entre viewports
+- [x] Sincronizar janela e zoom entre viewports (zoom só entre séries do mesmo plano, v0.39.2)
 - [x] Lupa
 - [x] Medida bidimensional (eixo maior × menor) e volume por elipsoide
 - [x] Painel de medidas com cópia para o laudo

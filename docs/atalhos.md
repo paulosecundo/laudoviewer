@@ -507,7 +507,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+Alt+E` | exportar vídeo (cine) do quadro ativo: MP4, GIF ou AVI |
 | `Ctrl+L` | ligar/desligar sincronização de rolagem (cada quadro pré-carrega a própria série; um quadro que ainda não tem a imagem na memória mostra a anterior por um instante, sem travar a rolagem) |
 | `Ctrl+Shift+W` | sincronizar janela/nível entre séries da mesma modalidade |
-| `Ctrl+Shift+Z` | sincronizar zoom e posição |
+| `Ctrl+Shift+Z` | sincronizar zoom e posição (só entre séries do mesmo plano: axial com axial, coronal com coronal, sagital com sagital) |
 | `O` | mostrar/ocultar textos sobre a imagem |
 | `Ctrl+Shift+H` | ocultar/mostrar os dados do paciente (nome, ID, nascimento, instituição) |
 | `Ctrl+,` | configurações (presets de janela, cache, lupa, comportamento) |

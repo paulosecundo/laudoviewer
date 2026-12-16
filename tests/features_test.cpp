@@ -17,6 +17,7 @@
 #include "core/HeadAlign.h"
 #include "core/Mpr.h"
 #include "ui/SettingsDialog.h"
+#include "core/DisplayOrientation.h"
 #include <QTableWidget>
 #include <QComboBox>
 #include "ui/Viewport.h"
@@ -240,16 +241,24 @@ private slots:
         ct->setWindow(10, 100);
         QCOMPARE(ct2->windowCenter(), 55.0);
 
-        // --- Zoom sincronizado
+        // --- Zoom sincronizado só entre séries do mesmo plano: a RM axial acompanha a TC axial; a TC coronal não
+        QCOMPARE(orient::dominantPlane(ct->currentImage()->rowDir, ct->currentImage()->colDir), 0);
+        QCOMPARE(orient::dominantPlane(ct2->currentImage()->rowDir, ct2->currentImage()->colDir), 1);
+        const double ct2Zoom = ct2->zoom();
         w.setSyncZoom(true);
         ct->setViewState(2.0, QPointF(12, -6));
         QCOMPARE(mr->zoom(), 2.0);
-        QCOMPARE(ct2->zoom(), 2.0);
+        QCOMPARE(ct2->zoom(), ct2Zoom);
+        // zoom no coronal não mexe nos axiais
+        ct2->setViewState(1.6, QPointF());
+        QCOMPARE(ct->zoom(), 2.0);
+        QCOMPARE(mr->zoom(), 2.0);
         w.setSyncZoom(false);
         ct->setViewState(1.0, QPointF());
         QCOMPARE(mr->zoom(), 2.0);
         mr->setViewState(1.0, QPointF());
         ct2->setViewState(1.0, QPointF());
+
 
         // --- Bidimensional: eixo longo e depois eixo curto (forçado a perpendicular)
         w.setTool(Tool::Bidimensional);
