@@ -312,6 +312,7 @@ private slots:
         QCOMPARE(ready.count(), 1);
         QVERIFY(!ready.at(0).at(0).value<EnhancementCurveDialog*>());
         QVERIFY(ready.at(0).at(1).toString().contains(QStringLiteral("elipse")));
+        QVERIFY(ready.at(0).at(1).toString().contains(QStringLiteral("mão livre")));
         // Elipse na lesão
         v->addMeasurement(Measurement(Tool::Ellipse, {QPointF(9, 9), QPointF(14.5, 14.5)}));
         w.showEnhancementCurve();
@@ -325,6 +326,35 @@ private slots:
         QVERIFY(dlg->reportText().contains(QStringLiteral("tipo III")));
         if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_CURVA"))
             dlg->grab().save(qEnvironmentVariable("LAUDO_SHOT_CURVA"));
+        dlg->close();
+
+        // ROI à mão livre no tecido (realce persistente): recém-desenhada, fica selecionada e é a usada
+        v->addMeasurement(Measurement(Tool::Freehand, {QPointF(21, 9), QPointF(26, 9.5), QPointF(26.5, 14), QPointF(23, 15),
+                                                       QPointF(21, 13)}));
+        w.showEnhancementCurve();
+        QCOMPARE(ready.count(), 3);
+        dlg = ready.at(2).at(0).value<EnhancementCurveDialog*>();
+        QVERIFY2(dlg, qPrintable(ready.at(2).at(1).toString()));
+        QCOMPARE(dlg->analysis().type, perfusion::CurveType::Persistent);
+        dlg->close();
+        // Polígono fechado na lesão: lavagem (tipo III)
+        v->addMeasurement(Measurement(Tool::Polygon, {QPointF(9, 9), QPointF(14, 9), QPointF(14, 14), QPointF(9, 14)}));
+        w.showEnhancementCurve();
+        dlg = ready.at(3).at(0).value<EnhancementCurveDialog*>();
+        QVERIFY2(dlg, qPrintable(ready.at(3).at(1).toString()));
+        QCOMPARE(dlg->analysis().type, perfusion::CurveType::Washout);
+        dlg->close();
+        // Selecionar de novo a mão livre (clique nela com a ferramenta janela): a curva volta a ser a do tecido
+        const auto& rois = MeasurementStore::forImage(v->currentRef()->key());
+        QCOMPARE(rois.size(), 3);
+        w.setTool(Tool::WindowLevel);
+        const QPoint inFreehand = v->imageToScreen().map(QPointF(23.5, 12)).toPoint();
+        QTest::mouseClick(v, Qt::LeftButton, {}, inFreehand);
+        QCOMPARE(MeasurementStore::selected(), rois[1].seq);
+        w.showEnhancementCurve();
+        dlg = ready.at(4).at(0).value<EnhancementCurveDialog*>();
+        QVERIFY(dlg);
+        QCOMPARE(dlg->analysis().type, perfusion::CurveType::Persistent);
         dlg->close();
     }
 

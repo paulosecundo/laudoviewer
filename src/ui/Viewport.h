@@ -41,6 +41,9 @@ public:
     bool loadPending() const { return m_loadPending; }
     // Ferramentas dos botões direito e do meio (o esquerdo usa setTool)
     void setButtonTool(Qt::MouseButton button, Tool t);
+    // Ferramenta do botão esquerdo com tecla apertada (Shift ou Ctrl + arrastar)
+    void setModifierTool(Qt::KeyboardModifier modifier, Tool t);
+    Tool modifierTool(Qt::KeyboardModifier modifier) const;
     Tool buttonTool(Qt::MouseButton button) const;
     void setTool(Tool t);
     // Cursor do mouse com a figura da ferramenta
@@ -85,6 +88,12 @@ public:
     bool isPlaying() const { return m_cine.isActive(); }
     double cineFps() const { return m_fps; }
     void deleteMeasurementNear(const QPoint& screenPos);
+    // Medida desta imagem sob o ponto (borda, alça, rótulo ou dentro da ROI): índice na lista, -1 se nenhuma
+    int measurementAt(const QPoint& screenPos) const;
+    // Ctrl+C / Ctrl+V: copia a medida selecionada (se estiver nesta imagem) e cola a copiada nesta imagem
+    bool copySelectedMeasurement();
+    bool pasteMeasurement();
+    bool hasSelectedMeasurementHere() const;
     void deleteAllMeasurements();
     // Ponta de medida sob o cursor (para ajustar arrastando): índices na lista da imagem e do ponto
     bool handleAt(const QPoint& screenPos, int* measurement, int* point) const;
@@ -239,6 +248,7 @@ private:
     QPoint m_lastPos, m_pressPos;
     qint64 m_pressTime = 0;   // ms, para reconhecer o clique simples do botão direito
     double m_scrollAccum = 0;
+    Tool m_shiftTool = Tool::Zoom, m_ctrlTool = Tool::Pan;   // Shift / Ctrl + arrastar com o botão esquerdo
     Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;   // ferramenta Rolar: pixels arrastados ainda sem trocar de imagem
     Tool m_dragTool = Tool::WindowLevel;
     bool m_hasDraft = false;

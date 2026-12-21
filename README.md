@@ -23,7 +23,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
   sonda de pixel, seta, polígono fechado e aberto (lados em leve curva), contador de vértebras; pontas ajustáveis. Painel de medidas com volume por elipsoide e cópia do texto para o laudo.
 - **Lupa** e **sincronização** de rolagem, janela/nível e zoom entre viewports.
 - **Calibração:** TC/RM, detector de RX/MG (sinalizada na tela) e regiões de ultrassom.
-- **Laudo:** `Ctrl+C` copia a imagem com as medidas para colar no laudo, e há exportação PNG/JPEG e visualizador de tags.
+- **Laudo:** `Ctrl+C` copia a imagem com as medidas para colar no laudo (ou, com uma medida selecionada, copia a medida; `Ctrl+V` cola em outra imagem ou quadro), e há exportação PNG/JPEG e visualizador de tags.
 - **Vídeo:** cine da série e rotação do 3D exportados em MP4, GIF ou AVI (`Ctrl+Alt+E`).
 - **Interface:** barra de ferramentas com ícones, ferramenta de rolar imagens (`R`), atalhos de teclado
   personalizáveis, ferramenta escolhida para cada botão do mouse e várias janelas sincronizadas (duas telas).

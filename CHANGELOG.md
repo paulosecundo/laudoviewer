@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.40.0] — 2026-12-21
+
+- **Copiar e colar medidas (`Ctrl+C` / `Ctrl+V`)** entre imagens do mesmo quadro e de outros quadros: a medida
+  recém-desenhada ou clicada fica selecionada (verde; `Esc` tira a seleção). No mesmo exame e plano a cópia cai na
+  mesma posição do paciente (ex.: a mesma ROI nas fases do dinâmico); em outro plano ou exame mantém o tamanho em mm.
+  Vale para todas as medidas, inclusive elipse, polígono fechado e ROI à mão livre. Sem medida selecionada, `Ctrl+C`
+  continua copiando a imagem (também em *Arquivo › Copiar imagem*).
+- **Curva de realce com qualquer ROI:** além de elipse e retângulo, polígono fechado e ROI à mão livre. Usa a ROI
+  selecionada (ou a última desenhada).
+- **Shift + arrastar = zoom e Ctrl + arrastar = mover** com o botão esquerdo, em qualquer ferramenta (antes Shift
+  era janela/nível). Trocáveis em *Ferramentas › Shift + arrastar* e *Ctrl + arrastar*; a escolha fica gravada.
+
 ## [0.39.3] — 2026-12-21
 
 - **Linhas de referência menos poluídas:** cada quadro mostra só a linha do corte da imagem em análise (o quadro

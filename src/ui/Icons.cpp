@@ -666,6 +666,13 @@ const std::map<QString, Draw>& table()
              p.setPen(QPen(a, 1.8));
              p.drawRoundedRect(QRectF(4, 7, 12, 14), 1.5, 1.5);
          }},
+        {QStringLiteral("paste"), [](QPainter& p, const QColor&, const QColor& a) {
+             // Prancheta com uma elipse (medida colada)
+             p.drawRoundedRect(QRectF(4, 4, 16, 18), 2, 2);
+             p.drawRect(QRectF(9, 2, 6, 4));
+             p.setPen(QPen(a, 1.8));
+             p.drawEllipse(QRectF(7.5, 10, 9, 7));
+         }},
         {QStringLiteral("keyboard"), [](QPainter& p, const QColor&, const QColor& a) {
              p.drawRoundedRect(QRectF(2, 6, 20, 12), 2, 2);
              for (int r = 0; r < 2; ++r)

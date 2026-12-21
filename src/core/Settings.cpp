@@ -52,6 +52,8 @@ AppSettings AppSettings::load()
     a.vertebraDirection = s.value(QStringLiteral("vertebraSentido"), a.vertebraDirection).toInt() >= 0 ? 1 : -1;
     a.vertebraAsk = s.value(QStringLiteral("vertebraPerguntar"), a.vertebraAsk).toBool();
     a.middleButtonTool = s.value(QStringLiteral("botaoMeio"), a.middleButtonTool).toInt();
+    a.shiftDragTool = s.value(QStringLiteral("shiftArrastar"), a.shiftDragTool).toInt();
+    a.ctrlDragTool = s.value(QStringLiteral("ctrlArrastar"), a.ctrlDragTool).toInt();
     s.beginGroup(QStringLiteral("atalhos"));
     for (const QString& k : s.childKeys())
         a.shortcuts[k] = s.value(k).toString();
@@ -126,6 +128,8 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("vertebraSentido"), vertebraDirection);
     s.setValue(QStringLiteral("vertebraPerguntar"), vertebraAsk);
     s.setValue(QStringLiteral("botaoMeio"), middleButtonTool);
+    s.setValue(QStringLiteral("shiftArrastar"), shiftDragTool);
+    s.setValue(QStringLiteral("ctrlArrastar"), ctrlDragTool);
     s.remove(QStringLiteral("atalhos"));
     s.beginGroup(QStringLiteral("atalhos"));
     for (const auto& kv : shortcuts)

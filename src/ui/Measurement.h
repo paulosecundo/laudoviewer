@@ -80,6 +80,14 @@ double ellipsoidVolumeMl(double a, double b, double c);
 }
 
 namespace measure {
+// Leva uma medida de uma imagem para outra (copiar e colar). Mesmo referencial e planos paralelos: a medida vai
+// para a mesma posição do paciente (ex.: outra fase do dinâmico, outro corte da série). Senão: mesmo tamanho em mm,
+// na mesma posição relativa da imagem. sameImage: colar na própria imagem desloca um pouco para não sobrepor.
+Measurement transferTo(const Measurement& m, const LoadedImage& from, const LoadedImage& to, bool sameFrame,
+                       bool sameImage);
+}
+
+namespace measure {
 // Gravação das medidas (recuperação após travamento)
 QJsonArray toJson(const QVector<Measurement>& list);
 QVector<Measurement> fromJson(const QJsonArray& arr);
@@ -95,6 +103,18 @@ public:
     static void clearAll();
     static QVector<Measurement> all(); // todas, em ordem de criação
     static Measurement* bySeq(quint64 seq);   // nullptr se não existir
+    // Medida selecionada (clicada ou recém-criada): Ctrl+C copia, a curva de realce usa. 0 = nenhuma
+    static quint64 selected();
+    static void setSelected(quint64 seq);
+    // Área de transferência de medidas (Ctrl+C / Ctrl+V), com a imagem de origem para transpor a posição
+    struct Clip {
+        Measurement m;
+        ImagePtr source;
+        QString frameOfReference;
+        QString sourceKey;
+    };
+    static void setClipboard(const Clip& c);
+    static const Clip* clipboard();   // nullptr se vazia
 };
 
 // Avisa a interface quando medidas são criadas ou apagadas.

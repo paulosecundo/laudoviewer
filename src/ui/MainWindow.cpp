@@ -1487,14 +1487,19 @@ void MainWindow::showEnhancementCurve()
         return fail(QStringLiteral("Curva de realce: abra uma fase do dinâmico"));
     const ImageRef ref = *v->currentRef();
     const ImagePtr img = v->currentImage();
+    // ROI: a selecionada nesta imagem ou, se não houver, a última desenhada (elipse, retângulo, polígono fechado ou
+    // mão livre)
     const Measurement* roi = nullptr;
     const QString refKey = ref.key();
     const auto& list = MeasurementStore::forImage(refKey);
     for (const Measurement& m : list)
-        if (m.type == Tool::Ellipse || m.type == Tool::Rectangle)
-            roi = &m;
+        if (measure::isRoi(m.type) && m.pts.size() >= 2) {
+            if (!roi || roi->seq != MeasurementStore::selected())
+                roi = &m;
+        }
     if (!roi)
-        return fail(QStringLiteral("Curva de realce: desenhe uma elipse ou um retângulo sobre a lesão nesta imagem"));
+        return fail(QStringLiteral("Curva de realce: desenhe uma ROI (elipse, retângulo, polígono fechado ou mão livre) "
+                                   "sobre a lesão nesta imagem"));
     const std::vector<perfusion::Phase> phases = perfusion::findPhases(*v->study(), v->series());
     if (phases.size() < 3)
         return fail(QStringLiteral("Curva de realce: são necessárias pelo menos 3 fases com os mesmos cortes (encontradas: %1)")
@@ -1980,7 +1985,15 @@ void MainWindow::buildActions()
     file->addAction(QStringLiteral("Exportar vídeo (cine)..."), QKeySequence(QStringLiteral("Ctrl+Alt+E")), this,
                     &MainWindow::exportVideoDialog)
         ->setObjectName(QStringLiteral("exportar_video"));
-    file->addAction(QStringLiteral("Copiar imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this, &MainWindow::copyImage);
+    // Ctrl+C: com uma medida selecionada no quadro ativo copia a medida; senão, a imagem
+    file->addAction(QStringLiteral("Copiar medida selecionada ou imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this,
+                    &MainWindow::copySelection)
+        ->setObjectName(QStringLiteral("copiar"));
+    file->addAction(QStringLiteral("Colar medida"), QKeySequence(QStringLiteral("Ctrl+V")), this,
+                    [this]() { pasteMeasurement(); })
+        ->setObjectName(QStringLiteral("colar_medida"));
+    file->addAction(QStringLiteral("Copiar imagem"), this, &MainWindow::copyImage)
+        ->setObjectName(QStringLiteral("copiar_imagem"));
     m_keyImageAction = new QAction(icons::get(QStringLiteral("key_image")), QStringLiteral("Marcar imagem-chave"), this);
     m_keyImageAction->setObjectName(QStringLiteral("imagem_chave"));
     m_keyImageAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+K")));
@@ -2124,6 +2137,28 @@ void MainWindow::buildActions()
             group->addAction(a);
             const Tool t = d.t;
             connect(a, &QAction::triggered, this, [this, button, t]() { setButtonTool(button, t); });
+        }
+    }
+    // Shift + arrastar e Ctrl + arrastar (botão esquerdo): padrão zoom e mover
+    m_shiftTool = Tool(std::clamp(appSettings().shiftDragTool, 0, int(Tool::Text)));
+    m_ctrlTool = Tool(std::clamp(appSettings().ctrlDragTool, 0, int(Tool::Text)));
+    for (int which = 0; which < 2; ++which) {
+        const Qt::KeyboardModifier mod = which == 0 ? Qt::ShiftModifier : Qt::ControlModifier;
+        QMenu* sub = tools->addMenu(which == 0 ? QStringLiteral("Shift + arrastar (botão esquerdo)")
+                                               : QStringLiteral("Ctrl + arrastar (botão esquerdo)"));
+        auto* group = new QActionGroup(this);
+        (which == 0 ? m_shiftGroup : m_ctrlGroup) = group;
+        for (const ToolDef& d : defs) {
+            if (!(d.t == Tool::WindowLevel || d.t == Tool::Pan || d.t == Tool::Zoom || d.t == Tool::Scroll))
+                continue;   // só navegação: as teclas também servem enquanto se desenha
+            QAction* a = sub->addAction(icons::get(QString::fromLatin1(d.icon)), toolName(d.t));
+            a->setObjectName(QString::fromLatin1(which == 0 ? "shift_" : "ctrl_") + QLatin1String(d.id));
+            a->setCheckable(true);
+            a->setData(int(d.t));
+            a->setChecked(d.t == (which == 0 ? m_shiftTool : m_ctrlTool));
+            group->addAction(a);
+            const Tool t = d.t;
+            connect(a, &QAction::triggered, this, [this, mod, t]() { setModifierTool(mod, t); });
         }
     }
     tb->addSeparator();
@@ -2743,7 +2778,7 @@ void MainWindow::buildActions()
             {"tela_inicial", "home", "Início"}, {"fechar_exame", "close_study", "Fechar"}, {"fechar_todos", "close_all", "Fechar todos"},
             {"exportar_anonimizado", "anonymize", "Anonimizar"}, {"arquivo_importar_pasta_cd_para_o_banco", "import", "Importar"},
             {"arquivo_exportar_imagem", "export_image", "Exportar"}, {"exportar_video", "video", "Vídeo"},
-            {"arquivo_copiar_imagem", "copy", "Copiar"}, {"arquivo_atalhos_de_teclado", "keyboard", "Atalhos"},
+            {"copiar", "copy", "Copiar"}, {"copiar_imagem", "copy", "Copiar imagem"}, {"colar_medida", "paste", "Colar"}, {"arquivo_atalhos_de_teclado", "keyboard", "Atalhos"},
             {"arquivo_sair", "exit", "Sair"},
             {"ferramentas_contador_de_vertebras_opcoes_1_vertebra_e_sentido", "options", "Opções"},
             {"vertebra_desfazer", "undo", "Desfazer"}, {"vertebra_limpar", "trash", "Apagar"}, {"vertebra_copiar", "copy", "Copiar"},
@@ -2864,6 +2899,8 @@ void MainWindow::buildActions()
     for (Viewport* v : m_viewports) {
         v->setButtonTool(Qt::RightButton, m_rightTool);
         v->setButtonTool(Qt::MiddleButton, m_middleTool);
+        v->setModifierTool(Qt::ShiftModifier, m_shiftTool);
+        v->setModifierTool(Qt::ControlModifier, m_ctrlTool);
     }
     updateMouseIndicator();
 }
@@ -3384,6 +3421,27 @@ void MainWindow::setButtonTool(Qt::MouseButton button, Tool t)
                                  .arg(button == Qt::RightButton ? QStringLiteral("direito") : QStringLiteral("do meio"),
                                       toolName(t)),
                              3000);
+}
+
+void MainWindow::setModifierTool(Qt::KeyboardModifier modifier, Tool t)
+{
+    const bool shift = modifier == Qt::ShiftModifier;
+    (shift ? m_shiftTool : m_ctrlTool) = t;
+    for (Viewport* v : m_viewports)
+        v->setModifierTool(shift ? Qt::ShiftModifier : Qt::ControlModifier, t);
+    if (QActionGroup* g = shift ? m_shiftGroup : m_ctrlGroup)
+        for (QAction* a : g->actions())
+            a->setChecked(a->data().toInt() == int(t));
+    (shift ? appSettings().shiftDragTool : appSettings().ctrlDragTool) = int(t);
+    appSettings().save();
+    statusBar()->showMessage(QStringLiteral("%1 + arrastar: %2").arg(shift ? QStringLiteral("Shift") : QStringLiteral("Ctrl"),
+                                                                     toolName(t)),
+                             3000);
+}
+
+Tool MainWindow::modifierTool(Qt::KeyboardModifier modifier) const
+{
+    return modifier == Qt::ShiftModifier ? m_shiftTool : m_ctrlTool;
 }
 
 Tool MainWindow::buttonTool(Qt::MouseButton button) const
@@ -5404,6 +5462,29 @@ void MainWindow::exportVideoDialog()
         QMessageBox::warning(this, QStringLiteral("Exportar vídeo"), err);
 }
 
+void MainWindow::copySelection()
+{
+    if (m_active && m_active->copySelectedMeasurement()) {
+        statusBar()->showMessage(QStringLiteral("Medida copiada: Ctrl+V cola em outra imagem ou quadro"), 4000);
+        return;
+    }
+    copyImage();
+}
+
+bool MainWindow::pasteMeasurement()
+{
+    if (!MeasurementStore::clipboard()) {
+        statusBar()->showMessage(QStringLiteral("Nenhuma medida copiada: selecione uma medida e use Ctrl+C"), 4000);
+        return false;
+    }
+    if (!m_active || !m_active->pasteMeasurement()) {
+        statusBar()->showMessage(QStringLiteral("Colar medida: abra uma imagem no quadro"), 4000);
+        return false;
+    }
+    statusBar()->showMessage(QStringLiteral("Medida colada"), 3000);
+    return true;
+}
+
 void MainWindow::copyImage()
 {
     if (m_active && m_active->currentImage()) {
@@ -5483,7 +5564,7 @@ void MainWindow::showShortcuts()
         "↑↓ PgUp PgDn Home End navegar · Espaço cine · + − velocidade<br>"
         "F maximizar · F11 tela cheia · Ctrl+Shift+N nova janela (segunda tela) · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
-        "Ctrl+C copiar imagem · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
+        "Ctrl+C copiar medida selecionada (ou a imagem) · Ctrl+V colar medida · Shift+arrastar zoom · Ctrl+arrastar mover · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
         "<b>Reconstrução:</b> Shift+A/C/S axial, coronal, sagital no quadro · Shift+O original · Ctrl+M / Ctrl+Shift+M MPR em 3 planos · J cruz (arrastar uma linha colorida: oblíquo; Alt+0 restaura) · Shift+B pivotar o plano do quadro em torno de um ponto · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura · Ctrl+Shift+V volumetria hepática · Shift+L medir lesão (automático) · Ctrl+Shift+L ajustar a lesão<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));

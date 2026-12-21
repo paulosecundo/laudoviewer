@@ -1,3 +1,5 @@
+#include <optional>
+#include <functional>
 #include "Measurement.h"
 #include <QJsonObject>
 
@@ -459,6 +461,75 @@ static QHash<QString, QVector<Measurement>>& storeMap()
 QVector<Measurement>& MeasurementStore::forImage(const QString& key)
 {
     return storeMap()[key];
+}
+
+namespace {
+quint64 s_selectedSeq = 0;
+std::optional<MeasurementStore::Clip> s_clip;
+}
+
+quint64 MeasurementStore::selected()
+{
+    return s_selectedSeq;
+}
+
+void MeasurementStore::setSelected(quint64 seq)
+{
+    s_selectedSeq = seq;
+}
+
+void MeasurementStore::setClipboard(const Clip& c)
+{
+    s_clip = c;
+}
+
+const MeasurementStore::Clip* MeasurementStore::clipboard()
+{
+    return s_clip ? &*s_clip : nullptr;
+}
+
+Measurement measure::transferTo(const Measurement& m, const LoadedImage& from, const LoadedImage& to, bool sameFrame,
+                                bool sameImage)
+{
+    Measurement out = m;
+    out.seq = 0;
+    out.imageKey.clear();
+    out.name.clear();
+    out.priorText.clear();
+    out.extra.clear();
+    out.summary.clear();
+    std::function<QPointF(const QPointF&)> map;
+    const bool geo = from.hasOrientation && from.hasPosition && from.hasSpacing && to.hasOrientation
+                     && to.hasPosition && to.hasSpacing;
+    const Vec3 nFrom = from.rowDir.cross(from.colDir).normalized(), nTo = to.rowDir.cross(to.colDir).normalized();
+    if (sameImage) {
+        map = [](const QPointF& p) { return p + QPointF(8, 8); };
+    } else if (geo && sameFrame && std::abs(nFrom.dot(nTo)) > 0.99) {
+        // mesma posição do paciente, projetada no plano de destino
+        map = [&from, &to](const QPointF& p) {
+            const Vec3 w = from.position + from.rowDir * (p.x() * from.spacingX) + from.colDir * (p.y() * from.spacingY);
+            const Vec3 d = w - to.position;
+            return QPointF(d.dot(to.rowDir) / to.spacingX, d.dot(to.colDir) / to.spacingY);
+        };
+    } else {
+        // mesmo tamanho em mm, mesma posição relativa (centro da medida na mesma fração da imagem)
+        const double fx = from.hasSpacing ? from.spacingX : 1, fy = from.hasSpacing ? from.spacingY : 1;
+        const double tx = to.hasSpacing ? to.spacingX : 1, ty = to.hasSpacing ? to.spacingY : 1;
+        QPointF c;
+        for (const QPointF& p : m.pts)
+            c += p;
+        if (!m.pts.isEmpty())
+            c /= m.pts.size();
+        const QPointF cTo(c.x() / std::max(1, from.width) * to.width, c.y() / std::max(1, from.height) * to.height);
+        map = [=](const QPointF& p) {
+            return cTo + QPointF((p.x() - c.x()) * fx / tx, (p.y() - c.y()) * fy / ty);
+        };
+    }
+    for (QPointF& p : out.pts)
+        p = map(p);
+    for (QLineF& l : out.outline)
+        l = QLineF(map(l.p1()), map(l.p2()));
+    return out;
 }
 
 void MeasurementStore::add(const QString& key, Measurement m)

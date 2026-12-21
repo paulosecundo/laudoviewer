@@ -7,7 +7,9 @@ No programa, a tecla `F1` mostra este resumo.
 | Ação | Resultado |
 |---|---|
 | Botão esquerdo | ferramenta ativa (padrão: janela/nível) |
-| Shift + esquerdo | janela/nível em qualquer ferramenta |
+| Shift + arrastar com o esquerdo | zoom em qualquer ferramenta (padrão; trocável em *Ferramentas › Shift + arrastar*) |
+| Ctrl + arrastar com o esquerdo | mover (pan) em qualquer ferramenta (padrão; trocável em *Ferramentas › Ctrl + arrastar*). Na cruz do MPR e no contador de vértebras o Ctrl mantém a função própria |
+| Clique numa medida (com janela, mover, zoom ou rolar) | seleciona a medida (fica verde); `Esc` tira a seleção |
 | Botão do meio | mover (pan), ou a ferramenta escolhida |
 | Botão direito | zoom, ou a ferramenta escolhida |
 | Roda | rolar cortes |
@@ -30,6 +32,16 @@ direito, **clique com o botão direito no ícone** da ferramenta na barra: ela g
 escolher em *Ferramentas › Botão direito do mouse* e *Botão do meio do mouse* (esses itens aceitam atalho em
 *Arquivo › Atalhos de teclado*). A barra de status mostra a ferramenta de cada botão. A escolha fica gravada.
 Exemplos: esquerdo = distância e direito = janela/nível; esquerdo = janela/nível e direito = rolar imagens.
+Do mesmo jeito, *Ferramentas › Shift + arrastar* e *Ctrl + arrastar* escolhem o que essas teclas fazem com o
+botão esquerdo (janela/nível, mover, zoom ou rolar; padrão zoom e mover).
+
+**Copiar e colar medidas:** a medida recém-desenhada, ou a clicada, fica selecionada (verde). `Ctrl+C` copia a
+selecionada; vá para outra imagem (outro corte, outra fase, outro quadro ou outra série) e `Ctrl+V` cola. No mesmo
+exame e no mesmo plano a medida cai na mesma posição do paciente (por exemplo, a mesma ROI em todas as fases do
+dinâmico); em outro plano ou exame ela mantém o tamanho em mm, na mesma posição relativa da imagem. Colar na própria
+imagem desloca um pouco a cópia. Vale para todas as medidas, inclusive elipse, polígono fechado e ROI à mão livre. O
+texto da medida também vai para a área de transferência (para colar no laudo). Sem medida selecionada no quadro,
+`Ctrl+C` copia a imagem.
 
 ## Duas telas
 
@@ -249,7 +261,7 @@ muito assimétricos (cirurgia, grande lesão) o resultado pode precisar de corre
 | Tecla | Ação |
 |---|---|
 | `Ctrl+Shift+A` | **mapa ADC** da difusão aberta |
-| `Ctrl+Shift+C` | **curva de realce** da última elipse ou retângulo da imagem, em todas as fases do dinâmico |
+| `Ctrl+Shift+C` | **curva de realce** da ROI selecionada (ou da última) da imagem: elipse, retângulo, polígono fechado ou mão livre, em todas as fases do dinâmico |
 | `Ctrl+Shift+S` | **subtração automática**: cada fase do dinâmico menos a primeira |
 | `Ctrl+Shift+D` | **mapas coloridos** do dinâmico: pico, wash-in, washout e tipo de curva |
 | `Ctrl+F5` | **separar sequências** agrupadas na série do quadro ativo (veja abaixo) |
@@ -272,8 +284,10 @@ automaticamente em "DWI (b = 0)", "DWI (b = 1000)"... (com o mesmo número de im
 `Ctrl+F5`). Em fase / fora de fase gravadas juntas recebem esses nomes. O valor de b vem da tag padrão ou das tags próprias de Siemens,
 GE e Philips.
 
-**Curva de realce:** numa fase do dinâmico, desenhe uma elipse (ou retângulo) na lesão e pressione
-`Ctrl+Shift+C`. A mesma região é medida em todas as fases (séries com os mesmos cortes, em ordem de horário;
+**Curva de realce:** numa fase do dinâmico, desenhe uma ROI na lesão (elipse, retângulo, polígono fechado ou ROI à
+mão livre, que acompanha melhor o contorno de lesões irregulares) e pressione `Ctrl+Shift+C`. Com várias ROIs na
+imagem, vale a selecionada (clique nela com a ferramenta janela; fica verde) ou, se nenhuma estiver selecionada, a
+última desenhada. A mesma região é medida em todas as fases (séries com os mesmos cortes, em ordem de horário;
 subtrações e MIP ficam de fora). A janela mostra o gráfico, a tabela por fase e a classificação de Kuhl:
 realce inicial (até 2 min) lento, médio ou rápido, e curva tipo I (persistente), II (platô) ou III (washout).
 "Copiar para o laudo" copia a frase. Confira se a lesão não se moveu entre as fases.
@@ -502,7 +516,8 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+Shift+U` | MPR curvo pelo último polígono aberto do quadro ativo |
 | `Ctrl+Shift+E` | laudo: modelos, macros, medidas, imagens-chave, PDF e Word |
 | `Ctrl+Shift+K` | calculadoras (Fleischner, Lung-RADS, TI-RADS, BI-RADS, LI-RADS, PI-RADS, Bosniak, O-RADS) |
-| `Ctrl+C` | copiar imagem (com medidas) para colar no laudo |
+| `Ctrl+C` | copiar a medida selecionada; sem medida selecionada, copia a imagem (com medidas) para colar no laudo |
+| `Ctrl+V` | colar a medida copiada na imagem do quadro ativo |
 | `Ctrl+E` | exportar PNG/JPEG |
 | `Ctrl+Alt+E` | exportar vídeo (cine) do quadro ativo: MP4, GIF ou AVI |
 | `Ctrl+L` | ligar/desligar sincronização de rolagem (cada quadro pré-carrega a própria série; um quadro que ainda não tem a imagem na memória mostra a anterior por um instante, sem travar a rolagem) |

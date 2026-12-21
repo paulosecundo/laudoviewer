@@ -194,6 +194,12 @@ public:
     bool swivelPivot(Viewport** view, Vec3* pivot) const;
     // Barra de ferramentas personalizável: ids dos comandos na ordem ("|" = separador; vazio = padrão)
     void customizeToolbar();
+    // Ferramenta de Shift + arrastar ou Ctrl + arrastar (botão esquerdo); gravada nas configurações
+    void setModifierTool(Qt::KeyboardModifier modifier, Tool t);
+    Tool modifierTool(Qt::KeyboardModifier modifier) const;
+    // Ctrl+C: copia a medida selecionada no quadro ativo (senão a imagem); Ctrl+V cola a medida no quadro ativo
+    void copySelection();
+    bool pasteMeasurement();
     void setToolbarItems(const QStringList& ids);
     QStringList toolbarItems() const;
     QStringList defaultToolbarItems() const { return m_defaultToolbar; }
@@ -309,6 +315,9 @@ private:
     void launchInstaller();
     void setToolbarTextStyle(bool on);
     Tool m_rightTool = Tool::Zoom, m_middleTool = Tool::Pan;
+    Tool m_shiftTool = Tool::Zoom, m_ctrlTool = Tool::Pan;   // Shift / Ctrl + arrastar com o esquerdo
+    QActionGroup* m_shiftGroup = nullptr;
+    QActionGroup* m_ctrlGroup = nullptr;
     QActionGroup* m_rightGroup = nullptr;
     QActionGroup* m_middleGroup = nullptr;
     QLabel* m_mouseLabel = nullptr;

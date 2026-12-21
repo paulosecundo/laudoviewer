@@ -35,6 +35,8 @@ struct AppSettings {
     double magnifierFactor = 2.5;
     bool toolbarText = false;
     int rightButtonTool = 2;         // ferramenta do botão direito (índice de Tool; 2 = zoom)
+    int shiftDragTool = 2;           // Shift + arrastar com o esquerdo (índice de Tool; 2 = zoom)
+    int ctrlDragTool = 1;            // Ctrl + arrastar com o esquerdo (1 = mover)
     int middleButtonTool = 1;        // botão do meio (1 = mover)        // nomes sob os ícones da barra de ferramentas
     // Atalhos trocados pelo usuário: id do comando → tecla (QKeySequence::PortableText; vazio = sem atalho).
     // Comandos ausentes usam o atalho padrão.

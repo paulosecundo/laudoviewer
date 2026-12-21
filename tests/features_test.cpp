@@ -17,6 +17,8 @@
 #include "core/HeadAlign.h"
 #include "core/Mpr.h"
 #include "ui/SettingsDialog.h"
+#include <QGuiApplication>
+#include <QClipboard>
 #include "core/DisplayOrientation.h"
 #include <QTableWidget>
 #include <QComboBox>
@@ -255,6 +257,108 @@ private slots:
             QCOMPARE(ct2->referenceLineSegments().size(), 0);
             emit ct->activated(ct);
             QTRY_VERIFY(ct->isActive());
+        }
+
+        // --- Copiar e colar medidas (Ctrl+C / Ctrl+V)
+        {
+            MeasurementStore::clearAll();
+            emit ct->activated(ct);
+            ct->setIndex(3);
+            mr->setIndex(3);   // mesmo corte (mesma posição) na RM
+            const ImagePtr ci = ct->currentImage();
+            ct->addMeasurement(Measurement(Tool::Ellipse, {QPointF(10, 12), QPointF(30, 26)}));
+            const auto& srcList = MeasurementStore::forImage(ct->currentRef()->key());
+            QCOMPARE(srcList.size(), 1);
+            QCOMPARE(MeasurementStore::selected(), srcList[0].seq);   // recém-criada fica selecionada
+            QVERIFY(ct->hasSelectedMeasurementHere());
+            w.copySelection();
+            QVERIFY(MeasurementStore::clipboard());
+            QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("Área")));
+            // colar na RM (mesmo referencial, mesmo plano): mesma posição do paciente
+            emit mr->activated(mr);
+            QVERIFY(w.pasteMeasurement());
+            const auto& mrList = MeasurementStore::forImage(mr->currentRef()->key());
+            QCOMPARE(mrList.size(), 1);
+            QCOMPARE(mrList[0].type, Tool::Ellipse);
+            QVERIFY(QLineF(mrList[0].pts[0], QPointF(10, 12)).length() < 1e-6);
+            QVERIFY(!mrList[0].summary.isEmpty());
+            QCOMPARE(MeasurementStore::selected(), mrList[0].seq);   // a colada fica selecionada
+            // outro corte da mesma série: mesma posição em pixels
+            emit ct->activated(ct);
+            ct->setIndex(5);
+            QVERIFY(w.pasteMeasurement());
+            QCOMPARE(MeasurementStore::forImage(ct->currentRef()->key()).size(), 1);
+            QVERIFY(QLineF(MeasurementStore::forImage(ct->currentRef()->key())[0].pts[1], QPointF(30, 26)).length() < 1e-6);
+            // na mesma imagem: deslocada para não sobrepor
+            ct->setIndex(3);
+            QVERIFY(w.pasteMeasurement());
+            const auto& same = MeasurementStore::forImage(ct->currentRef()->key());
+            QCOMPARE(same.size(), 2);
+            QVERIFY(QLineF(same[1].pts[0], QPointF(18, 20)).length() < 1e-6);
+            // no coronal (outro plano): mesmo tamanho em mm
+            emit ct2->activated(ct2);
+            QVERIFY(w.pasteMeasurement());
+            const auto& cor = MeasurementStore::forImage(ct2->currentRef()->key());
+            QCOMPARE(cor.size(), 1);
+            const ImagePtr co = ct2->currentImage();
+            QVERIFY(std::abs(std::abs(cor[0].pts[1].x() - cor[0].pts[0].x()) * co->spacingX - 20 * ci->spacingX) < 1e-6);
+            // Ctrl+C sem medida selecionada no quadro: copia a imagem
+            MeasurementStore::setSelected(0);
+            QVERIFY(!ct2->hasSelectedMeasurementHere());
+            w.copySelection();
+            QVERIFY(!QGuiApplication::clipboard()->pixmap().isNull());
+            // polígono e mão livre também
+            ct->addMeasurement(Measurement(Tool::Freehand, {QPointF(5, 5), QPointF(15, 6), QPointF(12, 15)}));
+            emit ct->activated(ct);
+            w.copySelection();
+            QCOMPARE(MeasurementStore::clipboard()->m.type, Tool::Freehand);
+            emit mr->activated(mr);
+            QVERIFY(w.pasteMeasurement());
+            QCOMPARE(MeasurementStore::forImage(mr->currentRef()->key()).last().type, Tool::Freehand);
+            QCOMPARE(MeasurementStore::forImage(mr->currentRef()->key()).last().pts.size(), 3);
+            MeasurementStore::clearAll();
+            emit ct->activated(ct);
+            ct->setIndex(0);
+            mr->setIndex(0);
+        }
+
+        // --- Shift + arrastar = zoom, Ctrl + arrastar = mover (padrão; trocáveis no menu Ferramentas)
+        {
+            w.setTool(Tool::WindowLevel);
+            QCOMPARE(w.modifierTool(Qt::ShiftModifier), Tool::Zoom);
+            QCOMPARE(w.modifierTool(Qt::ControlModifier), Tool::Pan);
+            ct->setViewState(1.0, QPointF());
+            const double wc = ct->windowCenter(), ww = ct->windowWidth();
+            const QPoint c = ct->rect().center();
+            QTest::qWait(QApplication::doubleClickInterval() + 50);   // não vira duplo clique
+            QTest::mousePress(ct, Qt::LeftButton, Qt::ShiftModifier, c);
+            QTest::mouseMove(ct, c - QPoint(0, 60));
+            QTest::mouseRelease(ct, Qt::LeftButton, Qt::ShiftModifier, c - QPoint(0, 60));
+            QVERIFY2(ct->zoom() > 1.2, qPrintable(QString::number(ct->zoom())));
+            QCOMPARE(ct->windowCenter(), wc);
+            QCOMPARE(ct->windowWidth(), ww);
+            const QPointF pan0 = ct->pan();
+            QTest::qWait(QApplication::doubleClickInterval() + 50);
+            QTest::mousePress(ct, Qt::LeftButton, Qt::ControlModifier, c);
+            QTest::mouseMove(ct, c + QPoint(40, 25));
+            QTest::mouseRelease(ct, Qt::LeftButton, Qt::ControlModifier, c + QPoint(40, 25));
+            QVERIFY(QLineF(ct->pan(), pan0 + QPointF(40, 25)).length() < 1.5);
+            QCOMPARE(ct->windowCenter(), wc);
+            // trocar: Shift + arrastar volta a ser janela/nível (e fica gravado)
+            w.setModifierTool(Qt::ShiftModifier, Tool::WindowLevel);
+            QCOMPARE(AppSettings::load().shiftDragTool, int(Tool::WindowLevel));
+            auto* shiftWl = w.findChild<QAction*>(QStringLiteral("shift_janela"));
+            QVERIFY(shiftWl && shiftWl->isChecked());
+            const double z = ct->zoom();
+            QTest::qWait(QApplication::doubleClickInterval() + 50);
+            QTest::mousePress(ct, Qt::LeftButton, Qt::ShiftModifier, c);
+            QTest::mouseMove(ct, c + QPoint(50, 0));
+            QTest::mouseRelease(ct, Qt::LeftButton, Qt::ShiftModifier, c + QPoint(50, 0));
+            QCOMPARE(ct->zoom(), z);
+            QVERIFY(ct->windowWidth() != ww || ct->windowCenter() != wc);
+            w.setModifierTool(Qt::ShiftModifier, Tool::Zoom);
+            ct->setViewState(1.0, QPointF());
+            ct->resetWindow();
         }
 
         // --- Zoom sincronizado só entre séries do mesmo plano: a RM axial acompanha a TC axial; a TC coronal não

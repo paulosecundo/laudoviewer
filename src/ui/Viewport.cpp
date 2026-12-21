@@ -1,4 +1,7 @@
 #include "Viewport.h"
+#include <QPolygonF>
+#include <QGuiApplication>
+#include <QClipboard>
 #include "core/DicomUtils.h"
 #include "core/ImageCache.h"
 #include "core/Render.h"
@@ -365,6 +368,16 @@ void Viewport::setButtonTool(Qt::MouseButton button, Tool t)
         setTool(t);
 }
 
+void Viewport::setModifierTool(Qt::KeyboardModifier modifier, Tool t)
+{
+    (modifier == Qt::ShiftModifier ? m_shiftTool : m_ctrlTool) = t;
+}
+
+Tool Viewport::modifierTool(Qt::KeyboardModifier modifier) const
+{
+    return modifier == Qt::ShiftModifier ? m_shiftTool : m_ctrlTool;
+}
+
 Tool Viewport::buttonTool(Qt::MouseButton button) const
 {
     return button == Qt::RightButton ? m_rightTool : button == Qt::MiddleButton ? m_middleTool : m_tool;
@@ -502,7 +515,10 @@ void Viewport::storeMeasurement(Measurement m)
     m.summary = measure::describe(m, *m_image);
     m.diametersMm = measure::diameters(m, *m_image);
     MeasurementStore::add(imageKey(), m);
-    update();
+    const auto& list = MeasurementStore::forImage(imageKey());
+    if (!list.isEmpty())
+        MeasurementStore::setSelected(list.last().seq);   // a recém-criada fica selecionada (Ctrl+C copia)
+    updateAll();
 }
 
 void Viewport::setViewState(double zoom, const QPointF& pan)
@@ -521,6 +537,101 @@ static double distToSegment(const QPointF& p, const QPointF& a, const QPointF& b
     t = std::clamp(t, 0.0, 1.0);
     const QPointF q = a + ab * t;
     return std::hypot(p.x() - q.x(), p.y() - q.y());
+}
+
+int Viewport::measurementAt(const QPoint& screenPos) const
+{
+    if (!m_image || imageKey().isEmpty())
+        return -1;
+    const auto& list = MeasurementStore::forImage(imageKey());
+    if (const quint64 seq = labelAt(screenPos))
+        for (int i = 0; i < list.size(); ++i)
+            if (list[i].seq == seq)
+                return i;
+    int mi = -1, pi = -1;
+    if (handleAt(screenPos, &mi, &pi))
+        return mi;
+    const QTransform t = imageToScreen();
+    const QPointF ip = screenToImage(screenPos);
+    int best = -1;
+    double bestDist = 8.0;
+    for (int i = list.size() - 1; i >= 0; --i) {
+        const Measurement& m = list[i];
+        if (m.pts.isEmpty())
+            continue;
+        QVector<QPointF> s;
+        if (m.type == Tool::Ellipse || m.type == Tool::Rectangle) {
+            const QRectF r = QRectF(m.pts[0], m.pts[1]).normalized();
+            const bool inside = m.type == Tool::Rectangle ? r.contains(ip)
+                                : r.width() > 0 && r.height() > 0
+                                    && std::pow((ip.x() - r.center().x()) / (r.width() / 2), 2)
+                                               + std::pow((ip.y() - r.center().y()) / (r.height() / 2), 2) <= 1;
+            if (inside)
+                return i;
+            s = {r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft(), r.topLeft()};
+        } else {
+            s = m.pts;
+            if ((m.type == Tool::Polygon || m.type == Tool::Freehand) && m.pts.size() >= 3) {
+                if (QPolygonF(m.pts).containsPoint(ip, Qt::OddEvenFill))
+                    return i;
+                s << m.pts.first();
+            }
+        }
+        for (QPointF& p : s)
+            p = t.map(p);
+        double d = s.size() == 1 ? std::hypot(screenPos.x() - s[0].x(), screenPos.y() - s[0].y()) : 1e9;
+        for (int k = 0; k + 1 < s.size(); ++k)
+            d = std::min(d, distToSegment(screenPos, s[k], s[k + 1]));
+        if (d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+bool Viewport::hasSelectedMeasurementHere() const
+{
+    const quint64 sel = MeasurementStore::selected();
+    if (!sel || imageKey().isEmpty())
+        return false;
+    for (const Measurement& m : MeasurementStore::forImage(imageKey()))
+        if (m.seq == sel)
+            return true;
+    return false;
+}
+
+bool Viewport::copySelectedMeasurement()
+{
+    if (!m_image || !hasSelectedMeasurementHere())
+        return false;
+    const Measurement* m = MeasurementStore::bySeq(MeasurementStore::selected());
+    if (!m)
+        return false;
+    MeasurementStore::Clip c;
+    c.m = *m;
+    c.source = m_image;
+    c.frameOfReference = m_series ? m_series->frameOfReferenceUid : QString();
+    c.sourceKey = imageKey();
+    MeasurementStore::setClipboard(c);
+    // o texto da medida também vai para a área de transferência do sistema (colar no laudo)
+    QStringList text = m->summary;
+    if (!m->text.isEmpty())
+        text.prepend(m->text);
+    QGuiApplication::clipboard()->setText(text.join(QLatin1Char('\n')));
+    return true;
+}
+
+bool Viewport::pasteMeasurement()
+{
+    const MeasurementStore::Clip* c = MeasurementStore::clipboard();
+    if (!c || !c->source || !m_image || imageKey().isEmpty())
+        return false;
+    const QString frame = m_series ? m_series->frameOfReferenceUid : QString();
+    const bool sameFrame = !frame.isEmpty() && frame == c->frameOfReference;
+    Measurement m = measure::transferTo(c->m, *c->source, *m_image, sameFrame, c->sourceKey == imageKey());
+    storeMeasurement(m);
+    return true;
 }
 
 void Viewport::deleteMeasurementNear(const QPoint& screenPos)
@@ -1223,7 +1334,8 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
     if (m.pts.isEmpty())
         return;
     const QTransform t = imageToScreen();
-    const QColor color = draft ? QColor(0, 220, 255) : QColor(255, 235, 59);
+    const bool selected = !draft && m.seq && m.seq == MeasurementStore::selected();
+    const QColor color = draft ? QColor(0, 220, 255) : selected ? QColor(120, 255, 120) : QColor(255, 235, 59);
     QPen pen(color, 1.5);
     pen.setCosmetic(true);
     p.setPen(pen);
@@ -1619,16 +1731,27 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     m_lastPos = m_pressPos = e->pos();
     m_pressTime = QDateTime::currentMSecsSinceEpoch();
     m_dragButton = e->button();
+    // Shift / Ctrl + arrastar com o esquerdo: ferramentas configuráveis (padrão zoom e mover). Na cruz do MPR e no
+    // contador de vértebras o Ctrl continua com a função própria da ferramenta.
+    const bool shiftDrag = e->button() == Qt::LeftButton && (e->modifiers() & Qt::ShiftModifier);
+    const bool ctrlDrag = e->button() == Qt::LeftButton && !shiftDrag && (e->modifiers() & Qt::ControlModifier)
+                          && m_tool != Tool::Crosshair && m_tool != Tool::Vertebra;
     // ponta de uma medida pronta: arrastar ajusta a medida (com qualquer ferramenta, exceto lupa e cruz)
-    if (e->button() == Qt::LeftButton && !m_hasDraft && !(e->modifiers() & Qt::ShiftModifier) &&
+    if (e->button() == Qt::LeftButton && !m_hasDraft && !shiftDrag && !ctrlDrag &&
         m_tool != Tool::Magnifier && m_tool != Tool::Crosshair && handleAt(e->pos(), &m_editIndex, &m_editPoint)) {
         m_dragTool = Tool::Pan;   // não usado: o ajuste trata o arraste
+        const auto& list = MeasurementStore::forImage(imageKey());
+        if (m_editIndex < list.size())
+            MeasurementStore::setSelected(list[m_editIndex].seq);
+        updateAll();
         return;
     }
     // rótulo de uma medida: arrastar muda a posição do quadro de texto (não cobre a imagem nem outros rótulos)
-    if (e->button() == Qt::LeftButton && !m_hasDraft && !(e->modifiers() & Qt::ShiftModifier) &&
+    if (e->button() == Qt::LeftButton && !m_hasDraft && !shiftDrag && !ctrlDrag &&
         m_tool != Tool::Magnifier && m_tool != Tool::Crosshair && m_image) {
         if (const quint64 seq = labelAt(e->pos())) {
+            MeasurementStore::setSelected(seq);
+            updateAll();
             for (const Measurement& m : MeasurementStore::forImage(imageKey()))
                 if (m.seq == seq)
                     m_labelOffsetStart = m.labelOffset;
@@ -1642,7 +1765,7 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     m_editIndex = m_editPoint = -1;
     m_scrollAccum = 0;
     if (e->button() == Qt::LeftButton)
-        m_dragTool = (e->modifiers() & Qt::ShiftModifier) ? Tool::WindowLevel : m_tool;
+        m_dragTool = shiftDrag ? m_shiftTool : ctrlDrag ? m_ctrlTool : m_tool;
     else if (e->button() == Qt::MiddleButton)
         m_dragTool = m_middleTool;
     else if (e->button() == Qt::RightButton)
@@ -1650,6 +1773,16 @@ void Viewport::mousePressEvent(QMouseEvent* e)
     else {
         m_dragButton = Qt::NoButton;
         return;
+    }
+    // clique com ferramenta de navegação (janela, mover, zoom, rolar): seleciona a medida sob o mouse (ou nenhuma)
+    if (e->button() == Qt::LeftButton && !shiftDrag && !ctrlDrag && !m_hasDraft && !isMeasurementTool(m_dragTool)
+        && m_dragTool != Tool::Crosshair && m_dragTool != Tool::Magnifier && m_dragTool != Tool::Vertebra) {
+        const int i = measurementAt(e->pos());
+        const quint64 sel = i >= 0 ? MeasurementStore::forImage(imageKey())[i].seq : 0;
+        if (sel != MeasurementStore::selected()) {
+            MeasurementStore::setSelected(sel);
+            updateAll();
+        }
     }
 
     if (m_image && m_dragTool == Tool::Magnifier) {
@@ -2022,7 +2155,11 @@ void Viewport::keyPressEvent(QKeyEvent* e)
         if (m_cine.isActive()) m_cine.start(int(1000.0 / m_fps));
         update();
         break;
-    case Qt::Key_Escape: m_hasDraft = false; update(); break;
+    case Qt::Key_Escape:
+        m_hasDraft = false;
+        MeasurementStore::setSelected(0);
+        updateAll();
+        break;
     case Qt::Key_Return:
     case Qt::Key_Enter:
         finishPolygon();
