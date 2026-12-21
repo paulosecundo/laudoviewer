@@ -203,7 +203,7 @@ atalhos de plano podem ser trocados em *Arquivo › Atalhos de teclado*.
 | `Shift+A` / `Shift+C` / `Shift+S` | o quadro ativo vira axial / coronal / sagital (sem abrir o MPR) |
 | `Shift+O` | volta ao plano original (aquisição) |
 | `Ctrl+M` | MPR da série ativa: axial, coronal e sagital lado a lado, com a cruz ligada, numa **janela separada** (vai para a outra tela, se houver; desligue em *Configurações › MPR em janela separada* para abrir na própria janela) |
-| `Shift+X` | oculta / mostra as linhas de referência e os eixos (cruz) do MPR (*Visualizar › Linhas de referência e eixos do MPR*) |
+| `Shift+X` | oculta / mostra as linhas de referência e os eixos (cruz) do MPR (*Visualizar › Linhas de referência e eixos do MPR*). Os outros quadros mostram só a linha da imagem em análise (quadro ativo, linha laranja tracejada) |
 | `Ctrl+Shift+M` | MPR oblíquo em 3 planos (o mesmo MPR, pelo ícone de órbita): arraste as linhas coloridas para girar |
 | `J` | cruz: clique num plano e os outros mostram o mesmo ponto |
 | arrastar uma linha colorida (cruz) | MPR oblíquo: gira os outros dois planos em torno da cruz (ex.: alinhar ao eixo de um vaso, do hipocampo, do canal auditivo); `Ctrl` + arrastar em qualquer lugar também |

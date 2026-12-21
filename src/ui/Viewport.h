@@ -1,5 +1,6 @@
 #pragma once
 #include <QImage>
+#include <QLineF>
 #include <QPointer>
 #include <QTimer>
 #include <QWidget>
@@ -51,6 +52,8 @@ public:
     void setPeers(const QList<Viewport*>& peers) { m_peers = peers; }
     void setShowReferenceLines(bool on) { m_showRefLines = on; update(); }
     bool showReferenceLines() const { return m_showRefLines; }
+    // Linhas de referência desenhadas neste quadro (em pixels de tela): a posição do corte do quadro ativo
+    QVector<QLineF> referenceLineSegments() const;
 
     // Estado para sincronismo
     double windowCenter() const { return m_wc; }

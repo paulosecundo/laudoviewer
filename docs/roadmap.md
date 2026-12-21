@@ -24,6 +24,7 @@
 - [x] Comparação: anterior aberto da biblioteca, escolha do anterior e alinhamento pela anatomia (v0.27)
 - [x] Protocolos de visualização configuráveis pelo usuário (layout e séries por tipo de exame, automáticos) (v0.19)
 - [x] Sincronizar janela e zoom entre viewports (zoom só entre séries do mesmo plano, v0.39.2)
+- [x] Linhas de referência só do quadro ativo (v0.39.3)
 - [x] Lupa
 - [x] Medida bidimensional (eixo maior × menor) e volume por elipsoide
 - [x] Painel de medidas com cópia para o laudo

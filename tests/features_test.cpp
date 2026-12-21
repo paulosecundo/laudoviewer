@@ -241,6 +241,22 @@ private slots:
         ct->setWindow(10, 100);
         QCOMPARE(ct2->windowCenter(), 55.0);
 
+        // --- Linhas de referência: só a imagem em análise (quadro ativo) aparece nos outros planos
+        {
+            emit ct->activated(ct);
+            QTRY_VERIFY(ct->isActive());
+            QCOMPARE(ct2->referenceLineSegments().size(), 1);   // a TC axial ativa no coronal (a RM axial não)
+            QCOMPARE(ct->referenceLineSegments().size(), 0);    // o coronal não está ativo
+            QCOMPARE(mr->referenceLineSegments().size(), 0);    // mesmo plano da ativa: sem linha
+            emit ct2->activated(ct2);
+            QTRY_VERIFY(ct2->isActive() && !ct->isActive());
+            QCOMPARE(ct->referenceLineSegments().size(), 1);    // agora o coronal ativo nos axiais
+            QCOMPARE(mr->referenceLineSegments().size(), 1);
+            QCOMPARE(ct2->referenceLineSegments().size(), 0);
+            emit ct->activated(ct);
+            QTRY_VERIFY(ct->isActive());
+        }
+
         // --- Zoom sincronizado só entre séries do mesmo plano: a RM axial acompanha a TC axial; a TC coronal não
         QCOMPARE(orient::dominantPlane(ct->currentImage()->rowDir, ct->currentImage()->colDir), 0);
         QCOMPARE(orient::dominantPlane(ct2->currentImage()->rowDir, ct2->currentImage()->colDir), 1);

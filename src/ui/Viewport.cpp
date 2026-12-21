@@ -376,6 +376,10 @@ void Viewport::setActive(bool a)
         return;
     m_active = a;
     update();
+    // as linhas de referência dos outros quadros mostram só a imagem ativa: redesenha-os
+    for (Viewport* peer : m_peers)
+        if (peer != this)
+            peer->update();
 }
 
 void Viewport::setWindow(double center, double width)
@@ -1457,17 +1461,21 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         p.drawText(QPointF(box.left() + 4, box.top() + 2 + fm.ascent() + i * fm.height()), lines[i]);
 }
 
-void Viewport::drawReferenceLines(QPainter& p)
+QVector<QLineF> Viewport::referenceLineSegments() const
 {
-    if (!m_image->hasOrientation || !m_image->hasPosition || !m_series)
-        return;
+    QVector<QLineF> out;
+    if (!m_image || !m_image->hasOrientation || !m_image->hasPosition || !m_series)
+        return out;
     const LoadedImage& a = *m_image;
     const double sx = a.hasSpacing ? a.spacingX : 1, sy = a.hasSpacing ? a.spacingY : 1;
     const Vec3 nA = a.rowDir.cross(a.colDir).normalized();
     const QTransform t = imageToScreen();
 
     for (Viewport* peer : m_peers) {
-        if (peer == this || !peer->isVisible() || !peer->series() || peer->series()->frameOfReferenceUid.isEmpty()
+        // Só a imagem em análise (quadro ativo) marca sua posição nos outros planos: com todas as séries ao mesmo
+        // tempo a tela fica poluída de linhas
+        if (peer == this || !peer->isActive() || !peer->isVisible() || !peer->series()
+            || peer->series()->frameOfReferenceUid.isEmpty()
             || peer->series()->frameOfReferenceUid != m_series->frameOfReferenceUid)
             continue;
         Vec3 pB, nB;
@@ -1493,10 +1501,16 @@ void Viewport::drawReferenceLines(QPainter& p)
         }
         if (pts.size() < 2)
             continue;
-        QPen pen(peer->isActive() ? QColor(255, 170, 0) : QColor(80, 200, 255), 1, Qt::DashLine);
-        p.setPen(pen);
-        p.drawLine(t.map(pts[0] + QPointF(0.5, 0.5)), t.map(pts[1] + QPointF(0.5, 0.5)));
+        out << QLineF(t.map(pts[0] + QPointF(0.5, 0.5)), t.map(pts[1] + QPointF(0.5, 0.5)));
     }
+    return out;
+}
+
+void Viewport::drawReferenceLines(QPainter& p)
+{
+    p.setPen(QPen(QColor(255, 170, 0), 1, Qt::DashLine));
+    for (const QLineF& l : referenceLineSegments())
+        p.drawLine(l);
 }
 
 // ---------------------------------------------------------------- mouse e teclado

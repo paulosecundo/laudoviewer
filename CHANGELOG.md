@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.39.3] — 2026-12-21
+
+- **Linhas de referência menos poluídas:** cada quadro mostra só a linha do corte da imagem em análise (o quadro
+  ativo), e não mais as de todas as séries abertas. Clicar em outro quadro passa a mostrar a posição dele nos demais
+  planos.
+
 ## [0.39.2] — 2026-12-16
 
 - **Zoom sincronizado só entre séries do mesmo plano:** com *Sincronizar zoom/posição* ligado, o zoom e a posição de
