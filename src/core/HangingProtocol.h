@@ -59,6 +59,13 @@ SeriesPtr bestMatch(const SeriesPtr& series, const StudyPtr& other);
 HangingPage comparePage(const StudyPtr& current, const SeriesPtr& series, const StudyPtr& prior);
 
 QString studyCaption(const StudyPtr& study, bool prior);
+// Posição do exame entre os abertos do mesmo paciente: "ATUAL" para a data mais recente (ou a do dia),
+// "ANTERIOR 1", "ANTERIOR 2"... para as datas mais antigas. Exames do mesmo dia têm o mesmo rótulo;
+// sem data, o exame fica depois de todos os datados. Vazio se o estudo for nulo.
+QString studyRank(const StudyPtr& study, const std::vector<StudyPtr>& all);
+// Legenda com a posição no topo do quadro: "ATUAL · 03/12/2026", "ANTERIOR 1 · 10/11/2025 (há 1 ano)".
+// Uma legenda do protocolo que começa por ATUAL/ANTERIOR recebe o rótulo numerado no lugar da palavra.
+QString rankedCaption(const QString& rank, const StudyPtr& study, const QString& caption);
 // Intervalo entre as datas (AAAAMMDD) em texto: "há 12 dias", "há 3 meses", "há 1 ano e 2 meses"; vazio se inválidas
 QString intervalText(const QString& fromDate, const QString& toDate);
 

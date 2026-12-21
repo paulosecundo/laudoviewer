@@ -26,6 +26,7 @@
 - [x] Sincronizar janela e zoom entre viewports (zoom só entre séries do mesmo plano, v0.39.2)
 - [x] Linhas de referência só do quadro ativo (v0.39.3)
 - [x] Copiar e colar medidas entre imagens e quadros; curva de realce com polígono e mão livre; Shift/Ctrl + arrastar configuráveis (v0.40)
+- [x] Rótulo ATUAL / ANTERIOR 1, 2, 3... em cada quadro (v0.41)
 - [x] Lupa
 - [x] Medida bidimensional (eixo maior × menor) e volume por elipsoide
 - [x] Painel de medidas com cópia para o laudo

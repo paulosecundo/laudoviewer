@@ -1829,6 +1829,7 @@ void MainWindow::buildUi()
     for (int i = 0; i < kMaxViewports; ++i) {
         auto* v = new Viewport(m_gridHost);
         v->hide();
+        v->setStudyRankProvider([this](const StudyPtr& st) { return hanging::studyRank(st, m_studies); });
         connect(v, &Viewport::activated, this, &MainWindow::setActive);
         connect(v, &Viewport::imageChanged, this, &MainWindow::onImageChanged);
         connect(v, &Viewport::maximizeRequested, this, &MainWindow::toggleMaximize);
@@ -2257,6 +2258,17 @@ void MainWindow::buildActions()
         appSettings().showOverlay = on;
         for (Viewport* v : m_viewports)
             v->update();
+    });
+    QAction* aRank = view->addAction(QStringLiteral("Rótulo ATUAL / ANTERIOR nos quadros"));
+    aRank->setObjectName(QStringLiteral("rotulo_atual_anterior"));
+    aRank->setCheckable(true);
+    aRank->setChecked(appSettings().showStudyRank);
+    connect(aRank, &QAction::toggled, this, [](bool on) {
+        appSettings().showStudyRank = on;
+        appSettings().save();
+        for (MainWindow* w : s_windows)
+            for (Viewport* v : w->m_viewports)
+                v->update();
     });
     // linhas de referência e eixos do MPR (cruz): Shift+X oculta e mostra
     m_refLinesAction = view->addAction(QStringLiteral("Linhas de referência e eixos do MPR"));
@@ -2790,6 +2802,7 @@ void MainWindow::buildActions()
             {"visualizar_espelhar_horizontal_h", "flip_h", "Espelhar H"}, {"visualizar_espelhar_vertical_v", "flip_v", "Espelhar V"},
             {"visualizar_cine_play_pausa_espaco", "cine", "Cine"}, {"visualizar_sincronizar_janela_nivel", "sync_wl", "Sinc. J/N"},
             {"visualizar_sincronizar_zoom_posicao", "sync_zoom", "Sinc. zoom"}, {"visualizar_textos_sobre_a_imagem", "overlay_text", "Textos"},
+            {"rotulo_atual_anterior", "study_rank", "Atual/Ant."},
             {"linhas_referencia", "ref_lines", "Linhas"}, {"visualizar_tela_cheia", "fullscreen", "Tela cheia"},
             {"visualizar_maximizar_viewport", "maximize", "Maximizar"}, {"mostrar_barra", "panel_top", "Barra"},
             {"mostrar_series", "panel_left", "Séries"}, {"mostrar_medidas", "panel_right", "Medidas"},
@@ -3399,6 +3412,9 @@ void MainWindow::updateWindowTitle()
         setWindowTitle(QStringLiteral("LaudoViewer"));
     else
         setWindowTitle(QStringLiteral("LaudoViewer — ") + m_studies.front()->patientName);
+    // exames abertos ou fechados mudam a numeração ATUAL / ANTERIOR n dos quadros
+    for (Viewport* v : m_viewports)
+        v->update();
 }
 
 void MainWindow::setButtonTool(Qt::MouseButton button, Tool t)

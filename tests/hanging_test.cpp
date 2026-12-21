@@ -177,6 +177,40 @@ private slots:
         QVERIFY(!hanging::findPrior(p1, all, QStringLiteral("CT")));
     }
 
+    void studyRankLabels()
+    {
+        const StudyPtr cur = study("1", "A", "20261203", {"CT"});
+        const StudyPtr sameDay = study("1", "A", "20261203", {"MR"});
+        sameDay->studyUid = QStringLiteral("outro-do-dia");
+        const StudyPtr p1 = study("1", "A", "20260601", {"CT"});
+        const StudyPtr p2 = study("1", "A", "20250101", {"CT"});
+        const StudyPtr p2b = study("1", "A", "20250101", {"MR"});
+        p2b->studyUid = QStringLiteral("outro-2025");
+        const StudyPtr undated = study("1", "A", "", {"CT"});
+        const StudyPtr other = study("2", "B", "20201010", {"CT"});
+        const std::vector<StudyPtr> all{p2, cur, other, p1, sameDay, p2b, undated};
+        QCOMPARE(hanging::studyRank(cur, all), QStringLiteral("ATUAL"));
+        QCOMPARE(hanging::studyRank(sameDay, all), QStringLiteral("ATUAL"));
+        QCOMPARE(hanging::studyRank(p1, all), QStringLiteral("ANTERIOR 1"));
+        QCOMPARE(hanging::studyRank(p2, all), QStringLiteral("ANTERIOR 2"));
+        QCOMPARE(hanging::studyRank(p2b, all), QStringLiteral("ANTERIOR 2"));
+        QCOMPARE(hanging::studyRank(undated, all), QStringLiteral("ANTERIOR 3"));
+        // outro paciente: é o único dele, então é o atual
+        QCOMPARE(hanging::studyRank(other, all), QStringLiteral("ATUAL"));
+        QCOMPARE(hanging::studyRank(cur, {cur}), QStringLiteral("ATUAL"));
+        QVERIFY(hanging::studyRank(nullptr, all).isEmpty());
+
+        QCOMPARE(hanging::rankedCaption(QStringLiteral("ANTERIOR 1"), p1, {}), QStringLiteral("ANTERIOR 1 · 01/06/2026"));
+        QCOMPARE(hanging::rankedCaption(QStringLiteral("ANTERIOR 2"), p2, QStringLiteral("ANTERIOR 01/01/2025 (há 1 ano)")),
+                 QStringLiteral("ANTERIOR 2 · 01/01/2025 (há 1 ano)"));
+        QCOMPARE(hanging::rankedCaption(QStringLiteral("ATUAL"), cur, QStringLiteral("ATUAL 03/12/2026")),
+                 QStringLiteral("ATUAL · 03/12/2026"));
+        QCOMPARE(hanging::rankedCaption(QStringLiteral("ATUAL"), undated, {}), QStringLiteral("ATUAL"));
+        QCOMPARE(hanging::rankedCaption({}, cur, QStringLiteral("x")), QStringLiteral("x"));
+        QCOMPARE(hanging::rankedCaption(QStringLiteral("ATUAL"), cur, QStringLiteral("Sem série correspondente no anterior")),
+                 QStringLiteral("Sem série correspondente no anterior"));
+    }
+
     void bestMatchPrefersSamePlaneAndName()
     {
         auto mk = [](const char* mod, const char* desc, Vec3 n, int count) {
@@ -213,10 +247,12 @@ private slots:
         QCOMPARE(current->studyDate, QStringLiteral("20261203"));
 
         // Abrir o anterior depois não troca o que está na tela
+        QCOMPARE(w.activeViewport()->displayCaption(), QStringLiteral("ATUAL · 03/12/2026"));
         QSignalSpy spy2(&w, &MainWindow::loadFinished);
         w.loadPaths({path("ct_old")});
         QVERIFY(spy2.wait(20000));
         QCOMPARE(w.activeViewport()->study(), current);
+        QCOMPARE(w.activeViewport()->displayCaption(), QStringLiteral("ATUAL · 03/12/2026"));
 
         QVERIFY(w.compareWithPrior());
         const auto vps = w.visibleViewports();
@@ -224,6 +260,24 @@ private slots:
         QVERIFY(vps[0]->caption().startsWith(QStringLiteral("ATUAL")));
         QVERIFY(vps[1]->caption().startsWith(QStringLiteral("ANTERIOR")));
         QCOMPARE(vps[1]->study()->studyDate, QStringLiteral("20250101"));
+        // no topo de cada quadro: ATUAL / ANTERIOR n
+        QCOMPARE(vps[0]->displayCaption(), QStringLiteral("ATUAL · 03/12/2026"));
+        QVERIFY(vps[1]->displayCaption().startsWith(QStringLiteral("ANTERIOR 1 · 01/01/2025")));
+        {
+            // sem legenda de protocolo (quadro comum): rótulo e data
+            Viewport* v = vps[1];
+            const QString keep = v->caption();
+            v->setCaption(QString());
+            QCOMPARE(v->displayCaption(), QStringLiteral("ANTERIOR 1 · 01/01/2025"));
+            // desligado no menu Visualizar: sem rótulo
+            QAction* a = w.findChild<QAction*>(QStringLiteral("rotulo_atual_anterior"));
+            QVERIFY(a);
+            a->setChecked(false);
+            QVERIFY(v->displayCaption().isEmpty());
+            a->setChecked(true);
+            QCOMPARE(v->studyRank(), QStringLiteral("ANTERIOR 1"));
+            v->setCaption(keep);
+        }
 
         // Referências espaciais diferentes: sincronismo pelo deslocamento fixado ao comparar
         vps[0]->setIndex(7);

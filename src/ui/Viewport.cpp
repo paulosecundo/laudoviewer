@@ -1,4 +1,5 @@
 #include "Viewport.h"
+#include "core/HangingProtocol.h"
 #include <QPolygonF>
 #include <QGuiApplication>
 #include <QClipboard>
@@ -1149,22 +1150,35 @@ void Viewport::drawMagnifier(QPainter& p)
                QStringLiteral("%1×").arg(QLocale(QLocale::Portuguese, QLocale::Brazil).toString(f, 'f', 1)));
 }
 
+QString Viewport::studyRank() const
+{
+    if (!m_study || !m_rankProvider || !appSettings().showStudyRank)
+        return {};
+    return m_rankProvider(m_study);
+}
+
+QString Viewport::displayCaption() const
+{
+    return hanging::rankedCaption(studyRank(), m_study, m_caption);
+}
+
 void Viewport::drawCaption(QPainter& p)
 {
-    if (m_caption.isEmpty())
+    const QString caption = displayCaption();
+    if (caption.isEmpty())
         return;
     QFont f = font();
     f.setPointSizeF(10);
     f.setBold(true);
     p.setFont(f);
     const QFontMetrics fm(f);
-    const int w = fm.horizontalAdvance(m_caption) + 12;
+    const int w = fm.horizontalAdvance(caption) + 12;
     const QRect box(width() / 2 - w / 2, 28, w, fm.height() + 4);
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 170));
     p.drawRoundedRect(box, 4, 4);
-    p.setPen(m_caption.startsWith(QLatin1String("ANTERIOR")) ? QColor(120, 200, 255) : QColor(255, 170, 0));
-    p.drawText(box, Qt::AlignCenter, m_caption);
+    p.setPen(caption.startsWith(QLatin1String("ANTERIOR")) ? QColor(120, 200, 255) : QColor(255, 170, 0));
+    p.drawText(box, Qt::AlignCenter, caption);
 }
 
 static Vec3 letterVector(const QString& s)

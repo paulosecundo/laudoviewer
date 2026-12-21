@@ -75,6 +75,11 @@ public:
     void setDisplayDefaults(bool flipH, bool flipV, int alignH);
     void setCaption(const QString& caption) { m_caption = caption; update(); }
     QString caption() const { return m_caption; }
+    // Rótulo ATUAL / ANTERIOR n do exame do quadro (calculado pela janela entre os exames abertos)
+    void setStudyRankProvider(std::function<QString(const StudyPtr&)> f) { m_rankProvider = std::move(f); }
+    QString studyRank() const;
+    // Texto que aparece no topo do quadro (legenda do protocolo com o rótulo numerado)
+    QString displayCaption() const;
 
     // Ações de visualização
     void setWindow(double center, double width);
@@ -227,6 +232,7 @@ private:
     bool m_autoFlipH = false;
     int m_alignH = 0;
     QString m_caption;
+    std::function<QString(const StudyPtr&)> m_rankProvider;
 
     QImage m_rendered;
     bool m_dirty = true;

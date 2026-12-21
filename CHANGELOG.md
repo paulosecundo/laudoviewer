@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.0] — 2026-12-21
+
+- **ATUAL / ANTERIOR em cada quadro:** no topo de cada imagem aparece se ela é do exame atual ou de um anterior do
+  mesmo paciente: **ATUAL** para a data mais recente (ou a do dia), **ANTERIOR 1**, **ANTERIOR 2**, **ANTERIOR 3**...
+  para os mais antigos, com a data ao lado. Exames do mesmo dia recebem o mesmo rótulo e a numeração se refaz ao
+  abrir ou fechar exames. Vale também nas páginas de comparação e de mamografia ("ANTERIOR 1 · 05/06/2026 (há 6
+  meses)"). Pode ser desligado em *Visualizar › Rótulo ATUAL / ANTERIOR nos quadros*.
+
 ## [0.40.0] — 2026-12-21
 
 - **Copiar e colar medidas (`Ctrl+C` / `Ctrl+V`)** entre imagens do mesmo quadro e de outros quadros: a medida

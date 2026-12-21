@@ -31,6 +31,7 @@ struct AppSettings {
     bool smoothInterpolation = true;
     bool useGpu = true;                 // 3D na placa de vídeo (OpenGL), com volta automática para a CPU
     bool showOverlay = true;
+    bool showStudyRank = true;       // rótulo ATUAL / ANTERIOR n no topo de cada quadro
     int magnifierSize = 260;         // px
     double magnifierFactor = 2.5;
     bool toolbarText = false;

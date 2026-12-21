@@ -130,6 +130,36 @@ QString studyCaption(const StudyPtr& study, bool prior)
     return (prior ? QStringLiteral("ANTERIOR ") : QStringLiteral("ATUAL ")) + dicomutil::formatDate(study->studyDate);
 }
 
+QString studyRank(const StudyPtr& study, const std::vector<StudyPtr>& all)
+{
+    if (!study)
+        return {};
+    // datas distintas do paciente, da mais recente para a mais antiga (sem data = "" fica no fim)
+    std::vector<QString> dates{study->studyDate};
+    for (const StudyPtr& s : all)
+        if (s && s != study && s->studyUid != study->studyUid && samePatient(s, study))
+            dates.push_back(s->studyDate);
+    std::sort(dates.begin(), dates.end(), [](const QString& a, const QString& b) { return a > b; });
+    dates.erase(std::unique(dates.begin(), dates.end()), dates.end());
+    const auto it = std::find(dates.begin(), dates.end(), study->studyDate);
+    const int pos = int(it - dates.begin());
+    return pos == 0 ? QStringLiteral("ATUAL") : QStringLiteral("ANTERIOR %1").arg(pos);
+}
+
+QString rankedCaption(const QString& rank, const StudyPtr& study, const QString& caption)
+{
+    if (rank.isEmpty())
+        return caption;
+    if (caption.isEmpty()) {
+        const QString date = study ? dicomutil::formatDate(study->studyDate) : QString();
+        return date.isEmpty() ? rank : rank + QStringLiteral(" · ") + date;
+    }
+    for (const QString word : {QStringLiteral("ATUAL "), QStringLiteral("ANTERIOR ")})
+        if (caption.startsWith(word))
+            return rank + QStringLiteral(" · ") + caption.mid(word.size());
+    return caption;
+}
+
 QString intervalText(const QString& fromDate, const QString& toDate)
 {
     const QDate a = QDate::fromString(fromDate, QStringLiteral("yyyyMMdd")), b = QDate::fromString(toDate, QStringLiteral("yyyyMMdd"));

@@ -182,8 +182,14 @@ qualquer um à mão.
 Ao abrir só mamografia, o protocolo de 4 incidências é aplicado automaticamente. Se o exame anterior da mesma
 paciente também estiver aberto, as páginas 2 e 3 mostram CC e MLO lado a lado com o anterior.
 
+**Rótulo ATUAL / ANTERIOR em cada quadro:** no topo de toda imagem aparece de qual exame ela é, entre os abertos do
+mesmo paciente: **ATUAL** (data mais recente, ou a do dia) em laranja e **ANTERIOR 1**, **ANTERIOR 2**,
+**ANTERIOR 3**... (do mais novo para o mais antigo) em azul, seguidos da data ("ANTERIOR 1 · 05/06/2026"). Exames do
+mesmo dia têm o mesmo rótulo. A numeração se refaz ao abrir ou fechar exames. Liga e desliga em *Visualizar ›
+Rótulo ATUAL / ANTERIOR nos quadros* (fica gravado).
+
 Na comparação de TC/RM (`K`), o anterior abre na série mais parecida (mesmo plano, descrição e região), com a
-data e o intervalo na legenda ("ANTERIOR 05/06/2026 (há 6 meses)"):
+data e o intervalo na legenda ("ANTERIOR 1 · 05/06/2026 (há 6 meses)"):
 
 - **Anterior na biblioteca:** se nenhum anterior estiver aberto, o mais recente do mesmo paciente (pelo ID) que estiver
   no banco de exames é aberto sozinho e comparado.
