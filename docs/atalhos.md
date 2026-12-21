@@ -122,8 +122,11 @@ O botão de layout (grade na barra) abre uma grade de quadros: passe o mouse par
 ordem da lista; os que sobrarem ficam vazios para arrastar séries. Abaixo da grade há os layouts mais usados, que
 também podem receber atalho em *Arquivo › Atalhos de teclado*. `F` ou duplo clique maximiza um quadro.
 
-**Distribuição gravada por exame:** ao fechar o exame (ou o programa), a grade e a série/imagem de cada quadro ficam
-gravadas; reabrindo o mesmo exame, tudo volta como estava. O próximo exame abre na última grade usada.
+**Distribuição gravada por exame:** ao fechar o exame (ou o programa) ou abrir outro, ficam gravadas a grade, a
+série e a imagem de cada quadro, as reconstruções (plano, inclusive oblíquo, modo e espessura) e os quadros vazios.
+Reabrindo o mesmo exame, tudo volta como estava, conforme as séries são lidas. Um quadro que mostrava o exame anterior
+volta a mostrá-lo quando esse exame também for aberto. Mapas calculados (ADC, MPR curvo...) precisam ser refeitos:
+o quadro deles recebe outra série. Janela, zoom e rotação voltam ao padrão. O próximo exame abre na última grade usada.
 
 **Salvar a tela como protocolo de visualização:** `Ctrl+Alt+L` (*Layout › Salvar layout atual como protocolo...* ou
 *Protocolos › Salvar a tela como protocolo...*). Monte a tela num exame (grade, série de cada quadro, reconstruções
@@ -258,8 +261,10 @@ planos padrão.
 `Ctrl+Alt+A` (*Reconstrução › Alinhar TC de crânio*; botão **Alinhar**). Com uma TC de crânio volumétrica no quadro
 ativo, o programa procura o **plano médio sagital** pela simetria entre os lados (corrige a rotação no plano axial e a
 inclinação lateral) e a **inclinação anteroposterior** pelo eixo maior do conteúdo intracraniano, próximo da linha
-CA-CP. Abre axial, coronal e sagital já alinhados (na janela do MPR, se ela estiver ligada); a barra de status mostra
-os ângulos corrigidos e a simetria encontrada. O ajuste fino continua com a rotação dos planos do MPR. Em crânios
+CA-CP. O alinhamento é feito **no próprio quadro**, sem abrir o MPR nem mudar o layout: o axial vira axial alinhado, no
+mesmo nível, com a mesma janela e espessura (com um coronal ou sagital no quadro, alinha esse plano). Os outros quadros
+não mudam; para alinhar outro, clique nele e repita. A barra de status mostra os ângulos corrigidos e a simetria
+encontrada. `Shift+O` volta ao original e *Pivotar* (`Shift+B`) faz o ajuste fino à mão. Em crânios
 muito assimétricos (cirurgia, grande lesão) o resultado pode precisar de correção manual.
 
 ## RM: difusão e dinâmico
@@ -542,6 +547,10 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 Ao abrir um exame (pasta, CD, .zip ou arrastar), as imagens aparecem enquanto o exame ainda está sendo lido: as
 séries entram na lista conforme são encontradas e a barra de status mostra o progresso (com **Cancelar**). Cada
 miniatura mostra no canto o número de imagens da série.
+
+**Lista de estudos e séries:** cada passo da roda do mouse anda cerca de meia série, com movimento suave. As séries que
+estão nos quadros têm contorno na miniatura: **laranja** a do quadro ativo e **azul** as dos outros. A lista fica no
+mesmo ponto quando chegam séries novas ou se cria uma reconstrução.
 
 ## Banco de exames
 

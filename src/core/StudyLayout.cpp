@@ -33,11 +33,76 @@ void writeAll(const QJsonObject& root)
     f.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
     f.commit();
 }
+
+QJsonArray fromVec(const Vec3& v)
+{
+    return {v.x, v.y, v.z};
+}
+
+Vec3 toVec(const QJsonValue& v)
+{
+    const QJsonArray a = v.toArray();
+    return {a.at(0).toDouble(), a.at(1).toDouble(), a.at(2).toDouble()};
+}
+
+QJsonObject toJson(const Cell& c)
+{
+    QJsonObject o{{QStringLiteral("serie"), c.seriesUid},
+                  {QStringLiteral("descricao"), c.description},
+                  {QStringLiteral("imagem"), c.index}};
+    if (!c.studyUid.isEmpty())
+        o[QStringLiteral("exame")] = c.studyUid;
+    if (c.lost)
+        o[QStringLiteral("calculada")] = true;
+    if (c.reconPlane >= 0) {
+        QJsonObject r{{QStringLiteral("plano"), c.reconPlane},
+                      {QStringLiteral("modo"), c.reconMode},
+                      {QStringLiteral("espessura"), c.reconThickness}};
+        if (c.reconPlane == kObliquePlane) {
+            r[QStringLiteral("u")] = fromVec(c.u);
+            r[QStringLiteral("v")] = fromVec(c.v);
+            r[QStringLiteral("inverso")] = c.reverse;
+        }
+        o[QStringLiteral("reconstrucao")] = r;
+    }
+    if (c.flipH || c.flipV || c.alignH)
+        o[QStringLiteral("posicao")] = QJsonArray{c.flipH, c.flipV, c.alignH};
+    return o;
+}
+
+Cell cellFrom(const QJsonObject& o)
+{
+    Cell c;
+    c.seriesUid = o.value(QStringLiteral("serie")).toString();
+    c.description = o.value(QStringLiteral("descricao")).toString();
+    c.index = o.value(QStringLiteral("imagem")).toInt();
+    c.studyUid = o.value(QStringLiteral("exame")).toString();
+    c.lost = o.value(QStringLiteral("calculada")).toBool();
+    const QJsonObject r = o.value(QStringLiteral("reconstrucao")).toObject();
+    if (!r.isEmpty()) {
+        c.reconPlane = r.value(QStringLiteral("plano")).toInt(-1);
+        c.reconMode = std::clamp(r.value(QStringLiteral("modo")).toInt(), 0, 2);
+        c.reconThickness = std::max(0.0, r.value(QStringLiteral("espessura")).toDouble());
+        c.u = toVec(r.value(QStringLiteral("u")));
+        c.v = toVec(r.value(QStringLiteral("v")));
+        c.reverse = r.value(QStringLiteral("inverso")).toBool();
+        const bool oblique = c.reconPlane == kObliquePlane && c.u.length() > 0.5 && c.v.length() > 0.5;
+        if (!oblique && (c.reconPlane < 0 || c.reconPlane > 3))
+            c.reconPlane = -1;
+    }
+    const QJsonArray p = o.value(QStringLiteral("posicao")).toArray();
+    if (p.size() == 3) {
+        c.flipH = p.at(0).toBool();
+        c.flipV = p.at(1).toBool();
+        c.alignH = std::clamp(p.at(2).toInt(), -1, 1);
+    }
+    return c;
+}
 } // namespace
 
 bool Layout::isEmpty() const
 {
-    return std::none_of(cells.begin(), cells.end(), [](const Cell& c) { return !c.seriesUid.isEmpty(); });
+    return std::none_of(cells.begin(), cells.end(), [](const Cell& c) { return !c.seriesUid.isEmpty() && c.studyUid.isEmpty(); });
 }
 
 QString storagePath()
@@ -52,9 +117,7 @@ void save(const Layout& layout)
     QJsonObject root = readAll();
     QJsonArray cells;
     for (const Cell& c : layout.cells)
-        cells.append(QJsonObject{{QStringLiteral("serie"), c.seriesUid},
-                                 {QStringLiteral("descricao"), c.description},
-                                 {QStringLiteral("imagem"), c.index}});
+        cells.append(toJson(c));
     root[layout.studyUid] = QJsonObject{{QStringLiteral("linhas"), layout.rows},
                                         {QStringLiteral("colunas"), layout.cols},
                                         {QStringLiteral("ativo"), layout.active},
@@ -81,11 +144,8 @@ bool load(const QString& studyUid, Layout* out)
     l.rows = std::clamp(o.value(QStringLiteral("linhas")).toInt(1), 1, 6);
     l.cols = std::clamp(o.value(QStringLiteral("colunas")).toInt(1), 1, 8);
     l.active = o.value(QStringLiteral("ativo")).toInt();
-    for (const QJsonValue& v : o.value(QStringLiteral("quadros")).toArray()) {
-        const QJsonObject c = v.toObject();
-        l.cells.push_back({c.value(QStringLiteral("serie")).toString(), c.value(QStringLiteral("descricao")).toString(),
-                           c.value(QStringLiteral("imagem")).toInt()});
-    }
+    for (const QJsonValue& v : o.value(QStringLiteral("quadros")).toArray())
+        l.cells.push_back(cellFrom(v.toObject()));
     l.cells.resize(size_t(l.rows * l.cols));
     if (l.isEmpty())
         return false;
@@ -119,15 +179,15 @@ bool lastGrid(int* rows, int* cols)
     return true;
 }
 
-std::vector<SeriesPtr> resolve(const Layout& layout, const StudyInfo& study)
+std::vector<SeriesPtr> resolve(const Layout& layout, const StudyInfo& study, bool exactOnly)
 {
     std::vector<SeriesPtr> out(layout.cells.size());
     std::vector<bool> used(study.series.size(), false);
     // 1º pelo UID; depois, pela descrição, para os que faltaram
-    for (int pass = 0; pass < 2; ++pass)
+    for (int pass = 0; pass < (exactOnly ? 1 : 2); ++pass)
         for (size_t i = 0; i < layout.cells.size(); ++i) {
             const Cell& c = layout.cells[i];
-            if (out[i] || c.seriesUid.isEmpty())
+            if (out[i] || c.seriesUid.isEmpty() || layout.owner(c) != study.studyUid)
                 continue;
             for (size_t k = 0; k < study.series.size(); ++k) {
                 const SeriesPtr& s = study.series[k];

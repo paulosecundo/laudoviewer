@@ -11,6 +11,9 @@
 #include <QTextLayout>
 #include <algorithm>
 #include <QMimeData>
+#include <QPropertyAnimation>
+#include <QScrollBar>
+#include <QWheelEvent>
 #include <QPixmap>
 #include <QPointer>
 #include <QtConcurrent/QtConcurrentRun>
@@ -18,6 +21,10 @@
 static const char* kSeriesMime = "application/x-laudoviewer-series";
 static const int kThumb = 160;      // resolução da miniatura gerada
 static const int kMaxThumbSide = 150;
+
+static const int kUidRole = Qt::UserRole;            // série
+static const int kStudyRole = Qt::UserRole + 2;     // exame (linha do paciente)
+static const int kMarkRole = Qt::UserRole + 3;      // 1 = em algum quadro, 2 = no quadro ativo
 
 namespace {
 // Item de série: descrição em cima (até 2 linhas) e a imagem de referência embaixo, na largura do painel
@@ -82,6 +89,13 @@ public:
         p->fillRect(img, Qt::black);
         if (!opt.icon.isNull())
             opt.icon.paint(p, img, Qt::AlignCenter);
+        // Série que está na tela: contorno (laranja no quadro ativo), para não se perder numa lista longa
+        const int mark = idx.data(kMarkRole).toInt();
+        if (mark > 0) {
+            p->setPen(QPen(mark == 2 ? QColor(255, 170, 0) : QColor(90, 160, 230), 3));
+            p->setBrush(Qt::NoBrush);
+            p->drawRect(img.adjusted(1, 1, -2, -2));
+        }
         // Número de imagens da série no canto inferior direito da miniatura
         const int count = idx.data(Qt::UserRole + 1).toInt();
         if (count > 0) {
@@ -112,6 +126,12 @@ SeriesBrowser::SeriesBrowser(QWidget* parent) : QTreeWidget(parent)
     setItemDelegate(new SeriesDelegate(this));
     setMouseTracking(true);
     setUniformRowHeights(false);
+    // Por pixel: no modo padrão (por item) cada passo da roda pulava três séries inteiras
+    setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    verticalScrollBar()->setSingleStep(30);
+    m_scroll = new QPropertyAnimation(verticalScrollBar(), "value", this);
+    m_scroll->setDuration(140);
+    m_scroll->setEasingCurve(QEasingCurve::OutCubic);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setDragEnabled(true);
     setDragDropMode(QAbstractItemView::DragOnly);
@@ -128,6 +148,23 @@ SeriesBrowser::SeriesBrowser(QWidget* parent) : QTreeWidget(parent)
 void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
 {
     using namespace dicomutil;
+    // A lista é refeita quando chegam séries ou se cria uma reconstrução: continua no mesmo ponto, com a mesma seleção
+    // e os mesmos exames recolhidos
+    m_scroll->stop();
+    const int oldValue = verticalScrollBar()->value();
+    QString anchor, selected = currentItem() ? currentItem()->data(0, kUidRole).toString() : QString();
+    int anchorTop = 0;
+    if (oldValue > 0)
+        for (QTreeWidgetItem* it = itemAt(2, 0); it; it = itemBelow(it)) {
+            anchor = it->data(0, kUidRole).toString();
+            anchorTop = visualItemRect(it).top();
+            if (!anchor.isEmpty())
+                break;
+        }
+    QSet<QString> collapsed;
+    for (int i = 0; i < topLevelItemCount(); ++i)
+        if (!topLevelItem(i)->isExpanded())
+            collapsed.insert(topLevelItem(i)->data(0, kStudyRole).toString());
     clear();
     m_items.clear();
     std::vector<SeriesPtr> pending;
@@ -140,6 +177,7 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
                                    formatDate(st->studyDate), st->modalities.join(QLatin1Char('/')),
                                    st->studyDescription));
         sitem->setFlags(Qt::ItemIsEnabled);
+        sitem->setData(0, kStudyRole, st->studyUid);
         QFont f = sitem->font(0);
         f.setBold(true);
         sitem->setFont(0, f);
@@ -155,6 +193,7 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
                                   .arg(s->images.size()));
             it->setData(0, Qt::UserRole, s->seriesUid);
             it->setData(0, Qt::UserRole + 1, int(s->images.size()));
+            it->setData(0, kMarkRole, markOf(s->seriesUid));
             it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
             if (m_icons.contains(s->seriesUid))
                 it->setIcon(0, m_icons.value(s->seriesUid));
@@ -162,7 +201,14 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
                 pending.push_back(s);
             m_items.insert(s->seriesUid, it);
         }
-        sitem->setExpanded(true);
+        sitem->setExpanded(!collapsed.contains(st->studyUid));
+    }
+    if (QTreeWidgetItem* it = m_items.value(selected))
+        setCurrentItem(it);
+    if (oldValue > 0) {
+        doItemsLayout();
+        QTreeWidgetItem* it = m_items.value(anchor);
+        verticalScrollBar()->setValue(it ? verticalScrollBar()->value() + visualItemRect(it).top() - anchorTop : oldValue);
     }
     generateThumbnails(pending);
 }
@@ -171,6 +217,49 @@ void SeriesBrowser::resizeEvent(QResizeEvent* e)
 {
     QTreeWidget::resizeEvent(e);
     scheduleDelayedItemsLayout();   // a altura das séries acompanha a largura do painel
+}
+
+int SeriesBrowser::wheelStep() const
+{
+    // altura de uma série na largura atual do painel (miniatura e descrição) dividida por dois
+    const int side = std::clamp(viewport()->width() - indentation() - 12, 40, kMaxThumbSide);
+    return std::max(40, (side + 2 * fontMetrics().lineSpacing()) / 2);
+}
+
+void SeriesBrowser::wheelEvent(QWheelEvent* e)
+{
+    QScrollBar* bar = verticalScrollBar();
+    if (!e->pixelDelta().isNull() && e->phase() != Qt::NoScrollPhase) {   // touchpad: acompanha o dedo
+        m_scroll->stop();
+        bar->setValue(bar->value() - e->pixelDelta().y());
+        e->accept();
+        return;
+    }
+    if (e->angleDelta().y() == 0) {
+        e->ignore();
+        return;
+    }
+    const int from = m_scroll->state() == QAbstractAnimation::Running ? m_scroll->endValue().toInt() : bar->value();
+    const double move = -e->angleDelta().y() / 120.0 * wheelStep() + m_wheelRest;
+    const int whole = int(move);
+    m_wheelRest = move - whole;
+    const int target = std::clamp(from + whole, bar->minimum(), bar->maximum());
+    m_scroll->stop();
+    m_scroll->setStartValue(bar->value());
+    m_scroll->setEndValue(target);
+    m_scroll->start();
+    e->accept();
+}
+
+void SeriesBrowser::setShownSeries(const QSet<QString>& shown, const QString& active)
+{
+    if (shown == m_shown && active == m_activeUid)
+        return;
+    m_shown = shown;
+    m_activeUid = active;
+    for (auto it = m_items.cbegin(); it != m_items.cend(); ++it)
+        if (it.value()->data(0, kMarkRole).toInt() != markOf(it.key()))
+            it.value()->setData(0, kMarkRole, markOf(it.key()));
 }
 
 void SeriesBrowser::generateThumbnails(const std::vector<SeriesPtr>& series)

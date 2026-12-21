@@ -73,6 +73,9 @@ public:
 
     // Padrões do hanging protocol (restaurados com R)
     void setDisplayDefaults(bool flipH, bool flipV, int alignH);
+    bool defaultFlipH() const { return m_defFlipH; }
+    bool defaultFlipV() const { return m_defFlipV; }
+    int defaultAlignH() const { return m_alignH; }
     void setCaption(const QString& caption) { m_caption = caption; update(); }
     QString caption() const { return m_caption; }
     // Rótulo ATUAL / ANTERIOR n do exame do quadro (calculado pela janela entre os exames abertos)

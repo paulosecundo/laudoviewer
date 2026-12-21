@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.42.0] — 2026-12-21
+
+- **Lista de estudos e séries mais fácil de percorrer:** cada passo da roda anda cerca de meia série, com movimento
+  suave (antes pulava três séries inteiras). As séries que estão nos quadros têm contorno na miniatura: laranja a do
+  quadro ativo, azul as dos outros. A lista não volta mais ao topo quando chegam séries ou se cria uma reconstrução.
+- **Alinhar TC de crânio no próprio quadro:** não abre mais a janela do MPR nem muda o layout. Alinha o plano que está
+  no quadro ativo (axial, coronal ou sagital), no mesmo nível, com a mesma janela e espessura.
+- **Distribuição dos quadros ao reabrir o exame, corrigida:** em exames com muitas séries, a distribuição gravada podia
+  ser descartada porque as séries dela ainda não tinham sido lidas, ou voltar com outra série de mesma descrição. Agora
+  cada série entra no seu quadro conforme é lida. Também voltam as reconstruções (plano, oblíquo, modo e espessura), os
+  quadros vazios, as sequências separadas à mão e o exame anterior ao lado (quando for aberto). A distribuição também é
+  gravada ao abrir outro exame.
+
 ## [0.41.0] — 2026-12-21
 
 - **ATUAL / ANTERIOR em cada quadro:** no topo de cada imagem aparece se ela é do exame atual ou de um anterior do

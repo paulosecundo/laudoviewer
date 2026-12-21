@@ -58,6 +58,8 @@
 #include "core/Mpr.h"
 #include <QMenu>
 #include <QTreeWidget>
+#include <QScrollBar>
+#include <QWheelEvent>
 
 class InterfaceTest : public QObject {
     Q_OBJECT
@@ -633,6 +635,223 @@ private slots:
         QVERIFY(v);
         QVERIFY(!v->autoOriented());
         QCOMPARE(v->rotation(), 0);
+    }
+
+    // Exame com muitas séries de mesma descrição, para a lista e para a distribuição gravada
+    bool writeLongStudy(const QString& folder, const QByteArray& studyUid, const QByteArray& date, int series)
+    {
+        QDir().mkpath(folder);
+        for (int k = 0; k < series; ++k)
+            for (int i = 0; i < 12; ++i) {
+                TestImage t;
+                t.modality = "CT";
+                t.patientId = "LONGO";
+                t.patientName = "LONGO^TESTE";
+                t.studyDate = date;
+                t.studyUid = studyUid;
+                t.seriesUid = studyUid + "." + QByteArray::number(k + 1);
+                t.frameOfRef = studyUid + ".99";
+                t.description = "Axial";
+                t.instanceNumber = i + 1;
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                t.position = "0\\0\\" + QByteArray::number(100 - i * 3);
+                t.pixelSpacing = "1\\1";
+                t.pixel = [i, k](int x, int y) { return Uint16(x * 10 + y * 3 + i * 20 + k); };
+                if (!writeTestImage(folder + QStringLiteral("/s%1_%2.dcm").arg(k, 2, 10, QLatin1Char('0')).arg(i, 2, 10, QLatin1Char('0')), t))
+                    return false;
+            }
+        return true;
+    }
+
+    void seriesListScroll()
+    {
+        QTemporaryDir dir;
+        QVERIFY(writeLongStudy(dir.path(), "1.2.826.0.1.99.71", "20261201", 14));
+        MainWindow w;
+        w.resize(1000, 700);
+        w.setLayoutGrid(1, 2);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(loaded.wait(20000));
+        SeriesBrowser* list = w.seriesBrowser();
+        QTreeWidgetItem* study = list->topLevelItem(0);
+        QCOMPARE(study->childCount(), 14);
+        QScrollBar* bar = list->verticalScrollBar();
+        QTRY_VERIFY(bar->isVisible() && bar->maximum() > 0);
+        QTest::qWait(300);   // a barra de rolagem estreita o painel e as miniaturas
+        const int itemHeight = list->visualItemRect(study->child(1)).height();
+        QVERIFY(itemHeight > 60 && bar->maximum() > 5 * itemHeight);
+        auto wheel = [&](int delta) {
+            const QPointF c = list->viewport()->rect().center();
+            QWheelEvent e(c, list->viewport()->mapToGlobal(c), QPoint(), QPoint(0, delta), Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+            QApplication::sendEvent(list->viewport(), &e);
+        };
+        // um passo da roda anda menos que uma série (antes: três séries)
+        wheel(-120);
+        QTRY_COMPARE(bar->value(), list->wheelStep());
+        QVERIFY2(bar->value() >= itemHeight / 4 && bar->value() <= itemHeight * 3 / 4, qPrintable(QString::number(bar->value())));
+        // passos seguidos se somam, mesmo com a animação em andamento
+        wheel(-120);
+        wheel(-120);
+        wheel(-120);
+        QTRY_COMPARE(bar->value(), 4 * list->wheelStep());
+        // rodas de alta resolução: 8 passos de 15 = um passo inteiro
+        for (int i = 0; i < 8; ++i)
+            wheel(15);
+        QTRY_VERIFY(std::abs(bar->value() - 3 * list->wheelStep()) <= 1);
+
+        // a lista refeita (série nova, reconstrução) continua no mesmo ponto
+        QTest::qWait(200);
+        const int before = bar->value();
+        list->setStudies(w.studies());
+        QCOMPARE(bar->value(), before);
+        list->topLevelItem(0)->setExpanded(false);
+        list->setStudies(w.studies());
+        QVERIFY(!list->topLevelItem(0)->isExpanded());
+        list->topLevelItem(0)->setExpanded(true);
+
+        // séries que estão nos quadros: destacadas (2 = quadro ativo)
+        auto mark = [&](int k) { return list->topLevelItem(0)->child(k)->data(0, Qt::UserRole + 3).toInt(); };
+        w.visibleViewports()[1]->setSeries(w.studies().front(), w.studies().front()->series[5]);
+        QTRY_COMPARE(mark(5), 1);
+        QTRY_COMPARE(mark(0), 2);
+        QCOMPARE(mark(3), 0);
+        QTest::mouseClick(w.visibleViewports()[1], Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        QTRY_COMPARE(mark(5), 2);
+        QTRY_COMPARE(mark(0), 1);
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_LISTA");
+        if (!shot.isEmpty()) {
+            QTest::qWait(600);
+            w.grab().save(shot);
+        }
+    }
+
+    // Fechar e reabrir: mesmas séries, imagens, reconstruções, quadros vazios e o anterior ao lado, com o exame lido em partes
+    void restoreLayoutWhileLoading()
+    {
+        QTemporaryDir dir, oldDir;
+        const QByteArray uid = "1.2.826.0.1.99.72", oldUid = "1.2.826.0.1.99.73";
+        QVERIFY(writeLongStudy(dir.path(), uid, "20261201", 14));
+        QVERIFY(writeLongStudy(oldDir.path(), oldUid, "20250101", 1));
+        const bool autoProtocol = appSettings().autoViewProtocol;
+        appSettings().autoViewProtocol = false;
+        const QString s13 = QString::fromLatin1(uid + ".13"), s14 = QString::fromLatin1(uid + ".14"), s3 = QString::fromLatin1(uid + ".3");
+        auto load = [](MainWindow& w, const QString& folder) {
+            QSignalSpy loaded(&w, &MainWindow::loadFinished);
+            w.loadPaths({folder});
+            return loaded.wait(20000);
+        };
+        auto seriesOf = [](const StudyPtr& st, const QString& u) {
+            for (const SeriesPtr& s : st->series)
+                if (s->seriesUid == u)
+                    return s;
+            return SeriesPtr();
+        };
+        auto check = [&](MainWindow& w, bool priorOpen) {
+            QCOMPARE(w.layoutRows(), 2);
+            QCOMPARE(w.layoutCols(), 3);
+            const auto v = w.visibleViewports();
+            QVERIFY(v[0]->series() && v[1]->series() && v[3]->series() && v[4]->series());
+            QCOMPARE(v[0]->series()->seriesUid, s14);   // última série lida, com a mesma descrição de todas
+            QCOMPARE(v[0]->index(), 7);
+            QVERIFY(!v[2]->series());                   // vazio continua vazio
+            QCOMPARE(v[3]->series()->seriesUid, s3);
+            QCOMPARE(v[3]->index(), 2);
+            mpr::Spec spec;
+            QTRY_VERIFY(mpr::parseSeries(v[1]->series(), &spec));   // coronal MIP 6 mm da série 13
+            QCOMPARE(mpr::volume(spec.volumeId)->source->seriesUid, s13);
+            QCOMPARE(int(spec.plane), int(mpr::Plane::Coronal));
+            QCOMPARE(int(spec.mode), int(mpr::Mode::Mip));
+            QCOMPARE(spec.thickness, 6.0);
+            QCOMPARE(v[1]->index(), 11);
+            QTRY_VERIFY(mpr::parseSeries(v[4]->series(), &spec));   // oblíquo da série 3 (outro volume)
+            QCOMPARE(mpr::volume(spec.volumeId)->source->seriesUid, s3);
+            QVERIFY(mpr::isOblique(spec.plane));
+            Vec3 a, b, step;
+            QVERIFY(mpr::planeAxes(spec.plane, &a, &b, &step));
+            QVERIFY(a.dot(Vec3(std::cos(0.3), std::sin(0.3), 0)) > 0.9999);
+            QVERIFY(step.z < -0.9999);
+            QCOMPARE(v[4]->index(), 4);
+            QCOMPARE(bool(v[5]->series()), priorOpen);
+            if (priorOpen) {
+                QCOMPARE(v[5]->study()->studyUid, QString::fromLatin1(oldUid));
+                QCOMPARE(v[5]->index(), 9);
+            }
+            QCOMPARE(w.activeViewport(), v[3]);
+        };
+        {
+            MainWindow w;
+            w.resize(1200, 800);
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            QVERIFY(load(w, dir.path()));
+            QVERIFY(load(w, oldDir.path()));
+            QCOMPARE(int(w.studies().size()), 2);
+            w.setSync(false);
+            w.setLayoutGrid(2, 3);
+            const StudyPtr st = w.studies()[0], old = w.studies()[1];
+            const auto v = w.visibleViewports();
+            v[0]->setSeries(st, seriesOf(st, s14), 7);
+            v[3]->setSeries(st, seriesOf(st, s3), 2);
+            v[2]->setSeries(nullptr, nullptr);
+            v[5]->setSeries(old, old->series[0], 9);
+            const int vol13 = mpr::registerVolume(mpr::buildVolume(seriesOf(st, s13)));
+            v[1]->setSeries(st, mpr::makeSeries(vol13, mpr::Plane::Coronal, mpr::Mode::Mip, 6), 11);
+            const int vol3 = mpr::registerVolume(mpr::buildVolume(seriesOf(st, s3)));
+            const mpr::Plane ob = mpr::registerPlane(Vec3(std::cos(0.3), std::sin(0.3), 0), Vec3(-std::sin(0.3), std::cos(0.3), 0), true);
+            v[4]->setSeries(st, mpr::makeSeries(vol3, ob, mpr::Mode::Average, 0), 4);
+            QTest::mouseClick(v[3], Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+            check(w, true);
+            if (QTest::currentTestFailed())
+                return;
+            w.closeAllStudies();
+            QVERIFY(w.studies().empty());
+
+            // reabre na mesma janela, com a leitura em partes
+            w.setLayoutGrid(1, 1);
+            MainWindow::setPartialInterval(0);
+            QSignalSpy partial(&w, &MainWindow::partialLoaded);
+            const bool ok = load(w, dir.path());
+            MainWindow::setPartialInterval(400);
+            QVERIFY(ok);
+            QVERIFY(partial.count() >= 1);
+            check(w, false);
+            if (QTest::currentTestFailed())
+                return;
+            QVERIFY(load(w, oldDir.path()));   // o anterior aberto depois volta ao quadro dele
+            check(w, true);
+            if (QTest::currentTestFailed())
+                return;
+            w.close();
+        }
+        {   // outro início do programa
+            MainWindow w;
+            w.resize(1200, 800);
+            w.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&w));
+            QVERIFY(load(w, dir.path()));
+            check(w, false);
+            if (QTest::currentTestFailed())
+                return;
+            // só reconstruções na tela também ficam gravadas
+            w.setLayoutGrid(1, 1);
+            const StudyPtr st = w.studies()[0];
+            const int vol = mpr::registerVolume(mpr::buildVolume(seriesOf(st, s13)));
+            w.visibleViewports()[0]->setSeries(st, mpr::makeSeries(vol, mpr::Plane::Sagittal, mpr::Mode::Average, 0), 5);
+            QVERIFY(w.closeStudy());
+            QVERIFY(load(w, dir.path()));
+            QCOMPARE(w.visibleViewports().size(), 1);
+            mpr::Spec spec;
+            QTRY_VERIFY(mpr::parseSeries(w.visibleViewports()[0]->series(), &spec));
+            QCOMPARE(int(spec.plane), int(mpr::Plane::Sagittal));
+            QCOMPARE(w.visibleViewports()[0]->index(), 5);
+            w.closeAllStudies();
+        }
+        appSettings().autoViewProtocol = autoProtocol;
+        QSettings().remove(QStringLiteral("ultimoLayout"));
     }
 
     void closeStudyAndLayouts()

@@ -767,31 +767,66 @@ private slots:
             QVERIFY(writeTestImage(dir.filePath(QStringLiteral("h%1.dcm").arg(i)), t));
         }
         appSettings().autoViewProtocol = false;
-        appSettings().mprSeparateWindow = false;
+        appSettings().mprSeparateWindow = true;   // mesmo assim não abre a janela do MPR
         MainWindow w;
         w.resize(1200, 600);
-        w.setLayoutGrid(1, 1);
+        w.setLayoutGrid(1, 2);
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         QSignalSpy spy(&w, &MainWindow::loadFinished);
         w.loadPaths({dir.path()});
         QVERIFY(spy.wait(20000));
+        const auto vps = w.visibleViewports();
+        QCOMPARE(vps.size(), 2);
+        const StudyPtr st = w.studies().front();
+        const SeriesPtr src = st->series.front();
+        vps[1]->setSeries(st, src, 5);
+        w.setTool(Tool::WindowLevel);
+        w.setSync(false);
+        vps[0]->setIndex(20);
+        vps[0]->setWindow(35, 90);
+        const double z = vps[0]->currentRef()->position.z;
+        const int windows = MainWindow::windows().size();
         auto* act = w.findChild<QAction*>(QStringLiteral("alinhar_cranio"));
         QVERIFY(act);
         QSignalSpy done(&w, &MainWindow::headAligned);
         act->trigger();
         QVERIFY(done.wait(30000));
         QVERIFY2(done.at(0).at(0).toBool(), qPrintable(done.at(0).at(1).toString()));
-        const auto vps = w.visibleViewports();
-        QCOMPARE(vps.size(), 3);
+        // no próprio quadro: nem janela nova, nem outro layout, nem outra ferramenta; o quadro ao lado não muda
+        QCOMPARE(MainWindow::windows().size(), windows);
+        QCOMPARE(w.visibleViewports().size(), 2);
+        QCOMPARE(w.activeViewport(), vps[0]);
+        QCOMPARE(w.buttonTool(Qt::LeftButton), Tool::WindowLevel);
+        QCOMPARE(vps[1]->series(), src);
+        QCOMPARE(vps[1]->index(), 5);
         mpr::Spec spec;
         QVERIFY(mpr::parseSeries(vps[0]->series(), &spec));
         QVERIFY(mpr::isOblique(spec.plane));
         Vec3 u, v;
         QVERIFY(mpr::planeAxes(spec.plane, &u, &v));
-        // axial alinhado: direita da imagem = esquerda do crânio
+        // axial alinhado: direita da imagem = esquerda do crânio, baixo = posterior
         QVERIFY2(u.dot(ph.ax) > 0.99, qPrintable(QString::number(u.dot(ph.ax))));
-        appSettings().mprSeparateWindow = true;
+        QVERIFY(v.dot(ph.ay) > 0.98);
+        QCOMPARE(vps[0]->windowCenter(), 35.0);
+        // mesmo nível: o plano novo cruza o eixo do crânio perto do corte que estava na tela
+        const Vec3 n = u.cross(v);
+        const Vec3 o = vps[0]->currentRef()->position;
+        const double t = (o - ph.c).dot(n);
+        QVERIFY2(std::abs((ph.c + n * t).z - z) < 6, qPrintable(QString::number((ph.c + n * t).z) + " / " + QString::number(z)));
+
+        // quadro com o coronal: vira coronal alinhado, com a mesma espessura
+        vps[1]->setSeries(st, mpr::makeSeries(spec.volumeId, mpr::Plane::Coronal, mpr::Mode::Average, 5), 40);
+        QTest::mouseClick(vps[1], Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        QSignalSpy again(&w, &MainWindow::headAligned);
+        act->trigger();
+        QTRY_COMPARE_WITH_TIMEOUT(again.count(), 1, 30000);
+        QVERIFY(again.at(0).at(0).toBool());
+        QVERIFY(mpr::parseSeries(vps[1]->series(), &spec));
+        QCOMPARE(spec.thickness, 5.0);
+        QVERIFY(mpr::planeAxes(spec.plane, &u, &v));
+        QVERIFY(u.dot(ph.ax) > 0.99);
+        QVERIFY(v.dot(ph.az) < -0.98);
     }
 
     // Rolagem sincronizada sem travar: cada quadro pré-carrega a própria série e os que acompanham leem em segundo

@@ -776,22 +776,57 @@ void MainWindow::alignHeadCt()
         emit headAligned(false, QStringLiteral("Nenhuma série aberta."));
         return;
     }
-    SeriesPtr src = m_active->series();
+    const SeriesPtr shown = m_active->series();
+    SeriesPtr src = shown;
+    // plano, modo e espessura do quadro são mantidos: axial vira axial alinhado, coronal vira coronal alinhado...
+    mpr::Mode mode = mpr::Mode::Average;
+    double thickness = 0;
     mpr::Spec spec;
-    if (mpr::parseSeries(src, &spec)) {
+    if (mpr::parseSeries(shown, &spec)) {
         const VolumePtr vol = mpr::volume(spec.volumeId);
         if (!vol)
             return;
         src = vol->source;
+        mode = spec.mode;
+        thickness = spec.thickness;
     }
-    const StudyPtr study = m_active->study();
-    const double c = m_active->windowCenter(), w = m_active->windowWidth();
-    const bool hasWindow = m_active->currentImage() != nullptr;
+    const int kind = shown->hasOrientation ? orient::dominantPlane(shown->rowDir, shown->colDir) : 0;
+    QPointer<Viewport> target(m_active);
     statusBar()->showMessage(QStringLiteral("Alinhando a TC de crânio..."));
-    withVolume(src, [this, study, src, c, w, hasWindow](int id) {
+    withVolume(src, [=](int id) {
         const VolumePtr vol = mpr::volume(id);
         if (!vol) {
             emit headAligned(false, QStringLiteral("Não foi possível montar o volume."));
+            return;
+        }
+        auto apply = [=](const headalign::Result& r) {
+            if (!target || target->series() != shown) {   // o quadro mudou durante o cálculo
+                emit headAligned(false, QStringLiteral("A série do quadro mudou durante o alinhamento."));
+                return;
+            }
+            // axial: direita da imagem = esquerda do paciente, baixo = posterior, da cabeça para os pés
+            // coronal: baixo = pés, de anterior para posterior; sagital: direita = posterior, da direita para a esquerda
+            const mpr::Plane plane = kind == 1   ? mpr::registerPlane(r.left, r.superior * -1, false)
+                                     : kind == 2 ? mpr::registerPlane(r.posterior, r.superior * -1, true)
+                                                 : mpr::registerPlane(r.left, r.posterior, true);
+            const Vec3 normal = kind == 1 ? r.posterior : kind == 2 ? r.left : r.superior;
+            // mesmo nível: onde o eixo do crânio cruza o corte que estava na tela
+            Vec3 level = r.center, origin, n;
+            if (target->planeInfo(origin, n) && std::abs(normal.dot(n)) > 0.3)
+                level = r.center + normal * ((origin - r.center).dot(n) / normal.dot(n));
+            replaceSeries(target, mpr::makeSeries(id, plane, mode, thickness));
+            target->scrollToPosition(level);
+            rebuildLinks();
+            QLocale br(QLocale::Portuguese, QLocale::Brazil);
+            statusBar()->showMessage(
+                QStringLiteral("Crânio alinhado no quadro: rotação axial %1°, inclinação lateral %2°, inclinação "
+                               "anteroposterior %3° (simetria %4%). Shift+O volta ao original; Shift+B ajusta à mão.")
+                    .arg(br.toString(r.yawDeg, 'f', 1), br.toString(r.rollDeg, 'f', 1), br.toString(r.pitchDeg, 'f', 1),
+                         br.toString(r.symmetry * 100, 'f', 0)), 12000);
+            emit headAligned(true, {});
+        };
+        if (m_headAlign.contains(id)) {   // outro quadro da mesma série: já calculado
+            apply(m_headAlign.value(id));
             return;
         }
         QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -805,46 +840,11 @@ void MainWindow::alignHeadCt()
                 emit headAligned(false, r.error);
                 return;
             }
-            MainWindow* target = appSettings().mprSeparateWindow && !m_isMprWindow ? ensureMprWindow() : this;
-            target->showAlignedPlanes(study, src, id, c, w, hasWindow, r.left, r.posterior, r.superior, r.center);
-            if (target != this) {
-                m_browser->setStudies(m_studies);
-                target->raise();
-                target->activateWindow();
-            }
-            QLocale br(QLocale::Portuguese, QLocale::Brazil);
-            const QString msg = QStringLiteral("Crânio alinhado: rotação axial %1°, inclinação lateral %2°, inclinação anteroposterior "
-                                               "%3° (simetria %4%). Ajuste fino: rotação do MPR.")
-                                    .arg(br.toString(r.yawDeg, 'f', 1), br.toString(r.rollDeg, 'f', 1), br.toString(r.pitchDeg, 'f', 1),
-                                         br.toString(r.symmetry * 100, 'f', 0));
-            statusBar()->showMessage(msg, 12000);
-            target->statusBar()->showMessage(msg, 12000);
-            emit headAligned(true, {});
+            m_headAlign.insert(id, r);
+            apply(r);
         });
         watcher->setFuture(QtConcurrent::run([vol]() { return headalign::align(*vol); }));
     });
-}
-
-void MainWindow::showAlignedPlanes(const StudyPtr& study, const SeriesPtr& src, int id, double c, double w, bool hasWindow,
-                                   const Vec3& left, const Vec3& posterior, const Vec3& superior, const Vec3& center)
-{
-    showMpr(study, src, id, c, w, hasWindow);
-    // axial: direita da imagem = esquerda do paciente, baixo = posterior, da cabeça para os pés
-    // coronal: baixo = pés, de anterior para posterior; sagital: direita da imagem = posterior, da direita para a esquerda
-    const mpr::Plane planes[3] = {mpr::registerPlane(left, posterior, true), mpr::registerPlane(left, superior * -1, false),
-                                  mpr::registerPlane(posterior, superior * -1, true)};
-    const auto vps = visibleViewports();
-    m_syncing = true;
-    for (int i = 0; i < 3 && i < vps.size(); ++i) {
-        Viewport* v = vps[i];
-        const double wc = v->windowCenter(), ww = v->windowWidth();
-        v->setSeries(study, mpr::makeSeries(id, planes[i], mpr::Mode::Average, 0), 0);
-        v->scrollToPosition(center);
-        v->setWindow(wc, ww);
-        v->setCrosshair(center);
-    }
-    m_syncing = false;
-    updateReferenceLines(id);
 }
 
 MainWindow* MainWindow::ensureMprWindow()
@@ -3251,6 +3251,7 @@ void MainWindow::setActive(Viewport* v)
         x->setActive(x == v);
     for (Viewport* x : m_viewports)
         x->update(); // cor da linha de referência muda
+    updateBrowserMarks();
     updateReconControls();
 }
 
@@ -3491,8 +3492,31 @@ bool MainWindow::eventFilter(QObject* o, QEvent* e)
     return QMainWindow::eventFilter(o, e);
 }
 
+void MainWindow::updateBrowserMarks()
+{
+    if (m_marksQueued)
+        return;
+    m_marksQueued = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_marksQueued = false;
+        auto uidOf = [](const Viewport* v) {   // reconstrução: a série de origem
+            mpr::Spec spec;
+            if (v && mpr::parseSeries(v->series(), &spec))
+                if (const VolumePtr vol = mpr::volume(spec.volumeId))
+                    return vol->source->seriesUid;
+            return v && v->series() ? v->series()->seriesUid : QString();
+        };
+        QSet<QString> shown;
+        for (const Viewport* v : visibleViewports())
+            if (v->series())
+                shown.insert(uidOf(v));
+        m_browser->setShownSeries(shown, uidOf(m_active));
+    });
+}
+
 void MainWindow::onImageChanged(Viewport* v)
 {
+    updateBrowserMarks();
     if (v == m_active && m_reconBar && m_reconSeries != v->series().get()) {
         m_reconSeries = v->series().get();   // série nova no quadro ativo: atualiza a barra de reconstrução
         updateReconControls();
@@ -3634,6 +3658,7 @@ void MainWindow::loadPaths(const QStringList& paths)
 {
     if (m_loading || paths.isEmpty())
         return;
+    saveStudyLayouts();   // o exame novo ocupa os quadros: grava antes como estão os que já estão abertos
     m_loading = true;
     m_partialShown = false;
     statusBar()->showMessage(QStringLiteral("Procurando arquivos..."));
@@ -3688,8 +3713,8 @@ void MainWindow::loadPaths(const QStringList& paths)
         else if (shown) {
             mergeStudies(r.studies);   // completa o que já está na tela
             refreshViewProtocol();     // séries do protocolo que chegaram depois da 1ª parte
-            refreshRestoredLayout();   // idem para a distribuição gravada do exame
-            fillEmptyViewports();
+            if (!finishRestoredLayout())   // idem para a distribuição gravada do exame
+                fillEmptyViewports();
         } else
             onIndexed(r.studies);
         if (!r.studies.empty() && !r.warnings.isEmpty())
@@ -3804,7 +3829,7 @@ void MainWindow::applyPartial(const std::vector<StudyPtr>& studies)
         statusBar()->showMessage(QStringLiteral("Lendo o restante do exame..."));
     } else {
         mergeStudies(studies);
-        refreshRestoredLayout();
+        placeRestoredCells(false);
     }
     emit partialLoaded();
 }
@@ -3853,7 +3878,7 @@ void MainWindow::mergeStudies(const std::vector<StudyPtr>& studies)
     }
 }
 
-void MainWindow::fillEmptyViewports()
+void MainWindow::fillEmptyViewports(const QList<Viewport*>* only)
 {
     const StudyPtr study = m_active && m_active->study() ? m_active->study() : (m_studies.empty() ? nullptr : m_studies.front());
     if (!study)
@@ -3864,7 +3889,7 @@ void MainWindow::fillEmptyViewports()
             shown.insert(v->series()->seriesUid);
     auto next = study->series.begin();
     for (Viewport* v : visibleViewports()) {
-        if (v->series())
+        if (v->series() || (only && !only->contains(v)))
             continue;
         while (next != study->series.end()
                && (shown.contains((*next)->seriesUid) || (*next)->seriesUid.contains(QLatin1Char(':'))))
@@ -3912,14 +3937,20 @@ void MainWindow::onIndexed(const std::vector<StudyPtr>& studies)
     if (newerOpen) {
         statusBar()->showMessage(QStringLiteral("Exame anterior de %1 carregado. Pressione K para comparar.")
                                      .arg(dicomutil::formatDate(first->studyDate)), 10000);
+        if (!m_loading)
+            finishRestoredLayout();   // a distribuição do exame atual pode ter quadros com este anterior
         return;
     }
 
-    // Protocolo de visualização do usuário para este tipo de exame
     m_protocolStudy.clear();
     // Exame já aberto antes: volta à mesma distribuição dos quadros
-    if (restoreStudyLayout(first))
-        return;
+    if (!restoreStudyLayout(first))
+        showNewStudy(first);
+}
+
+void MainWindow::showNewStudy(const StudyPtr& first)
+{
+    // Protocolo de visualização do usuário para este tipo de exame
     // (só com 2 séries ou mais, ou com reconstruções: uma série única fica melhor no quadro inteiro)
     const auto primaryCount = std::count_if(first->series.begin(), first->series.end(),
                                             [](const SeriesPtr& s) { return !s->seriesUid.contains(QLatin1Char(':')); });
@@ -4266,26 +4297,99 @@ void MainWindow::toggleManualAlign()
 
 // ---------------------------------------------------------------- fechar exame e layouts gravados
 
+// Série separada à mão ("<uid>.sb2") que não está no exame: devolve o critério e a série de origem; -1 = não é o caso
+static int splitBase(const StudyInfo& study, const QString& uid, SeriesPtr* base)
+{
+    static const QRegularExpression re(QStringLiteral("^(.+)\\.s([obtefr])\\d+$"));
+    const QRegularExpressionMatch m = re.match(uid);
+    if (!m.hasMatch())
+        return -1;
+    for (const SeriesPtr& s : study.series) {
+        if (s->seriesUid == uid)
+            return -1;
+        if (s->seriesUid == m.captured(1))
+            *base = s;
+    }
+    return *base ? int(QStringLiteral("obtefr").indexOf(m.captured(2))) + 1 : -1;
+}
+
 studylayout::Layout MainWindow::captureLayout(const QString& studyUid) const
 {
     studylayout::Layout l;
     l.studyUid = studyUid;
     l.rows = m_maximized ? m_savedRows : m_rows;
     l.cols = m_maximized ? m_savedCols : m_cols;
+    const bool restoring = m_restoring.studyUid == studyUid && m_restoring.rows == l.rows && m_restoring.cols == l.cols;
     for (int i = 0; i < l.rows * l.cols && i < m_viewports.size(); ++i) {
         const Viewport* v = m_viewports[i];
         studylayout::Cell c;
-        // séries calculadas (MPR, mapas) não existem ao reabrir: o quadro fica para as outras séries
-        if (v->study() && v->study()->studyUid == studyUid && v->series() && !v->series()->seriesUid.contains(QLatin1Char(':'))) {
-            c.seriesUid = v->series()->seriesUid;
-            c.description = v->series()->description;
-            c.index = v->index();
-        }
         if (v == m_active)
             l.active = i;
+        if (!v->study() || !v->series()) {
+            // quadro à espera de outro exame (ex.: o anterior que ainda não foi aberto): continua gravado
+            if (restoring && !m_restoring.cells[size_t(i)].studyUid.isEmpty())
+                c = m_restoring.cells[size_t(i)];
+            l.cells.push_back(c);
+            continue;
+        }
+        // reconstrução gravada que ainda está sendo montada: continua como estava
+        const auto pending = std::find_if(m_pendingRecon.begin(), m_pendingRecon.end(), [&](const PendingRecon& p) {
+            return p.viewport == v && p.source == v->series();
+        });
+        if (pending != m_pendingRecon.end())
+            c = pending->cell;
+        else {
+            SeriesPtr s = v->series();
+            mpr::Spec spec;
+            if (mpr::parseSeries(s, &spec)) {   // grava a série de origem e o plano
+                const VolumePtr vol = mpr::volume(spec.volumeId);
+                Vec3 step;
+                if (vol && mpr::planeAxes(spec.plane, &c.u, &c.v, &step)) {
+                    c.reconPlane = mpr::isOblique(spec.plane) ? studylayout::kObliquePlane : int(spec.plane);
+                    c.reverse = step.dot(c.u.cross(c.v)) < 0;
+                } else if (vol) {
+                    c.reconPlane = int(spec.plane);
+                }
+                c.reconMode = int(spec.mode);
+                c.reconThickness = spec.thickness;
+                s = vol ? vol->source : s;
+            }
+            // séries calculadas (mapa ADC, MPR curvo...) não existem ao reabrir: o quadro fica para as outras séries
+            if (s->seriesUid.contains(QLatin1Char(':')) && !s->seriesUid.startsWith(QLatin1String("SEM-UID-SERIE:"))) {
+                c = {};
+                c.lost = true;
+            } else {
+                c.seriesUid = s->seriesUid;
+                c.description = s->description;
+                c.index = v->index();
+                c.flipH = v->defaultFlipH();
+                c.flipV = v->defaultFlipV();
+                c.alignH = v->defaultAlignH();
+            }
+        }
+        if (v->study()->studyUid != studyUid)
+            c.studyUid = v->study()->studyUid;
+        else
+            c.studyUid.clear();
         l.cells.push_back(c);
     }
     return l;
+}
+
+StudyPtr MainWindow::studyByUid(const QString& studyUid) const
+{
+    for (const StudyPtr& s : m_studies)
+        if (s->studyUid == studyUid)
+            return s;
+    return nullptr;
+}
+
+void MainWindow::saveLayoutOf(const QString& studyUid)
+{
+    // exame ainda em leitura e com quadros por restaurar: a tela está incompleta, não grava por cima
+    if (m_secondary || m_closingAll || (m_loading && m_restoring.studyUid == studyUid))
+        return;
+    studylayout::save(captureLayout(studyUid));
 }
 
 void MainWindow::saveStudyLayouts()
@@ -4293,7 +4397,7 @@ void MainWindow::saveStudyLayouts()
     if (m_secondary)
         return;
     for (const StudyPtr& s : m_studies)
-        studylayout::save(captureLayout(s->studyUid));
+        saveLayoutOf(s->studyUid);
     studylayout::saveLastGrid(m_maximized ? m_savedRows : m_rows, m_maximized ? m_savedCols : m_cols);
 }
 
@@ -4302,55 +4406,193 @@ bool MainWindow::restoreStudyLayout(const StudyPtr& study)
     studylayout::Layout l;
     if (m_secondary || !study || !studylayout::load(study->studyUid, &l))
         return false;
-    const std::vector<SeriesPtr> chosen = studylayout::resolve(l, *study);
-    if (std::none_of(chosen.begin(), chosen.end(), [](const SeriesPtr& s) { return bool(s); })
-        && study->series.size() >= l.cells.size())
-        return false;   // nada do que estava na tela existe (exame diferente com o mesmo UID?)
+    if (!m_loading) {   // exame inteiro: se nada do que estava na tela existe, abre como exame novo
+        const std::vector<SeriesPtr> found = studylayout::resolve(l, *study);
+        const bool split = std::any_of(l.cells.begin(), l.cells.end(), [&](const studylayout::Cell& c) {
+            SeriesPtr base;
+            return c.studyUid.isEmpty() && splitBase(*study, c.seriesUid, &base) >= 0;
+        });
+        if (!split && std::none_of(found.begin(), found.end(), [](const SeriesPtr& s) { return bool(s); }))
+            return false;
+    }
     m_pages.clear();
     m_pageIndex = -1;
     m_links.clear();
     m_maximized = false;
     setLayoutGrid(l.rows, l.cols);
     const auto vps = visibleViewports();
-    for (int i = 0; i < vps.size(); ++i) {
-        const SeriesPtr s = i < int(chosen.size()) ? chosen[size_t(i)] : nullptr;
-        vps[i]->setSeries(s ? study : nullptr, s, s ? l.cells[size_t(i)].index : 0);
-        vps[i]->setCaption(QString());
+    for (Viewport* v : vps) {
+        v->setSeries(nullptr, nullptr);
+        v->setCaption(QString());
     }
     m_restoring = l;
-    m_restoredSeries = chosen;
-    setActive(vps[std::clamp(l.active, 0, int(vps.size()) - 1)]);
-    rebuildLinks();
-    statusBar()->showMessage(QStringLiteral("Distribuição dos quadros restaurada como estava ao fechar o exame"), 6000);
-    return true;
+    m_restoredKeys.clear();
+    m_pendingRecon.clear();
+    if (!vps.isEmpty())
+        setActive(vps[std::clamp(l.active, 0, int(vps.size()) - 1)]);
+    if (m_loading) {   // as séries entram nos seus quadros conforme são lidas
+        placeRestoredCells(false);
+        return true;
+    }
+    return finishRestoredLayout();
 }
 
-void MainWindow::refreshRestoredLayout()
+void MainWindow::placeRestoredCells(bool complete)
 {
     if (m_restoring.studyUid.isEmpty())
         return;
-    StudyPtr study;
-    for (const StudyPtr& s : m_studies)
-        if (s->studyUid == m_restoring.studyUid)
-            study = s;
-    if (!study || m_rows != m_restoring.rows || m_cols != m_restoring.cols) {
+    const int rows = m_maximized ? m_savedRows : m_rows, cols = m_maximized ? m_savedCols : m_cols;
+    if (rows != m_restoring.rows || cols != m_restoring.cols) {   // o usuário escolheu outro layout
         m_restoring = {};
+        m_restoredKeys.clear();
         return;
     }
-    const std::vector<SeriesPtr> chosen = studylayout::resolve(m_restoring, *study);
-    const auto vps = visibleViewports();
-    for (int i = 0; i < vps.size() && i < int(chosen.size()); ++i) {
-        const SeriesPtr& s = chosen[size_t(i)];
+    QHash<QString, std::vector<SeriesPtr>> resolved;
+    const bool wasSyncing = m_syncing;
+    m_syncing = true;   // cada quadro volta à sua imagem, sem arrastar os outros
+    for (int i = 0; i < int(m_restoring.cells.size()) && i < m_viewports.size(); ++i) {
+        const studylayout::Cell& c = m_restoring.cells[size_t(i)];
+        const QString owner = m_restoring.owner(c);
+        const StudyPtr study = c.seriesUid.isEmpty() ? nullptr : studyByUid(owner);
+        if (!study)
+            continue;
+        if (!resolved.contains(owner))
+            resolved.insert(owner, studylayout::resolve(m_restoring, *study, !complete));
+        const SeriesPtr s = resolved[owner][size_t(i)];
         if (!s)
             continue;
-        const int want = m_restoring.cells[size_t(i)].index;
-        if (!vps[i]->series()) {
-            vps[i]->setSeries(study, s, want);
-        } else if (vps[i]->series() == s && vps[i]->index() < want && vps[i]->index() == vps[i]->imageCount() - 1) {
-            vps[i]->setIndex(std::min(want, vps[i]->imageCount() - 1));   // a série chegou incompleta
+        Viewport* v = m_viewports[i];
+        const bool recon = c.reconPlane >= 0;
+        if (!v->series() && !m_restoredKeys.contains(i)) {
+            v->setSeries(study, s, recon ? int(s->images.size()) / 2 : c.index);
+            if (c.flipH || c.flipV || c.alignH)
+                v->setDisplayDefaults(c.flipH, c.flipV, c.alignH);
+            v->setCaption(QString());
+        } else if (!recon && v->series() == s && v->index() != c.index && v->currentRef()
+                   && v->currentRef()->key() == m_restoredKeys.value(i)) {
+            v->setIndex(std::min(c.index, v->imageCount() - 1));   // a série tinha chegado incompleta
+        } else {
+            continue;   // já no lugar, ou o usuário trocou a série ou rolou
         }
+        m_restoredKeys.insert(i, v->currentRef() ? v->currentRef()->key() : QString());
     }
+    m_syncing = wasSyncing;
     rebuildLinks();
+}
+
+bool MainWindow::finishRestoredLayout()
+{
+    const StudyPtr study = m_restoring.studyUid.isEmpty() ? nullptr : studyByUid(m_restoring.studyUid);
+    if (!study) {
+        m_restoring = {};
+        return false;
+    }
+    // sequências separadas à mão (Ctrl+F5): separa de novo pelo mesmo critério
+    bool listChanged = false;
+    for (const studylayout::Cell& c : m_restoring.cells) {
+        const StudyPtr st = studyByUid(m_restoring.owner(c));
+        SeriesPtr base;
+        const int criterion = st ? splitBase(*st, c.seriesUid, &base) : -1;
+        if (criterion < 0)
+            continue;
+        const std::vector<SeriesPtr> subs = seriessplit::split(*base, seriessplit::Criterion(criterion));
+        auto pos = std::find(st->series.begin(), st->series.end(), base);
+        st->series.insert(pos + 1, subs.begin(), subs.end());
+        listChanged = listChanged || !subs.empty();
+    }
+    if (listChanged)
+        m_browser->setStudies(m_studies);
+
+    placeRestoredCells(true);
+    if (m_restoring.studyUid.isEmpty())
+        return false;   // o layout mudou durante a leitura
+    const bool any = std::any_of(m_viewports.begin(), m_viewports.end(), [&](Viewport* v) { return v->study() == study && v->series(); });
+    if (!any) {   // nada do que estava na tela existe mais (outro exame com o mesmo UID?)
+        m_restoring = {};
+        m_restoredKeys.clear();
+        showNewStudy(study);
+        return true;
+    }
+    QList<Viewport*> lost;
+    bool waiting = false;
+    for (int i = 0; i < int(m_restoring.cells.size()) && i < m_viewports.size(); ++i) {
+        studylayout::Cell& c = m_restoring.cells[size_t(i)];
+        Viewport* v = m_viewports[i];
+        if (c.lost && c.studyUid.isEmpty())
+            lost << v;
+        const StudyPtr owner = studyByUid(m_restoring.owner(c));
+        if (!owner) {
+            waiting = waiting || !c.seriesUid.isEmpty();
+            continue;
+        }
+        if (c.reconPlane >= 0 && v->series() && v->study() == owner && v->currentRef()
+            && m_restoredKeys.value(i) == v->currentRef()->key())
+            m_pendingRecon.push_back({v, owner, v->series(), c});
+        c = {};   // resolvido
+    }
+    if (!lost.isEmpty())
+        fillEmptyViewports(&lost);
+    m_restoredKeys.clear();
+    if (!waiting)
+        m_restoring = {};
+    statusBar()->showMessage(QStringLiteral("Distribuição dos quadros restaurada como estava ao fechar o exame"), 6000);
+    restoreNextRecon();
+    return true;
+}
+
+void MainWindow::restoreNextRecon()
+{
+    while (!m_pendingRecon.empty()) {
+        const PendingRecon p = m_pendingRecon.front();
+        if (!p.viewport || p.viewport->series() != p.source || !studyByUid(p.study->studyUid)) {
+            m_pendingRecon.erase(m_pendingRecon.begin());   // o quadro mudou ou o exame foi fechado
+            continue;
+        }
+        if (m_buildingVolume) {   // um volume por vez
+            QTimer::singleShot(150, this, &MainWindow::restoreNextRecon);
+            return;
+        }
+        const QString uid = p.source->seriesUid;
+        withVolume(p.source, [this, p, uid](int id) {
+            // todos os quadros desta série
+            for (size_t i = 0; i < m_pendingRecon.size();) {
+                const PendingRecon q = m_pendingRecon[i];
+                if (q.source->seriesUid != uid) {
+                    ++i;
+                    continue;
+                }
+                m_pendingRecon.erase(m_pendingRecon.begin() + long(i));
+                if (!q.viewport || q.viewport->series() != q.source)
+                    continue;
+                const mpr::Plane plane = q.cell.reconPlane == studylayout::kObliquePlane
+                                             ? mpr::registerPlane(q.cell.u, q.cell.v, q.cell.reverse)
+                                             : mpr::Plane(q.cell.reconPlane);
+                const bool wasSyncing = m_syncing;
+                m_syncing = true;
+                replaceSeries(q.viewport, mpr::makeSeries(id, plane, mpr::Mode(q.cell.reconMode), q.cell.reconThickness));
+                q.viewport->setIndex(std::clamp(q.cell.index, 0, std::max(0, q.viewport->imageCount() - 1)));
+                m_syncing = wasSyncing;
+            }
+            rebuildLinks();
+        });
+        if (m_buildingVolume)   // continua quando este terminar (se falhar, o quadro fica com a série original)
+            QTimer::singleShot(150, this, [this, uid]() { finishReconOf(uid); });
+        else
+            continue;
+        return;
+    }
+}
+
+void MainWindow::finishReconOf(const QString& seriesUid)
+{
+    if (m_buildingVolume) {
+        QTimer::singleShot(150, this, [this, seriesUid]() { finishReconOf(seriesUid); });
+        return;
+    }
+    m_pendingRecon.erase(std::remove_if(m_pendingRecon.begin(), m_pendingRecon.end(),
+                                        [&](const PendingRecon& p) { return p.source->seriesUid == seriesUid; }),
+                         m_pendingRecon.end());
+    restoreNextRecon();
 }
 
 bool MainWindow::closeStudy(const QString& uidIn)
@@ -4367,7 +4609,7 @@ bool MainWindow::closeStudy(const QString& uidIn)
     if (m_maximized && m_active)
         toggleMaximize(m_active);
     if (!m_secondary) {
-        studylayout::save(captureLayout(uid));
+        saveLayoutOf(uid);
         studylayout::saveLastGrid(m_rows, m_cols);
     }
     if (m_report)
@@ -4393,6 +4635,9 @@ bool MainWindow::closeStudy(const QString& uidIn)
             w->m_protocolStudy.clear();
         if (w->m_restoring.studyUid == uid)
             w->m_restoring = {};
+        w->m_pendingRecon.erase(std::remove_if(w->m_pendingRecon.begin(), w->m_pendingRecon.end(),
+                                               [&](const PendingRecon& p) { return p.study->studyUid == uid; }),
+                                w->m_pendingRecon.end());
         w->m_studyPaths.remove(uid);
         w->m_priorChecked.remove(uid);
         w->updateWindowTitle();
@@ -4419,9 +4664,13 @@ bool MainWindow::closeStudy(const QString& uidIn)
 
 void MainWindow::closeAllStudies()
 {
+    // grava tudo antes: ao fechar o primeiro, os quadros dele já sumiriam da distribuição dos outros
+    saveStudyLayouts();
+    m_closingAll = true;
     while (!m_studies.empty())
         if (!closeStudy(m_studies.front()->studyUid))
             break;
+    m_closingAll = false;
 }
 
 std::vector<protocol::ScreenCell> MainWindow::screenCells(const StudyPtr& st, bool keepWindows) const
@@ -4677,7 +4926,7 @@ void MainWindow::saveSession()
         if (paths.isEmpty())
             continue;
         studies.append(QJsonObject{{QStringLiteral("uid"), st->studyUid}, {QStringLiteral("caminhos"), QJsonArray::fromStringList(paths)}});
-        studylayout::save(captureLayout(st->studyUid));   // a distribuição dos quadros volta junto
+        saveLayoutOf(st->studyUid);   // a distribuição dos quadros volta junto
     }
     QJsonObject o;
     o[QStringLiteral("exames")] = studies;

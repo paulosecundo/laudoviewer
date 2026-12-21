@@ -1,4 +1,5 @@
 #pragma once
+#include "core/HeadAlign.h"
 #include "core/StudyLayout.h"
 #include "core/MeasureMatch.h"
 #include "core/VideoWriter.h"
@@ -378,8 +379,6 @@ private:
     void fetchPriorFor(const StudyPtr& study);
     bool ensureServerFor(const DicomNode& node, QString* error);
     void withVolume(const SeriesPtr& series, const std::function<void(int volumeId)>& then);
-    void showAlignedPlanes(const StudyPtr& study, const SeriesPtr& src, int id, double c, double w, bool hasWindow,
-                           const Vec3& left, const Vec3& posterior, const Vec3& superior, const Vec3& center);
     void replaceSeries(Viewport* v, const SeriesPtr& series);
     void onCrosshair(Viewport* v, const Vec3& point);
     QList<Viewport*> mprViewports(int volumeId) const;
@@ -423,13 +422,30 @@ public:
 private:   // leitura em andamento já mostrada na tela
     void applyPartial(const std::vector<StudyPtr>& studies);
     void mergeStudies(const std::vector<StudyPtr>& studies);
-    void fillEmptyViewports();
+    void fillEmptyViewports(const QList<Viewport*>* only = nullptr);   // only: restringe a estes quadros
+    void showNewStudy(const StudyPtr& study);      // protocolo automático ou séries na ordem da lista
     studylayout::Layout captureLayout(const QString& studyUid) const;
     void saveStudyLayouts();                       // de todos os exames abertos (ao fechar o programa)
     bool restoreStudyLayout(const StudyPtr& study);
-    void refreshRestoredLayout();                  // séries que chegaram depois (carregamento progressivo)
-    studylayout::Layout m_restoring;
-    std::vector<SeriesPtr> m_restoredSeries;
+    void placeRestoredCells(bool complete);        // põe nos quadros as séries gravadas que já chegaram
+    bool finishRestoredLayout();                   // exame lido por inteiro: descrições, reconstruções; false = nada a restaurar
+    void restoreNextRecon();
+    void finishReconOf(const QString& seriesUid);
+    void saveLayoutOf(const QString& studyUid);
+    StudyPtr studyByUid(const QString& studyUid) const;
+    studylayout::Layout m_restoring;               // distribuição sendo restaurada (enquanto faltar algo)
+    QHash<int, QString> m_restoredKeys;            // quadro → imagem posta pela restauração (até chegar à gravada)
+    struct PendingRecon {
+        QPointer<Viewport> viewport;
+        StudyPtr study;
+        SeriesPtr source;
+        studylayout::Cell cell;
+    };
+    std::vector<PendingRecon> m_pendingRecon;      // reconstruções da distribuição gravada ainda por montar
+    bool m_closingAll = false;                     // fechando todos: as distribuições já foram gravadas
+    void updateBrowserMarks();                     // séries que estão nos quadros, destacadas na lista
+    bool m_marksQueued = false;
+    QHash<int, headalign::Result> m_headAlign;     // volume → alinhamento do crânio já calculado
     QLabel* m_cursorLabel = nullptr;
     QActionGroup* m_toolGroup = nullptr;
     QAction* m_syncAction = nullptr;

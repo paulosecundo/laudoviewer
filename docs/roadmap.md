@@ -27,6 +27,7 @@
 - [x] Linhas de referência só do quadro ativo (v0.39.3)
 - [x] Copiar e colar medidas entre imagens e quadros; curva de realce com polígono e mão livre; Shift/Ctrl + arrastar configuráveis (v0.40)
 - [x] Rótulo ATUAL / ANTERIOR 1, 2, 3... em cada quadro (v0.41)
+- [x] Lista de séries com rolagem suave e destaque das que estão na tela; distribuição gravada com reconstruções e exame anterior (v0.42)
 - [x] Lupa
 - [x] Medida bidimensional (eixo maior × menor) e volume por elipsoide
 - [x] Painel de medidas com cópia para o laudo
@@ -105,7 +106,7 @@
 - [x] Separar sequências agrupadas numa série (difusão, em fase/fora de fase, dinâmico...) com Ctrl+F5 (v0.33)
 - [x] ROI à mão livre, quadro de texto das medidas arrastável e botão de nova janela (v0.34)
 - [x] Medidas guiadas: TA-GT, NASCET/ECST, cálculo renal com grupamento calicinal, derrame pleural (Hazlinger) e contador de arcos costais (v0.34)
-- [x] Alinhamento automático da TC de crânio (plano médio sagital e CA-CP) (v0.34)
+- [x] Alinhamento automático da TC de crânio (plano médio sagital e CA-CP) (v0.34), no próprio quadro (v0.42)
 - [x] Barra de ferramentas em abas (Início, Medidas, Reconstrução, Análise), personalizáveis; F8/F9 ocultam a barra e as séries (v0.35)
 - [x] Abas padrão Início / Medidas / Avançadas / Reconstrução, ícones para todos os comandos e Rolar no `R` (v0.36)
 
