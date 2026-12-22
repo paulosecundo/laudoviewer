@@ -16,7 +16,7 @@ class Viewport;
 
 // Subtração manual do dinâmico: escolha das séries e correção do movimento no plano, com a imagem atualizada na hora.
 // Com "Ajustar arrastando na imagem", nos quadros que mostram a subtração o botão esquerdo desloca o pré-contraste e
-// Ctrl + esquerdo o gira; Shift + esquerdo e os outros botões seguem com as funções normais.
+// Ctrl + esquerdo o gira e Alt + esquerdo (para cima ou para baixo) o leva a outro corte; Shift + esquerdo e os outros botões seguem com as funções normais.
 class SubtractionDialog : public QDialog {
     Q_OBJECT
 public:
@@ -70,13 +70,13 @@ private:
     QTimer* m_pending;                    // os outros cortes são refeitos quando o ajuste para
     // arrasto
     QPointer<Viewport> m_dragView;
-    bool m_rotating = false;
+    enum DragMode { Move, Rotate, Depth } m_dragMode = Move;
     QPointF m_dragLast;
 
     QComboBox *m_post, *m_pre, *m_scope;
     QPushButton* m_calc;
     QGroupBox* m_fix;
-    QDoubleSpinBox *m_dx, *m_dy, *m_angle;
+    QDoubleSpinBox *m_dx, *m_dy, *m_angle, *m_dz;
     QCheckBox *m_drag, *m_edges;
     QLabel *m_sliceLabel, *m_status;
 };

@@ -331,6 +331,9 @@ no navegador de séries. Movimento entre as fases aparece como borda clara/escur
    pela posição, e matrizes diferentes são reamostradas.
 2. Se a paciente se mexeu, vá ao corte e **arraste a imagem com o botão esquerdo**: o pré-contraste se desloca e a subtração
    é refeita na hora. **Ctrl + arrastar** gira. Os campos aceitam o ajuste fino em mm e graus (setas: 0,2), nos sentidos da tela.
+   Se o movimento foi **entre cortes** (a anatomia do pré aparece em outro corte), use o campo **Entre cortes** ou **Alt +
+   arrastar** para cima ou para baixo (60 pixels = um corte). O pré-contraste é buscado em outra profundidade e interpolado
+   entre os dois cortes vizinhos; a janela mostra qual corte está em uso ("corte 12,5 do pré-contraste").
 3. **Aplicar** escolhe o alcance: só neste corte, neste e nos seguintes ou em todos. Com vários cortes, o ajuste é somado ao
    que cada um já tem; assim dá para corrigir todos primeiro e refinar um a um depois.
 
@@ -340,7 +343,11 @@ no navegador de séries. Movimento entre as fases aparece como borda clara/escur
 - **Shift + arrastar**, os outros botões e a roda seguem normais. Desmarque "Ajustar arrastando na imagem" para medir.
 - Medidas feitas na subtração são recalculadas com o ajuste. A descrição da série mostra "(movimento corrigido)".
 - Para retomar, abra a ferramenta com a subtração no quadro. Os ajustes valem até fechar o programa.
-- A correção é rígida e no plano do corte: não corrige movimento entre cortes nem deformação da mama. MIP e MPR feitos
+- Movimento entre cortes costuma valer para o exame todo: aplique em todos os cortes e depois refine. Nos primeiros ou
+  últimos cortes pode faltar pré-contraste naquela profundidade; aí a subtração do corte fica vazia, com aviso na janela.
+- A interpolação entre cortes suaviza um pouco o pré-contraste (e reduz o ruído, o que por si só baixa o resíduo): na
+  dúvida entre dois ajustes parecidos, confie na imagem.
+- A correção é rígida: não corrige deformação da mama nem inclinação do corpo entre as fases. MIP e MPR feitos
   a partir da subtração devem ser refeitos depois do ajuste.
 
 **Mapas coloridos:** `Ctrl+Shift+D` calcula, pixel a pixel e com a mesma regra da curva, quatro séries sobre a

@@ -64,16 +64,18 @@ SubtractionDialog::SubtractionDialog(ShowSeries show, std::function<void()> rena
     m_status->setWordWrap(true);
     lay->addWidget(m_status);
 
-    m_fix = new QGroupBox(QStringLiteral("Correção de movimento no plano"), this);
+    m_fix = new QGroupBox(QStringLiteral("Correção de movimento"), this);
     auto* fix = new QVBoxLayout(m_fix);
     m_sliceLabel = new QLabel(m_fix);
+    m_sliceLabel->setObjectName(QStringLiteral("subtracaoCorte"));
     m_sliceLabel->setWordWrap(true);
     m_sliceLabel->setToolTip(QStringLiteral("Média do sinal \"a menos\" no corte: quanto menor, melhor o alinhamento"));
     fix->addWidget(m_sliceLabel);
     m_drag = new QCheckBox(QStringLiteral("Ajustar arrastando na imagem"), m_fix);
     m_drag->setObjectName(QStringLiteral("subtracaoArrastar"));
     m_drag->setChecked(true);
-    m_drag->setToolTip(QStringLiteral("Na subtração: botão esquerdo desloca o pré-contraste; Ctrl + esquerdo gira.\n"
+    m_drag->setToolTip(QStringLiteral("Na subtração: botão esquerdo desloca o pré-contraste; Ctrl + esquerdo gira;\n"
+                                      "Alt + esquerdo, para cima ou para baixo, busca o pré-contraste em outro corte.\n"
                                       "Shift + esquerdo usa a ferramenta normal; direito, meio e roda não mudam."));
     fix->addWidget(m_drag);
     auto* ff = new QFormLayout;
@@ -89,6 +91,10 @@ SubtractionDialog::SubtractionDialog(ShowSeries show, std::function<void()> rena
     ff->addRow(QStringLiteral("Horizontal (+ direita):"), m_dx);
     ff->addRow(QStringLiteral("Vertical (+ para baixo):"), m_dy);
     ff->addRow(QStringLiteral("Giro (+ horário):"), m_angle);
+    m_dz = field(m_fix, QStringLiteral("subtracaoZ"), 200, 0.5, QStringLiteral(" mm"));
+    m_dz->setToolTip(QStringLiteral("Movimento entre cortes: desloca o pré-contraste na direção dos próximos cortes (+) ou dos anteriores (−).\n"
+                                    "Entre dois cortes, o pré-contraste é interpolado."));
+    ff->addRow(QStringLiteral("Entre cortes (+ próximos):"), m_dz);
     fix->addLayout(ff);
     m_edges = new QCheckBox(QStringLiteral("Realçar o desalinhamento (cinza = igual, preto = sobra)"), m_fix);
     m_edges->setObjectName(QStringLiteral("subtracaoBordas"));
@@ -111,7 +117,7 @@ SubtractionDialog::SubtractionDialog(ShowSeries show, std::function<void()> rena
     m_pending->setInterval(250);
     connect(m_pending, &QTimer::timeout, this, &SubtractionDialog::flush);
     connect(m_calc, &QPushButton::clicked, this, &SubtractionDialog::calculate);
-    for (QDoubleSpinBox* s : {m_dx, m_dy, m_angle})
+    for (QDoubleSpinBox* s : {m_dx, m_dy, m_angle, m_dz})
         connect(s, &QDoubleSpinBox::valueChanged, this, &SubtractionDialog::applyFromFields);
     connect(m_edges, &QCheckBox::toggled, this, &SubtractionDialog::applyWindow);
     connect(zero, &QPushButton::clicked, this, [this]() { resetSlices(false); });
@@ -266,6 +272,8 @@ void SubtractionDialog::setCurrent(const std::shared_ptr<Manual>& m)
     m_slice = 0;
     if (Viewport* v = target())
         m_slice = v->index();
+    if (m)   // um quarto do espaçamento entre cortes por clique na seta
+        m_dz->setSingleStep(std::max(0.1, std::round(m->sliceGap() * 2.5) / 10));
     refreshFields();
     if (m)
         applyWindow();
@@ -312,13 +320,13 @@ void SubtractionDialog::applyDelta(const Shift& delta)
 Shift SubtractionDialog::toScreen(const Shift& s) const
 {
     const double det = m_ux.x() * m_uy.y() - m_ux.y() * m_uy.x();   // espelhado: o giro inverte
-    return {s.dx * m_ux.x() + s.dy * m_uy.x(), s.dx * m_ux.y() + s.dy * m_uy.y(), s.angle * det};
+    return {s.dx * m_ux.x() + s.dy * m_uy.x(), s.dx * m_ux.y() + s.dy * m_uy.y(), s.angle * det, s.dz};
 }
 
 Shift SubtractionDialog::toImage(const Shift& s) const
 {
     const double det = m_ux.x() * m_uy.y() - m_ux.y() * m_uy.x();
-    return {s.dx * m_ux.x() + s.dy * m_ux.y(), s.dx * m_uy.x() + s.dy * m_uy.y(), s.angle * det};
+    return {s.dx * m_ux.x() + s.dy * m_ux.y(), s.dx * m_uy.x() + s.dy * m_uy.y(), s.angle * det, s.dz};
 }
 
 void SubtractionDialog::applyFromFields()
@@ -328,7 +336,8 @@ void SubtractionDialog::applyFromFields()
     // Compara com o valor mostrado (uma casa): mexer num campo não arredonda os outros
     const Shift now = toScreen(m_sub->shift(m_slice));
     const auto diff = [](double typed, double have) { return std::abs(typed - have) < 0.05 + 1e-9 ? 0.0 : typed - have; };
-    applyDelta(toImage({diff(m_dx->value(), now.dx), diff(m_dy->value(), now.dy), diff(m_angle->value(), now.angle)}));
+    applyDelta(toImage({diff(m_dx->value(), now.dx), diff(m_dy->value(), now.dy), diff(m_angle->value(), now.angle),
+                        diff(m_dz->value(), now.dz)}));
 }
 
 void SubtractionDialog::flush()
@@ -393,12 +402,21 @@ void SubtractionDialog::refreshFields()
     m_dx->setValue(s.dx);
     m_dy->setValue(s.dy);
     m_angle->setValue(s.angle);
+    m_dz->setValue(s.dz);
     m_filling = false;
     if (!on) {
         m_sliceLabel->setText(QStringLiteral("Calcule a subtração para corrigir o movimento."));
         return;
     }
     const QLocale br(QLocale::Portuguese, QLocale::Brazil);
+    const double pre = m_sub->preSlice(m_slice);
+    if (pre < 0) {
+        m_sliceLabel->setText(QStringLiteral("<b>Corte %1 de %2</b><br>O pré-contraste não chega até aqui com este "
+                                             "deslocamento entre cortes: a subtração deste corte fica vazia.")
+                                  .arg(m_slice + 1)
+                                  .arg(m_sub->count()));
+        return;
+    }
     QString text = QStringLiteral("<b>Corte %1 de %2</b> · cortes corrigidos: %3<br>Resíduo negativo: %4")
                        .arg(m_slice + 1)
                        .arg(m_sub->count())
@@ -406,6 +424,8 @@ void SubtractionDialog::refreshFields()
                        .arg(br.toString(m_sub->residual(m_slice), 'f', 1));
     if (!s.isNull())
         text += QStringLiteral(" · sem correção: %1").arg(br.toString(m_sub->originalResidual(m_slice), 'f', 1));
+    if (s.dz != 0)
+        text += QStringLiteral("<br>Usando o corte %1 do pré-contraste").arg(br.toString(pre, 'f', 1));
     m_sliceLabel->setText(text);
 }
 
@@ -466,7 +486,9 @@ bool SubtractionDialog::onMouse(Viewport& v, QMouseEvent* e)
                 };
                 const QPointF a = mm(m_dragLast), b = mm(e->position());
                 Shift d;
-                if (!m_rotating) {
+                if (m_dragMode == Depth) {   // 60 pixels = um corte; para cima, os próximos
+                    d.dz = (m_dragLast.y() - e->position().y()) / 60.0 * std::max(0.1, m_sub->sliceGap());
+                } else if (m_dragMode == Move) {
                     d.dx = b.x() - a.x();
                     d.dy = b.y() - a.y();
                 } else if (std::hypot(a.x(), a.y()) > 1 && std::hypot(b.x(), b.y()) > 1) {
@@ -488,6 +510,6 @@ bool SubtractionDialog::onMouse(Viewport& v, QMouseEvent* e)
     refreshFields();
     m_dragView = &v;
     m_dragLast = e->position();
-    m_rotating = e->modifiers() & Qt::ControlModifier;
+    m_dragMode = e->modifiers() & Qt::ControlModifier ? Rotate : e->modifiers() & Qt::AltModifier ? Depth : Move;
     return true;
 }

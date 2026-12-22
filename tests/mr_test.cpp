@@ -670,6 +670,91 @@ private slots:
         w.subtractionDialog()->close();
     }
 
+    // Paciente que andou 6 mm (um corte e meio) no sentido dos cortes entre o pré e o pós
+    void manualSubtractionBetweenSlices()
+    {
+        const QString sub = QStringLiteral("entrecortes");
+        QDir().mkpath(m_dir.filePath(sub));
+        auto volume = [](double x, double y, double k) { return anatomy(x, y) + 40 * k * (1 + 0.5 * std::sin(x * 0.7)); };   // linear em k
+        for (int ph = 0; ph < 2; ++ph)
+            for (int k = 0; k < 8; ++k) {
+                TestImage t;
+                t.sopClass = UID_MRImageStorage;
+                t.modality = "MR";
+                t.studyUid = "1.2.826.0.1.99.96";
+                t.seriesUid = "1.2.826.0.1.99.96." + QByteArray::number(ph + 1);
+                t.seriesNumber = ph + 1;
+                t.frameOfRef = "1.2.826.0.1.99.96.9";
+                t.description = QByteArray("DIN fase ") + QByteArray::number(ph);
+                t.instanceNumber = k + 1;
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                t.position = QByteArray("0\\0\\") + QByteArray::number(-4.0 * k);
+                t.pixelSpacing = "1\\1";
+                t.pixel = [&volume, ph, k](int x, int y) {
+                    const bool lesion = ph == 1 && x >= 14 && x < 18 && y >= 14 && y < 18;
+                    return Uint16(std::lround(volume(x, y, ph ? k - 1.5 : k) + 100 + (lesion ? 200 : 0)));
+                };
+                QVERIFY(writeTestImage(m_dir.filePath(QStringLiteral("%1/%2_%3.dcm").arg(sub).arg(ph).arg(k)), t));
+            }
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(sub)});
+        QVERIFY(loaded.wait(20000));
+        Viewport* v = w.activeViewport();
+        QTRY_VERIFY(v->currentImage());
+        w.openManualSubtraction();
+        SubtractionDialog* d = w.subtractionDialog();
+        QSignalSpy done(d, &SubtractionDialog::calculated);
+        d->calculate();
+        QTRY_COMPARE(done.count(), 1);
+        const auto m = d->current();
+        QVERIFY(m);
+        QCOMPARE(m->sliceGap(), 4.0);
+        // a anatomia andou para k maior: +6 se a série está nessa ordem, −6 na inversa
+        const auto& im = m->series()->images;
+        const double move = im.front().position.z > im.back().position.z ? 6 : -6;
+        const int first = move > 0 ? 0 : 7, step = move > 0 ? 1 : -1;   // cortes na ordem de k
+        const int at = first + 4 * step;
+        v->setIndex(at);
+        QVERIFY(m->residual(at) > 20);
+        QCOMPARE(m->preSlice(at), at + 1.0);
+        auto* dz = d->findChild<QDoubleSpinBox*>(QStringLiteral("subtracaoZ"));
+        QCOMPARE(dz->singleStep(), 1.0);
+        d->setScope(SubtractionDialog::AllSlices);
+        dz->setValue(move);
+        d->flush();
+        QCOMPARE(m->shift(at).dz, move);
+        QCOMPARE(m->preSlice(at), at + 1 - 1.5 * step);
+        for (int k = 2; k < 8; ++k)
+            QVERIFY2(m->residual(first + k * step) < 1, qPrintable(QStringLiteral("%1: %2").arg(k).arg(m->residual(first + k * step))));
+        QVERIFY(std::abs(v->currentImage()->valueAt(15, 15) - 200) < 2 && std::abs(v->currentImage()->valueAt(25, 9)) < 2);
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_SUBZ");
+        if (!shot.isEmpty())
+            d->grab().save(shot);
+        // primeiro corte: não há pré-contraste um corte e meio antes; fica vazio e a janela avisa
+        QCOMPARE(m->preSlice(first), -1.0);
+        v->setIndex(first);
+        QCOMPARE(v->currentImage()->minValue, 0.f);
+        QCOMPARE(v->currentImage()->maxValue, 0.f);
+        QVERIFY(d->findChild<QLabel*>(QStringLiteral("subtracaoCorte"))->text().contains(QStringLiteral("não chega até aqui")));
+        // combina com o ajuste no plano; Alt + arrastar 60 pixels para cima = um corte
+        v->setIndex(at);
+        d->setScope(SubtractionDialog::ThisSlice);
+        d->findChild<QDoubleSpinBox*>(QStringLiteral("subtracaoX"))->setValue(1);
+        QCOMPARE(m->shift(at).dz, move);
+        QVERIFY(m->residual(at) > 1);
+        const QPoint c = v->rect().center();
+        QTest::mousePress(v, Qt::LeftButton, Qt::AltModifier, c);
+        QTest::mouseRelease(v, Qt::LeftButton, Qt::AltModifier, c - QPoint(0, 60));
+        QVERIFY(std::abs(m->shift(at).dz - move - 4) < 0.01);
+        QCOMPARE(m->shift(at).dx, 1.0);
+        QCOMPARE(m->shift(at + step).dz, move);
+        d->close();
+    }
+
     void dceInterface()
     {
         MainWindow w;

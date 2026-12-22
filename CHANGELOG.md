@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.48.0] — 2026-12-22
+
+- **Subtração manual: correção do movimento entre cortes.** O campo *Entre cortes* (ou `Alt` + arrastar na imagem) busca o
+  pré-contraste em outra profundidade, com interpolação entre os cortes vizinhos, e se combina com o deslocamento e o giro
+  no plano. Vale para um corte, os seguintes ou todos, e a janela mostra qual corte do pré está em uso.
+
 ## [0.47.0] — 2026-12-22
 
 - **Subtração manual do dinâmico (`Ctrl+Alt+S`):** escolha a série com contraste e o pré-contraste (por exemplo, fase 1

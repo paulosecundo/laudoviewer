@@ -124,35 +124,46 @@ std::shared_ptr<Manual> Manual::create(const SeriesPtr& pre, const SeriesPtr& po
     m->m_post = post;
     // Corte do pré mais próximo de cada corte do pós, com tolerância de metade do espaçamento entre os cortes do pré
     const Vec3 n = post->normal.normalized();
-    std::vector<double> z;
+    std::vector<ImageRef> stack;
     for (const ImageRef& r : pre->images)
         if (r.hasPosition)
-            z.push_back(r.position.dot(n));
-    std::sort(z.begin(), z.end());
+            stack.push_back(r);
+    std::stable_sort(stack.begin(), stack.end(),
+                     [&](const ImageRef& a, const ImageRef& b) { return a.position.dot(n) < b.position.dot(n); });
+    std::vector<double>& z = m->m_stackZ;
+    for (const ImageRef& r : stack)
+        if (const double at = r.position.dot(n); z.empty() || at - z.back() > 0.01) {
+            z.push_back(at);
+            m->m_stack.push_back(r);
+        }
     double gap = 0;
     for (size_t i = 1; i < z.size(); ++i)
         if (z[i] - z[i - 1] > 0.01 && (gap == 0 || z[i] - z[i - 1] < gap))
             gap = z[i] - z[i - 1];
+    m->m_gap = gap;
+    if (m->m_stack.size() > 1)
+        m->m_preReversed = pre->images.front().position.dot(n) > pre->images.back().position.dot(n);
     const double tolerance = std::max(0.5, gap * 0.5) + 1e-3;
     for (const ImageRef& r : post->images) {
-        const ImageRef* best = nullptr;
+        size_t best = z.size();
         double dist = tolerance;
         if (r.hasPosition)
-            for (const ImageRef& q : pre->images)
-                if (const double d = q.hasPosition ? std::abs((q.position - r.position).dot(n)) : 1e9; d <= dist && (!best || d < dist)) {
+            for (size_t k = 0; k < z.size(); ++k)
+                if (const double d = std::abs(z[k] - r.position.dot(n)); d <= dist && (best == z.size() || d < dist)) {
                     dist = d;
-                    best = &q;
+                    best = k;
                 }
-        if (!best) {
+        if (best == z.size()) {
             ++m->m_skipped;
             continue;
         }
-        m->m_preRefs.push_back(*best);
+        m->m_match.push_back(best);
         m->m_postRefs.push_back(r);
     }
     const size_t count = m->m_postRefs.size();
     if (count == 0)
         return fail(QStringLiteral("As duas séries não têm cortes nas mesmas posições"));
+    m->m_direction = m->m_postRefs.back().position.dot(n) >= m->m_postRefs.front().position.dot(n) ? 1 : -1;
     m->m_shifts.assign(count, {});
     m->m_dirty.assign(count, 0);
     m->m_residual.assign(count, 0);
@@ -163,7 +174,7 @@ std::shared_ptr<Manual> Manual::create(const SeriesPtr& pre, const SeriesPtr& po
     std::vector<size_t> idx(count);
     std::iota(idx.begin(), idx.end(), size_t(0));
     QtConcurrent::blockingMap(idx, [&](size_t i) {
-        const ImagePtr a = ImageCache::instance().get(m->m_preRefs[i], &errors[i]);
+        const ImagePtr a = ImageCache::instance().get(m->m_stack[m->m_match[i]], &errors[i]);
         const ImagePtr b = a ? ImageCache::instance().get(m->m_postRefs[i], &errors[i]) : nullptr;
         if (a && b) {
             made[i] = subtract(*a, *b, {}, &m->m_original[i]);
@@ -217,8 +228,63 @@ void Manual::setShift(int i, const Shift& s)
 {
     // arredonda os restos de somas e voltas (0,1 + 0,2 − 0,3)
     const auto r = [](double v) { return std::abs(v) < 1e-6 ? 0.0 : v; };
-    m_shifts[size_t(i)] = {r(s.dx), r(s.dy), r(s.angle)};
+    m_shifts[size_t(i)] = {r(s.dx), r(s.dy), r(s.angle), r(s.dz)};
     m_dirty[size_t(i)] = 1;
+}
+
+bool Manual::locate(int i, double dz, size_t* lower, double* fraction) const
+{
+    const size_t k = m_match[size_t(i)];
+    *lower = k;
+    *fraction = 0;
+    if (dz == 0)
+        return true;
+    // o pré andou +dz na direção dos próximos cortes: o que está aqui veio de dz antes
+    const double z = m_stackZ[k] - dz * m_direction, edge = m_gap / 2 + 1e-6;
+    if (z < m_stackZ.front() - edge || z > m_stackZ.back() + edge)
+        return false;
+    const double at = std::clamp(z, m_stackZ.front(), m_stackZ.back());
+    const size_t up = size_t(std::upper_bound(m_stackZ.begin(), m_stackZ.end(), at) - m_stackZ.begin());
+    *lower = up == 0 ? 0 : up - 1;
+    if (*lower + 1 < m_stackZ.size())
+        *fraction = (at - m_stackZ[*lower]) / (m_stackZ[*lower + 1] - m_stackZ[*lower]);
+    if (*fraction < 1e-6)
+        *fraction = 0;
+    if (*fraction > 1 - 1e-6) {
+        ++*lower;
+        *fraction = 0;
+    }
+    return true;
+}
+
+double Manual::preSlice(int i) const
+{
+    size_t k = 0;
+    double f = 0;
+    if (!locate(i, m_shifts[size_t(i)].dz, &k, &f))
+        return -1;
+    const double at = double(k) + f + 1;
+    return m_preReversed ? double(m_stack.size()) + 1 - at : at;
+}
+
+ImagePtr Manual::preImage(int i, double dz) const
+{
+    size_t k = 0;
+    double f = 0;
+    if (!locate(i, dz, &k, &f))
+        return nullptr;
+    const ImagePtr a = ImageCache::instance().get(m_stack[k]);
+    if (!a || f == 0)
+        return a;
+    const ImagePtr b = ImageCache::instance().get(m_stack[k + 1]);
+    if (!b || !usable(*a) || !usable(*b) || a->width != b->width || a->height != b->height)
+        return b && f > 0.5 ? b : a;
+    auto mix = std::make_shared<LoadedImage>(*a);
+    const float w = float(f);
+    for (size_t p = 0; p < mix->pixels.size(); ++p)
+        mix->pixels[p] = a->pixels[p] * (1 - w) + b->pixels[p] * w;
+    mix->position = a->position * (1 - f) + b->position * f;
+    return mix;
 }
 
 void Manual::recompute(int i)
@@ -230,11 +296,21 @@ void Manual::recompute(int i)
 void Manual::render(int i)
 {
     const size_t k = size_t(i);
-    const ImagePtr a = ImageCache::instance().get(m_preRefs[k]), b = ImageCache::instance().get(m_postRefs[k]);
-    if (!a || !b)
+    const ImagePtr b = ImageCache::instance().get(m_postRefs[k]);
+    if (!b)
         return;
     double residual = 0;
-    const auto img = subtract(*a, *b, m_shifts[k], &residual);
+    std::shared_ptr<LoadedImage> img;
+    if (preSlice(i) < 0) {   // fora da pilha do pré: não há o que subtrair
+        const ImagePtr any = ImageCache::instance().get(m_stack[m_match[k]]);
+        img = any ? subtract(*any, *b, {}) : nullptr;
+        if (img) {
+            std::fill(img->pixels.begin(), img->pixels.end(), 0.f);
+            img->minValue = img->maxValue = 0;
+        }
+    } else if (const ImagePtr a = preImage(i, m_shifts[k].dz)) {
+        img = subtract(*a, *b, m_shifts[k], &residual);
+    }
     if (!img)
         return;
     img->hasWindow = true;
