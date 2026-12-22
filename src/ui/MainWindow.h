@@ -387,6 +387,7 @@ private:
 
     std::vector<StudyPtr> m_studies;
     SeriesBrowser* m_browser = nullptr;
+    class SeriesPanel* m_seriesPanel = nullptr;
     QWidget* m_gridHost = nullptr;
     class QStackedWidget* m_stack = nullptr;
     class WelcomePage* m_welcome = nullptr;

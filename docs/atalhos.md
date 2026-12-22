@@ -110,6 +110,7 @@ crânio, sonda, bidimensional...). A aba escolhida fica gravada. Os atalhos de t
 |---|---|
 | `F8` | ocultar / mostrar a **barra de ferramentas** (abas) |
 | `F9` | ocultar / mostrar **Estudos e séries** |
+| `Ctrl+F` | **pesquisar séries** na lista (abre o painel, se estiver oculto) |
 | `Shift+F9` | ocultar / mostrar **Medidas e imagens-chave** |
 
 Os três também estão em *Visualizar* e no fim do menu *Janela* da barra superior (seção **Painéis**).
@@ -573,6 +574,14 @@ miniatura mostra no canto o número de imagens da série.
 **Lista de estudos e séries:** cada passo da roda do mouse anda cerca de meia série, com movimento suave. As séries que
 estão nos quadros têm contorno na miniatura: **laranja** a do quadro ativo e **azul** as dos outros. A lista fica no
 mesmo ponto quando chegam séries novas ou se cria uma reconstrução.
+
+**Pesquisar séries (`Ctrl+F`):** a barra no topo da lista filtra enquanto você digita, em todos os exames abertos.
+
+- Procura na descrição da série, no plano (axial, coronal ou sagital, mesmo que a descrição não diga), na modalidade, no
+  número da série, na descrição e data do exame e no nome do paciente. Não diferencia acentos nem maiúsculas.
+- Várias palavras valem em qualquer ordem: `t2 sag`, `dif 1000`, `2025 flair`.
+- `↑` `↓` escolhem entre as encontradas, `Enter` abre no quadro ativo e `Esc` limpa. Arrastar e duplo clique seguem iguais.
+- Abaixo da barra aparece quantas foram encontradas ("3 de 40 séries"). Ao limpar, a lista volta na série do quadro ativo.
 
 ## Banco de exames
 

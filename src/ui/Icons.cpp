@@ -1056,6 +1056,11 @@ const std::map<QString, Draw>& table()
              p.drawPolygon(QPolygonF({QPointF(5, 11.5), QPointF(16, 10), QPointF(16, 14), QPointF(5, 13)}));
              p.drawLine(QPointF(20, 9.5), QPointF(20, 14.5));
          }},
+        {QStringLiteral("search"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawEllipse(QPointF(10, 10), 6.2, 6.2);
+             p.setPen(QPen(a, 2.6, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(15, 15), QPointF(20.5, 20.5));
+         }},
         {QStringLiteral("settings"), [](QPainter& p, const QColor&, const QColor&) {
              for (int i = 0; i < 8; ++i) {
                  const double ang = i * M_PI / 4;

@@ -2,9 +2,16 @@
 #include "core/DicomUtils.h"
 #include "core/ImageCache.h"
 #include "core/Render.h"
+#include "core/SeriesSearch.h"
 #include "core/Settings.h"
 
+#include "Icons.h"
+#include <QAction>
 #include <QHeaderView>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QVBoxLayout>
 #include <QPainter>
 #include <QResizeEvent>
 #include <QStyledItemDelegate>
@@ -161,10 +168,8 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
             if (!anchor.isEmpty())
                 break;
         }
-    QSet<QString> collapsed;
-    for (int i = 0; i < topLevelItemCount(); ++i)
-        if (!topLevelItem(i)->isExpanded())
-            collapsed.insert(topLevelItem(i)->data(0, kStudyRole).toString());
+    const QSet<QString> collapsed = m_filter.isEmpty() ? collapsedNow() : m_collapsed;
+    m_studies = studies;
     clear();
     m_items.clear();
     std::vector<SeriesPtr> pending;
@@ -203,7 +208,8 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
         }
         sitem->setExpanded(!collapsed.contains(st->studyUid));
     }
-    if (QTreeWidgetItem* it = m_items.value(selected))
+    applyFilter();
+    if (QTreeWidgetItem* it = m_items.value(selected); it && !it->isHidden())
         setCurrentItem(it);
     if (oldValue > 0) {
         doItemsLayout();
@@ -211,6 +217,166 @@ void SeriesBrowser::setStudies(const std::vector<StudyPtr>& studies)
         verticalScrollBar()->setValue(it ? verticalScrollBar()->value() + visualItemRect(it).top() - anchorTop : oldValue);
     }
     generateThumbnails(pending);
+}
+
+QSet<QString> SeriesBrowser::collapsedNow() const
+{
+    QSet<QString> out;
+    for (int i = 0; i < topLevelItemCount(); ++i)
+        if (!topLevelItem(i)->isExpanded())
+            out.insert(topLevelItem(i)->data(0, kStudyRole).toString());
+    return out;
+}
+
+void SeriesBrowser::setFilter(const QString& text)
+{
+    const QString f = text.simplified();
+    if (f == m_filter)
+        return;
+    if (m_filter.isEmpty())
+        m_collapsed = collapsedNow();
+    m_filter = f;
+    m_scroll->stop();
+    applyFilter();
+    if (!f.isEmpty()) {
+        verticalScrollBar()->setValue(0);
+        const auto list = visibleSeries();
+        setCurrentItem(list.empty() ? nullptr : list.front());   // Enter abre a primeira
+        return;
+    }
+    for (int i = 0; i < topLevelItemCount(); ++i)
+        topLevelItem(i)->setExpanded(!m_collapsed.contains(topLevelItem(i)->data(0, kStudyRole).toString()));
+    // sem filtro: a lista volta inteira, na série do quadro ativo
+    if (QTreeWidgetItem* it = m_items.value(m_activeUid); it && it->parent()->isExpanded()) {
+        setCurrentItem(it);
+        doItemsLayout();
+        scrollToItem(it, QAbstractItemView::PositionAtCenter);
+    }
+}
+
+void SeriesBrowser::applyFilter()
+{
+    m_matches = 0;
+    for (const StudyPtr& st : m_studies) {
+        QTreeWidgetItem* parent = nullptr;
+        bool any = false;
+        for (const SeriesPtr& s : st->series) {
+            QTreeWidgetItem* it = m_items.value(s->seriesUid);
+            if (!it)
+                continue;
+            const bool ok = seriessearch::matches(*st, *s, m_filter, appSettings().hidePatientData);
+            it->setHidden(!ok);
+            parent = it->parent();
+            any = any || ok;
+            m_matches += ok;
+        }
+        if (!parent)
+            continue;
+        parent->setHidden(!any);
+        if (any && !m_filter.isEmpty())
+            parent->setExpanded(true);
+    }
+    emit filterApplied();
+}
+
+std::vector<QTreeWidgetItem*> SeriesBrowser::visibleSeries() const
+{
+    std::vector<QTreeWidgetItem*> out;
+    for (int i = 0; i < topLevelItemCount(); ++i)
+        if (!topLevelItem(i)->isHidden() && topLevelItem(i)->isExpanded())
+            for (int k = 0; k < topLevelItem(i)->childCount(); ++k)
+                if (!topLevelItem(i)->child(k)->isHidden())
+                    out.push_back(topLevelItem(i)->child(k));
+    return out;
+}
+
+void SeriesBrowser::moveCurrent(int step)
+{
+    const auto list = visibleSeries();
+    if (list.empty())
+        return;
+    const auto at = std::find(list.begin(), list.end(), currentItem());
+    const int i = at == list.end() ? 0 : std::clamp(int(at - list.begin()) + step, 0, int(list.size()) - 1);
+    setCurrentItem(list[size_t(i)]);
+    scrollToItem(list[size_t(i)]);
+}
+
+void SeriesBrowser::activateCurrent()
+{
+    const auto list = visibleSeries();
+    if (list.empty())
+        return;
+    const auto at = std::find(list.begin(), list.end(), currentItem());
+    emit seriesActivated((at == list.end() ? list.front() : *at)->data(0, kUidRole).toString());
+}
+
+SeriesPanel::SeriesPanel(SeriesBrowser* browser, QWidget* parent) : QWidget(parent), m_browser(browser)
+{
+    auto* lay = new QVBoxLayout(this);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(2);
+    m_search = new QLineEdit(this);
+    m_search->setObjectName(QStringLiteral("pesquisaSeries"));
+    m_search->setPlaceholderText(QStringLiteral("Pesquisar..."));
+    m_search->setClearButtonEnabled(true);
+    m_search->addAction(icons::get(QStringLiteral("search")), QLineEdit::LeadingPosition);
+    m_search->setFocusPolicy(Qt::ClickFocus);   // não toma o teclado dos quadros ao abrir a janela
+    m_search->setToolTip(QStringLiteral(
+        "Filtra as séries (Ctrl+F): descrição, plano, modalidade, número da série, exame, data ou paciente.\n"
+        "Várias palavras em qualquer ordem, ex.: \"t2 sag\". ↑ ↓ escolhem, Enter abre no quadro ativo, Esc limpa."));
+    m_search->installEventFilter(this);
+    lay->addWidget(m_search);
+    m_status = new QLabel(this);
+    m_status->setObjectName(QStringLiteral("resultadoPesquisa"));
+    m_status->setAlignment(Qt::AlignCenter);
+    m_status->setWordWrap(true);
+    m_status->hide();
+    lay->addWidget(m_status);
+    lay->addWidget(browser, 1);
+    connect(m_search, &QLineEdit::textChanged, m_browser, &SeriesBrowser::setFilter);
+    connect(m_browser, &SeriesBrowser::filterApplied, this, &SeriesPanel::updateStatus);
+}
+
+void SeriesPanel::updateStatus()
+{
+    const bool on = !m_browser->filter().isEmpty();
+    m_status->setVisible(on);
+    if (on)
+        m_status->setText(m_browser->matchCount() == 0
+                              ? QStringLiteral("Nenhuma série encontrada")
+                              : QStringLiteral("%1 de %2 séries").arg(m_browser->matchCount()).arg(m_browser->seriesCount()));
+}
+
+void SeriesPanel::focusSearch()
+{
+    m_search->setFocus(Qt::ShortcutFocusReason);
+    m_search->selectAll();
+}
+
+bool SeriesPanel::eventFilter(QObject* o, QEvent* e)
+{
+    if (o != m_search || (e->type() != QEvent::KeyPress && e->type() != QEvent::ShortcutOverride))
+        return QWidget::eventFilter(o, e);
+    auto* k = static_cast<QKeyEvent*>(e);
+    const bool enter = k->key() == Qt::Key_Return || k->key() == Qt::Key_Enter;
+    if (!enter && k->key() != Qt::Key_Escape && k->key() != Qt::Key_Up && k->key() != Qt::Key_Down)
+        return QWidget::eventFilter(o, e);
+    e->accept();   // na pesquisa, estas teclas não disparam os atalhos do programa
+    if (e->type() == QEvent::ShortcutOverride)
+        return true;
+    if (k->key() == Qt::Key_Up || k->key() == Qt::Key_Down) {
+        m_browser->moveCurrent(k->key() == Qt::Key_Up ? -1 : 1);
+    } else if (enter) {
+        if (m_browser->matchCount() > 0) {
+            m_browser->activateCurrent();
+            emit searchFinished();
+        }
+    } else if (!m_search->text().isEmpty()) {
+        m_search->clear();
+    } else {
+        emit searchFinished();
+    }
+    return true;
 }
 
 void SeriesBrowser::resizeEvent(QResizeEvent* e)

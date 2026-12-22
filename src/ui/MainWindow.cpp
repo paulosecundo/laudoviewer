@@ -1904,7 +1904,12 @@ void MainWindow::buildUi()
     auto* dock = new QDockWidget(QStringLiteral("Estudos e séries"), this);
     m_seriesDock = dock;
     dock->setObjectName(QStringLiteral("seriesDock"));
-    dock->setWidget(m_browser);
+    m_seriesPanel = new SeriesPanel(m_browser);
+    connect(m_seriesPanel, &SeriesPanel::searchFinished, this, [this]() {
+        if (m_active)
+            m_active->setFocus();
+    });
+    dock->setWidget(m_seriesPanel);
     dock->setMinimumWidth(130);   // a lista se ajusta à largura (descrição em cima, imagem embaixo)
     addDockWidget(Qt::LeftDockWidgetArea, dock);
 
@@ -2323,6 +2328,13 @@ void MainWindow::buildActions()
         m_toggleSeriesAction->setObjectName(QStringLiteral("mostrar_series"));
         m_toggleSeriesAction->setShortcut(QKeySequence(Qt::Key_F9));
         view->addAction(m_toggleSeriesAction);
+        QAction* aSearch = view->addAction(icons::get(QStringLiteral("search")), QStringLiteral("Pesquisar séries..."),
+                                           QKeySequence(QStringLiteral("Ctrl+F")), this, [this]() {
+                                               m_seriesDock->show();
+                                               m_seriesDock->raise();
+                                               m_seriesPanel->focusSearch();
+                                           });
+        aSearch->setObjectName(QStringLiteral("pesquisar_series"));
     }
     if (m_measDock) {
         m_toggleMeasAction = m_measDock->toggleViewAction();
@@ -2809,6 +2821,7 @@ void MainWindow::buildActions()
             {"rotulo_atual_anterior", "study_rank", "Atual/Ant."},
             {"linhas_referencia", "ref_lines", "Linhas"}, {"visualizar_tela_cheia", "fullscreen", "Tela cheia"},
             {"visualizar_maximizar_viewport", "maximize", "Maximizar"}, {"mostrar_barra", "panel_top", "Barra"},
+            {"pesquisar_series", "search", "Pesquisar"},
             {"mostrar_series", "panel_left", "Séries"}, {"mostrar_medidas", "panel_right", "Medidas"},
             {"personalizar_barra", "customize", "Personalizar"}, {"visualizar_nomes_sob_os_icones_da_barra", "text_under", "Nomes"},
             {"alinhar_anterior", "link_prior", "Alinhar"}, {"protocolos_proxima_pagina", "page_next", "Próxima"},
@@ -5843,7 +5856,7 @@ void MainWindow::showShortcuts()
         "↑↓ PgUp PgDn Home End navegar · Espaço cine · + − velocidade<br>"
         "F maximizar · F11 tela cheia · Ctrl+Shift+N nova janela (segunda tela) · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
-        "Ctrl+C copiar a imagem do quadro (e a medida selecionada) · Ctrl+V colar medida · Shift+arrastar zoom · Ctrl+arrastar mover · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
+        "Ctrl+F pesquisar séries · Ctrl+C copiar a imagem do quadro (e a medida selecionada) · Ctrl+V colar medida · Shift+arrastar zoom · Ctrl+arrastar mover · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
         "<b>Reconstrução:</b> Shift+A/C/S axial, coronal, sagital no quadro · Shift+O original · Ctrl+M / Ctrl+Shift+M MPR em 3 planos · J cruz (arrastar uma linha colorida: oblíquo; Alt+0 restaura) · Shift+B pivotar o plano do quadro em torno de um ponto · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura · Ctrl+Shift+V volumetria hepática · Shift+L medir lesão (automático) · Ctrl+Shift+L ajustar a lesão<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));

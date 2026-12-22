@@ -1,4 +1,7 @@
 // Testes da interface: ícones da barra, ferramenta Rolar e atalhos personalizáveis.
+#include "core/SeriesSearch.h"
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenuBar>
 #include <QDockWidget>
 #include <QKeySequenceEdit>
@@ -727,6 +730,113 @@ private slots:
             QTest::qWait(600);
             w.grab().save(shot);
         }
+    }
+
+    // Barra de pesquisa da lista de estudos e séries
+    void seriesSearch()
+    {
+        StudyInfo st;
+        st.patientName = "SILVA^JOSÉ";
+        st.studyDate = "20251203";
+        st.studyDescription = "RM Coluna Lombar";
+        SeriesInfo s;
+        s.description = "T2_FSE Médula 5mm b1000";
+        s.modality = "MR";
+        s.seriesNumber = 12;
+        s.hasOrientation = true;
+        s.rowDir = Vec3(0, 1, 0);
+        s.colDir = Vec3(0, 0, -1);
+        auto hit = [&](const char* q, bool hide = false) { return seriessearch::matches(st, s, QString::fromUtf8(q), hide); };
+        QVERIFY(hit("") && hit("t2") && hit("FSE t2") && hit("medula") && hit("MÉDULA") && hit("t2 sag") && hit("mr lombar"));
+        QVERIFY(hit("jose silva") && !hit("jose", true) && hit("03/12/2025") && hit("2025"));
+        QVERIFY(hit("12") && hit("5") && hit("1000") && !hit("3") && !hit("000"));
+        QVERIFY(!hit("t1") && !hit("t2 axial") && !hit("coronal"));
+
+        QTemporaryDir dir;
+        const char* names[] = {"T1 Axial", "T2 Axial", "T2 FLAIR", "Difus\xE3o b1000", "T1 p\xF3s contraste", "SWI"};
+        for (int k = 0; k < 12; ++k)
+            for (int i = 0; i < 2; ++i) {
+                TestImage t;
+                t.modality = "MR";
+                t.patientId = "PESQ";
+                t.patientName = "PESQUISA^TESTE";
+                t.studyDate = k < 6 ? "20261201" : "20250101";
+                t.studyUid = k < 6 ? "1.2.826.0.1.99.76" : "1.2.826.0.1.99.77";
+                t.seriesUid = QByteArray(t.studyUid) + "." + QByteArray::number(k + 1);
+                t.frameOfRef = QByteArray(t.studyUid) + ".99";
+                t.description = names[k % 6];
+                t.instanceNumber = i + 1;
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                t.position = "0\\0\\" + QByteArray::number(i * 3);
+                t.pixelSpacing = "1\\1";
+                t.pixel = [k](int x, int y) { return Uint16(x * 10 + y * 3 + k * 40); };
+                QVERIFY(writeTestImage(dir.path() + QStringLiteral("/p%1_%2.dcm").arg(k).arg(i), t));
+            }
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(loaded.wait(20000));
+        SeriesBrowser* list = w.seriesBrowser();
+        auto* field = w.findChild<QLineEdit*>(QStringLiteral("pesquisaSeries"));
+        auto* status = w.findChild<QLabel*>(QStringLiteral("resultadoPesquisa"));
+        QVERIFY(field && status);
+        QCOMPARE(list->topLevelItemCount(), 2);
+        QVERIFY(!field->hasFocus() && !status->isVisible());
+        auto shownSeries = [&]() {
+            QStringList out;
+            for (int i = 0; i < list->topLevelItemCount(); ++i)
+                for (int k = 0; k < list->topLevelItem(i)->childCount(); ++k)
+                    if (!list->topLevelItem(i)->isHidden() && !list->topLevelItem(i)->child(k)->isHidden())
+                        out << list->topLevelItem(i)->child(k)->text(0);
+            return out;
+        };
+        QCOMPARE(shownSeries().size(), 12);
+        list->topLevelItem(1)->setExpanded(false);
+        w.activateWindow();
+        const int tool = int(w.buttonTool(Qt::LeftButton));
+        w.findChild<QAction*>(QStringLiteral("pesquisar_series"))->trigger();
+        QTRY_VERIFY(field->hasFocus());
+        // letras e números digitados vão para o campo, não para os atalhos (D = distância, 2 = janela...)
+        QTest::keyClicks(field, QStringLiteral("dif"));
+        QCOMPARE(int(w.buttonTool(Qt::LeftButton)), tool);
+        QCOMPARE(shownSeries(), QStringList({QStringLiteral("Difusão b1000"), QStringLiteral("Difusão b1000")}));
+        QVERIFY(list->topLevelItem(1)->isExpanded());   // o exame recolhido abre para mostrar o resultado
+        QCOMPARE(status->text(), QStringLiteral("2 de 12 séries"));
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_PESQ");
+        if (!shot.isEmpty()) {
+            QTest::qWait(500);
+            w.grab().save(shot);
+        }
+        // a lista refeita durante a pesquisa continua filtrada
+        list->setStudies(w.studies());
+        QCOMPARE(shownSeries().size(), 2);
+        // seta e Enter: abre a segunda no quadro ativo e devolve o teclado a ele
+        QString uid;
+        for (int k = 0; k < 6; ++k)
+            if (list->topLevelItem(1)->child(k)->text(0).startsWith(QStringLiteral("Dif")))
+                uid = list->topLevelItem(1)->child(k)->data(0, Qt::UserRole).toString();
+        field->setText(QStringLiteral("difusao"));
+        QTest::keyClick(field, Qt::Key_Down);
+        QTest::keyClick(field, Qt::Key_Return);
+        QTRY_COMPARE(w.activeViewport()->series()->seriesUid, uid);
+        QTRY_VERIFY(!field->hasFocus());
+        // um exame só, pela data; nada encontrado; Esc limpa e recolhe de novo o que estava recolhido
+        field->setText(QStringLiteral("2025 t1"));
+        QCOMPARE(shownSeries().size(), 2);
+        QVERIFY(list->topLevelItem(0)->isHidden() != list->topLevelItem(1)->isHidden());
+        field->setText(QStringLiteral("xyz"));
+        QCOMPARE(shownSeries().size(), 0);
+        QVERIFY(status->isVisible() && status->text().startsWith(QStringLiteral("Nenhuma")));
+        field->setFocus();
+        QTest::keyClick(field, Qt::Key_Return);   // sem resultado: não troca a série
+        QCOMPARE(w.activeViewport()->series()->seriesUid, uid);
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(field->text().isEmpty() && !status->isVisible());
+        QCOMPARE(shownSeries().size(), 12);
+        QVERIFY(list->topLevelItem(0)->isExpanded() && !list->topLevelItem(1)->isExpanded());
     }
 
     // Fechar e reabrir: mesmas séries, imagens, reconstruções, quadros vazios e o anterior ao lado, com o exame lido em partes

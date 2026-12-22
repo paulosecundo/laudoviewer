@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.46.0] — 2026-12-22
+
+- **Pesquisa na lista de estudos e séries (`Ctrl+F`):** a barra no topo da lista filtra enquanto você digita, por
+  descrição, plano, modalidade, número da série, exame, data ou paciente, sem diferenciar acentos. Aceita várias palavras
+  em qualquer ordem ("t2 sag"). `↑` `↓` escolhem, `Enter` abre no quadro ativo e `Esc` limpa.
+
 ## [0.45.1] — 2026-12-22
 
 - **Correção: imagens que sumiam dos outros quadros** ao dar zoom ou ao ampliar com duplo clique, com *Sincronizar
