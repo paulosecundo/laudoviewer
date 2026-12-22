@@ -63,7 +63,16 @@ public:
     bool windowAdjusted() const { return m_windowSet; }   // janela mudada pelo usuário (não a do arquivo)
     double windowWidth() const { return m_ww; }
     double zoom() const { return m_zoom; }
-    QPointF pan() const { return m_pan; }
+    QPointF pan() const { return m_pan * fitScale(); }   // pixels da tela
+    // Zoom e posição independentes do tamanho do quadro (guardar e restaurar)
+    struct ViewState {
+        double zoom = 1;
+        QPointF pan;
+    };
+    ViewState viewState() const { return {m_zoom, m_pan}; }
+    void restoreViewState(const ViewState& s);
+    // Mesmo zoom e mesmo ponto da imagem no centro que em outro quadro, sem deixar a imagem sair deste
+    void followView(const Viewport& other, bool mirrored);
     int alignH() const { return m_alignH; }
     int rotation() const { return m_rotation; }
     bool flippedH() const { return m_flipH; }
@@ -230,7 +239,9 @@ private:
     bool m_windowSet = false; // janela ajustada pelo usuário: mantida ao rolar
     bool m_invert = false;
     double m_zoom = 1.0;
-    QPointF m_pan;
+    QPointF m_pan;   // deslocamento em unidades de fitScale(): acompanha o tamanho do quadro
+    void setPan(const QPointF& screenPixels);
+    QSizeF unitSize() const;   // imagem na tela com escala 1 (com a rotação)
     int m_rotation = 0;
     bool m_flipH = false, m_flipV = false;
     bool m_defFlipH = false, m_defFlipV = false;

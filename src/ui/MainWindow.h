@@ -3,6 +3,7 @@
 #include "core/StudyLayout.h"
 #include "core/MeasureMatch.h"
 #include "core/VideoWriter.h"
+#include "Viewport.h"
 #include "core/GuidedMeasure.h"
 #include "core/Updater.h"
 #include "ToolbarDialog.h"
@@ -400,8 +401,7 @@ private:
     bool m_maximized = false;
     struct SavedView {
         QPointer<Viewport> viewport;
-        double zoom = 1;
-        QPointF pan;
+        Viewport::ViewState state;
     };
     std::vector<SavedView> m_savedViews;   // zoom/posição dos quadros antes de maximizar
     Tool m_tool = Tool::WindowLevel;

@@ -89,7 +89,7 @@ void Viewport::setSeriesKeepingDisplay(const StudyPtr& study, const SeriesPtr& s
                defFlipV = m_defFlipV, invert = m_invert, windowSet = m_windowSet;
     const int alignH = m_alignH;
     const double zoom = m_zoom, center = m_wc, width = m_ww;
-    const QPointF pan = m_pan;
+    const QPointF pan = this->pan();
     setSeries(study, series);
     m_autoRotation = autoRotation;
     m_autoFlipH = autoFlipH;
@@ -101,7 +101,7 @@ void Viewport::setSeriesKeepingDisplay(const StudyPtr& study, const SeriesPtr& s
     m_flipV = flipV;
     m_invert = invert;
     m_zoom = zoom;
-    m_pan = pan;
+    setPan(pan);
     setWindow(center, width);
     m_windowSet = windowSet;
     update();
@@ -597,9 +597,50 @@ void Viewport::storeMeasurement(Measurement m)
 void Viewport::setViewState(double zoom, const QPointF& pan)
 {
     m_zoom = std::clamp(zoom, 0.05, 50.0);
-    m_pan = pan;
+    setPan(pan);
     update();
     emit viewChanged(this);
+}
+
+void Viewport::setPan(const QPointF& screenPixels)
+{
+    const double s = fitScale();
+    if (s > 0)
+        m_pan = screenPixels / s;
+}
+
+void Viewport::restoreViewState(const ViewState& s)
+{
+    m_zoom = std::clamp(s.zoom, 0.05, 50.0);
+    m_pan = s.pan;
+    update();
+    emit viewChanged(this);
+}
+
+QSizeF Viewport::unitSize() const
+{
+    if (!m_image)
+        return {1, 1};
+    QSizeF s(m_image->width, m_image->height * aspectY());
+    return m_rotation == 90 || m_rotation == 270 ? s.transposed() : s;
+}
+
+void Viewport::followView(const Viewport& other, bool mirrored)
+{
+    const QSizeF mine = unitSize(), theirs = other.unitSize();
+    QPointF pan(other.m_pan.x() * mine.width() / theirs.width(), other.m_pan.y() * mine.height() / theirs.height());
+    if (mirrored)
+        pan.setX(-pan.x());
+    // pelo menos um quarto da imagem (ou do quadro, se ele for menor) continua à vista
+    const double s = fitScale();
+    if (s > 0) {
+        const auto limit = [&](double p, double image, double frame) {
+            const double drawn = image * s * other.m_zoom, max = ((drawn + frame) / 2 - std::min(drawn, frame) / 4) / s;
+            return std::clamp(p, -max, max);
+        };
+        pan = QPointF(limit(pan.x(), mine.width(), width()), limit(pan.y(), mine.height(), height()));
+    }
+    restoreViewState({other.m_zoom, pan});
 }
 
 static double distToSegment(const QPointF& p, const QPointF& a, const QPointF& b)
@@ -799,7 +840,8 @@ QTransform Viewport::imageToScreen() const
         return t;
     const double s = fitScale() * m_zoom;
     // Qt aplica as operações na ordem inversa da escrita
-    t.translate(width() / 2.0 + m_pan.x(), height() / 2.0 + m_pan.y());
+    const QPointF offset = pan();
+    t.translate(width() / 2.0 + offset.x(), height() / 2.0 + offset.y());
     t.scale(m_flipH ? -1 : 1, m_flipV ? -1 : 1);
     t.rotate(m_rotation);
     t.scale(s, s * aspectY());
@@ -951,7 +993,7 @@ bool Viewport::placeAt(const Vec3& p, const QPointF& screen)
     QPointF s;
     if (!screenOf(p, &s))
         return false;
-    setViewState(m_zoom, m_pan + (screen - s));
+    setViewState(m_zoom, pan() + (screen - s));
     return true;
 }
 
@@ -2102,7 +2144,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
         break;
     }
     case Tool::Pan:
-        m_pan += d;
+        setPan(pan() + d);
         update();
         emit viewChanged(this);
         break;

@@ -854,6 +854,77 @@ private slots:
         QSettings().remove(QStringLiteral("ultimoLayout"));
     }
 
+    // Zoom, posição e duplo clique com sincronização: nenhum quadro pode perder a imagem
+    void imagesStayVisible()
+    {
+        QTemporaryDir dir;
+        QVERIFY(writeLongStudy(dir.path(), "1.2.826.0.1.99.75", "20261201", 1));
+        MainWindow w;
+        w.resize(1300, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(loaded.wait(20000));
+        Viewport* first = w.activeViewport();
+        QTRY_VERIFY(first->currentImage());
+        w.setLayoutGrid(1, 3);
+        for (Viewport* v : w.visibleViewports())
+            if (v != first)
+                v->setSeries(first->study(), first->series());
+        QTest::qWait(50);
+        const auto views = w.visibleViewports();
+        QCOMPARE(views.size(), 3);
+        // ponto da imagem (fração) que está no centro do quadro
+        auto centre = [](Viewport* v) {
+            const QPointF p = v->screenToImage(QPointF(v->width() / 2.0, v->height() / 2.0));
+            return QPointF(p.x() / v->currentImage()->width, p.y() / v->currentImage()->height);
+        };
+        auto visible = [](Viewport* v) {
+            const QRectF r = v->imageToScreen().mapRect(QRectF(0, 0, v->currentImage()->width, v->currentImage()->height));
+            const QRectF in = r.intersected(QRectF(v->rect()));
+            return in.width() > 20 && in.height() > 20;
+        };
+        auto same = [&](const QPointF& a, const QPointF& b) { return QLineF(a, b).length() < 0.02; };
+        w.setSyncZoom(true);
+        for (Viewport* target : views) {   // qualquer quadro pode ser o ampliado
+            views[0]->setViewState(3.0, QPointF(300, -250));
+            QVector<QPointF> before;
+            for (Viewport* v : views)
+                before << centre(v);
+            QVERIFY(same(before[0], before[1]) && same(before[0], before[2]));
+            emit target->maximizeRequested(target);
+            QTest::qWait(20);
+            QVERIFY(w.isMaximizedViewport() && visible(target));
+            // com o quadro ampliado: zoom e posição, e volta
+            target->setViewState(4.0, QPointF(900, 700));
+            emit target->maximizeRequested(target);
+            QTest::qWait(20);
+            QCOMPARE(w.visibleViewports().size(), 3);
+            for (int i = 0; i < 3; ++i) {
+                QVERIFY2(visible(views[i]), qPrintable(QStringLiteral("quadro %1 sem imagem").arg(i)));
+                QVERIFY2(same(centre(views[i]), before[i]), qPrintable(QStringLiteral("quadro %1 mudou de posição").arg(i)));
+                QCOMPARE(views[i]->zoom(), 3.0);
+            }
+        }
+        // o quadro que encolhe continua mostrando o mesmo ponto
+        const QPointF c0 = centre(views[0]);
+        w.resize(800, 420);
+        QTest::qWait(50);
+        QVERIFY(same(centre(views[0]), c0) && visible(views[0]) && visible(views[2]));
+        // imagem quase fora de um quadro largo não some num estreito
+        w.setSyncZoom(false);
+        w.resize(1300, 700);
+        QTest::qWait(50);
+        views[0]->hide();
+        views[0]->setGeometry(0, 0, 1200, 300);
+        views[0]->show();
+        w.setSyncZoom(true);
+        views[0]->setViewState(1.0, QPointF(650, 0));
+        QVERIFY(visible(views[1]) && visible(views[2]));
+        w.setSyncZoom(false);
+    }
+
     // Distância em 3D: clique, rolagem, clique
     void length3d()
     {
@@ -1567,6 +1638,7 @@ private slots:
                 other = x;
         QVERIFY(other);
         const QString otherSeries = other->series() ? other->series()->seriesUid : QString();
+        QTRY_VERIFY(v->width() < v->parentWidget()->width() * 0.6);   // layout já acomodado
         v->setViewState(2.5, QPointF(40, -25));
         other->setViewState(1.7, QPointF(-10, 12));
         w.setTool(Tool::Length);   // também com uma ferramenta de medida
@@ -1588,9 +1660,9 @@ private slots:
         QTRY_COMPARE(w.visibleViewports().size(), 2);
         QTRY_VERIFY(v->width() < v->parentWidget()->width() * 0.6);
         QCOMPARE(v->zoom(), 2.5);
-        QCOMPARE(v->pan(), QPointF(40, -25));
+        QTRY_VERIFY(QLineF(v->pan(), QPointF(40, -25)).length() < 1e-6);   // quando o quadro volta ao tamanho dele
         QCOMPARE(other->zoom(), 1.7);
-        QCOMPARE(other->pan(), QPointF(-10, 12));
+        QTRY_VERIFY(QLineF(other->pan(), QPointF(-10, 12)).length() < 1e-6);
         QCOMPARE(other->series() ? other->series()->seriesUid : QString(), otherSeries);
         QCOMPARE(w.visibleViewports().first(), v);
         // também com um quadro só (1 × 1): continua um quadro

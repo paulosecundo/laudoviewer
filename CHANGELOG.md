@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.1] — 2026-12-22
+
+- **Correção: imagens que sumiam dos outros quadros** ao dar zoom ou ao ampliar com duplo clique, com *Sincronizar
+  zoom/posição* ligado. Ao voltar do duplo clique, cada quadro recupera exatamente o zoom e a posição que tinha. A
+  sincronização agora mantém o mesmo ponto da imagem no centro em quadros de tamanhos diferentes, sem deixá-la sair.
+- Mudar o tamanho do quadro (layout, painéis ou janela) mantém o mesmo ponto da imagem no centro.
+
 ## [0.45.0] — 2026-12-22
 
 - **Colapso vertebral (`Ctrl+Alt+V`, em *Ferramentas › Medidas guiadas*):** calcula o percentual de redução da altura do

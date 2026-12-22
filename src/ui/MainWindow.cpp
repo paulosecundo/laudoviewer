@@ -20,6 +20,7 @@
 #include "core/HeadAlign.h"
 #include "MeasurementPanel.h"
 #include "VideoDialog.h"
+#include <utility>
 #include <QProgressDialog>
 #include <QRegularExpression>
 #include "KeyImages.h"
@@ -3355,9 +3356,12 @@ void MainWindow::toggleMaximize(Viewport* v)
     if (m_maximized) {
         m_maximized = false;
         setLayoutGrid(m_savedRows, m_savedCols);
+        // cada quadro volta ao que era: sem a sincronização de zoom, que copiaria um para os outros
+        const bool wasSyncing = std::exchange(m_syncing, true);
         for (const SavedView& s : m_savedViews)
             if (s.viewport)
-                s.viewport->setViewState(s.zoom, s.pan);
+                s.viewport->restoreViewState(s.state);
+        m_syncing = wasSyncing;
         m_savedViews.clear();
         setActive(v);
         return;
@@ -3366,7 +3370,7 @@ void MainWindow::toggleMaximize(Viewport* v)
     m_savedCols = m_cols;
     m_savedViews.clear();
     for (Viewport* x : visibleViewports())
-        m_savedViews.push_back({x, x->zoom(), x->pan()});
+        m_savedViews.push_back({x, x->viewState()});
     m_maximized = true;
     for (Viewport* x : m_viewports) {
         m_grid->removeWidget(x);
@@ -3379,7 +3383,9 @@ void MainWindow::toggleMaximize(Viewport* v)
     m_grid->addWidget(v, 0, 0);
     v->show();
     setActive(v);
+    const bool wasSyncing = std::exchange(m_syncing, true);   // não mexe nos quadros da outra janela
     v->setViewState(1.0, QPointF());   // ajustada ao quadro e centralizada
+    m_syncing = wasSyncing;
 }
 
 void MainWindow::setTool(Tool t)
@@ -5893,12 +5899,8 @@ void MainWindow::onViewChanged(Viewport* v)
         const ImagePtr oi = o->currentImage();
         if (!orient::samePlane(vi->hasOrientation, vi->rowDir, vi->colDir, oi->hasOrientation, oi->rowDir, oi->colDir))
             continue;
-        // Posição proporcional ao tamanho do viewport; espelhada entre mamas direita/esquerda
-        QPointF pan(v->pan().x() * o->width() / std::max(1, v->width()),
-                    v->pan().y() * o->height() / std::max(1, v->height()));
-        if (v->alignH() * o->alignH() < 0)
-            pan.setX(-pan.x());
-        o->setViewState(v->zoom(), pan);
+        // Mesmo ponto da imagem no centro, qualquer que seja o tamanho do quadro; espelhado entre mamas direita/esquerda
+        o->followView(*v, v->alignH() * o->alignH() < 0);
     }
     m_syncing = false;
 }
