@@ -947,6 +947,17 @@ const std::map<QString, Draw>& table()
              p.drawLine(QPointF(8, 17), QPointF(16, 17));
              p.drawLine(QPointF(8, 20), QPointF(16, 20));
          }},
+        {QStringLiteral("subtraction_manual"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawRect(QRectF(2, 3, 8, 8));
+             p.drawRect(QRectF(14, 3, 8, 8));
+             p.setPen(QPen(a, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+             p.drawLine(QPointF(10.8, 7), QPointF(13.2, 7));
+             // setas nos quatro sentidos: ajuste manual
+             p.drawLine(QPointF(6, 18), QPointF(18, 18));
+             p.drawLine(QPointF(12, 13.5), QPointF(12, 22.5));
+             p.drawPolyline(QPolygonF({QPointF(8, 16), QPointF(6, 18), QPointF(8, 20)}));
+             p.drawPolyline(QPolygonF({QPointF(16, 16), QPointF(18, 18), QPointF(16, 20)}));
+         }},
         {QStringLiteral("color_map"), [](QPainter& p, const QColor&, const QColor&) {
              const QColor c[] = {QColor(230, 70, 60), QColor(250, 200, 50), QColor(70, 190, 90), QColor(70, 130, 240)};
              p.setPen(Qt::NoPen);

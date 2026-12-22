@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0] — 2026-12-22
+
+- **Subtração manual do dinâmico (`Ctrl+Alt+S`):** escolha a série com contraste e o pré-contraste (por exemplo, fase 1
+  menos fase 0). Se houve movimento, corrija arrastando a imagem no próprio quadro, com deslocamento e giro, só naquele
+  corte, nele e nos seguintes ou em todos. A subtração é refeita na hora, com campos para ajuste fino e um indicador de
+  resíduo para comparar os ajustes.
+
 ## [0.46.0] — 2026-12-22
 
 - **Pesquisa na lista de estudos e séries (`Ctrl+F`):** a barra no topo da lista filtra enquanto você digita, por

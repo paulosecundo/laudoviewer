@@ -17,6 +17,7 @@
 #include "EnhancementCurveDialog.h"
 #include "LiverVolumetryDialog.h"
 #include "GuidedMeasureDialog.h"
+#include "SubtractionDialog.h"
 #include "core/HeadAlign.h"
 #include "MeasurementPanel.h"
 #include "VideoDialog.h"
@@ -443,6 +444,8 @@ void MainWindow::setLesionToolArmed(bool on)
     }
     if (on == m_lesionArmed)
         return;
+    if (on && m_subtractionDialog)
+        m_subtractionDialog->close();
     m_lesionArmed = on;
     if (!on) {
         Viewport::setMouseHook(nullptr);
@@ -679,6 +682,8 @@ void MainWindow::openLiverVolumetry()
 {
     setLesionToolArmed(false);
     setObliqueToolArmed(false);
+    if (m_subtractionDialog)
+        m_subtractionDialog->close();   // os ganchos do mouse são de uma ferramenta por vez
     if (!m_liverDialog) {
         auto provider = [this](const SeriesPtr& series, std::function<void(VolumePtr)> done) {
             SeriesPtr src = series;
@@ -705,6 +710,8 @@ void MainWindow::openGuidedMeasure(guided::Kind kind)
     setObliqueToolArmed(false);
     if (m_liverDialog)
         m_liverDialog->close();   // os ganchos do mouse são de uma ferramenta por vez
+    if (m_subtractionDialog)
+        m_subtractionDialog->close();
     if (!m_guidedDialog) {
         m_guidedDialog = new GuidedMeasureDialog(kind, [this](const QString& t) {
             openReport();
@@ -718,6 +725,54 @@ void MainWindow::openGuidedMeasure(guided::Kind kind)
     m_guidedDialog->show();
     m_guidedDialog->raise();
     statusBar()->showMessage(guided::title(kind) + QStringLiteral(": siga os passos indicados na janela."), 6000);
+}
+
+void MainWindow::openManualSubtraction()
+{
+    if (!m_active || !m_active->series() || !m_active->study()) {
+        statusBar()->showMessage(QStringLiteral("Subtração manual: abra uma fase do dinâmico"), 6000);
+        return;
+    }
+    setLesionToolArmed(false);
+    setObliqueToolArmed(false);
+    if (m_liverDialog)
+        m_liverDialog->close();   // os ganchos do mouse são de uma ferramenta por vez
+    if (m_guidedDialog)
+        m_guidedDialog->close();
+    if (!m_subtractionDialog) {
+        const auto rebuild = [this]() {
+            for (MainWindow* w : s_windows)
+                w->m_browser->setStudies(w->m_studies);
+        };
+        m_subtractionDialog = new SubtractionDialog(
+            [this, rebuild](const StudyPtr& study, const SeriesPtr& series) {
+                auto& list = study->series;
+                list.erase(std::remove_if(list.begin(), list.end(),
+                                          [&](const SeriesPtr& s) { return s->seriesUid == series->seriesUid; }),
+                           list.end());
+                list.push_back(series);
+                rebuild();
+                Viewport* v = m_active;
+                if (!v)
+                    return;
+                Vec3 origin, normal;
+                const bool hadPlane = v->planeInfo(origin, normal);
+                v->setSeries(study, series, int(series->images.size()) / 2);
+                if (hadPlane)
+                    v->scrollToPosition(origin);
+                rebuildLinks();
+            },
+            rebuild, this);
+        m_subtractionDialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    m_subtractionDialog->setStudy(m_active->study(), m_active->series());
+    m_subtractionDialog->show();
+    m_subtractionDialog->raise();
+}
+
+SubtractionDialog* MainWindow::subtractionDialog() const
+{
+    return m_subtractionDialog;
 }
 
 GuidedMeasureDialog* MainWindow::guidedDialog() const
@@ -1195,6 +1250,8 @@ void MainWindow::setObliqueToolArmed(bool on)
     }
     if (on == m_obliqueArmed)
         return;
+    if (on && m_subtractionDialog)
+        m_subtractionDialog->close();
     m_obliqueArmed = on;
     m_swivelView = nullptr;
     m_swivelPivotView = nullptr;
@@ -2563,6 +2620,9 @@ void MainWindow::buildActions()
                      &MainWindow::showEnhancementCurve);
     recon->addAction(QStringLiteral("Subtração automática (dinâmico)"), QKeySequence(QStringLiteral("Ctrl+Shift+S")), this,
                      &MainWindow::openSubtraction);
+    recon->addAction(QStringLiteral("Subtração manual com correção de movimento..."), QKeySequence(QStringLiteral("Ctrl+Alt+S")),
+                     this, &MainWindow::openManualSubtraction)
+        ->setObjectName(QStringLiteral("subtracao_manual"));
     recon->addAction(QStringLiteral("Mapas coloridos do dinâmico (pico, wash-in, washout, tipo)"),
                      QKeySequence(QStringLiteral("Ctrl+Shift+D")), this, &MainWindow::openDceMaps);
     recon->addSeparator();
@@ -2831,6 +2891,7 @@ void MainWindow::buildActions()
             {"reconstrucao_minip_minima_intensidade", "slab_minip", "MinIP"}, {"reconstrucao_media_espessura", "slab_avg", "Média"},
             {"reconstrucao_mapa_adc_difusao", "adc", "ADC"}, {"reconstrucao_curva_de_realce_da_roi_dinamico", "enhancement", "Curva"},
             {"reconstrucao_subtracao_automatica_dinamico", "subtraction", "Subtração"},
+            {"subtracao_manual", "subtraction_manual", "Sub. manual"},
             {"reconstrucao_mapas_coloridos_do_dinamico_pico_wash_in_washout_tipo", "color_map", "Mapas"},
             {"ajustar_lesao", "adjust", "Ajustar"}, {"reconstrucao_aumentar_espessura", "slab_plus", "Espessura +"},
             {"reconstrucao_diminuir_espessura", "slab_minus", "Espessura −"},

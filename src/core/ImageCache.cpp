@@ -99,6 +99,16 @@ void ImageCache::clear()
     m_total = 0;
 }
 
+void ImageCache::remove(const QString& path)
+{
+    QMutexLocker lock(&m_mutex);
+    const auto it = m_entries.find(path);
+    if (it == m_entries.end())
+        return;
+    m_total -= it->bytes;
+    m_entries.erase(it);
+}
+
 ImagePtr ImageCache::peek(const ImageRef& ref)
 {
     QMutexLocker lock(&m_mutex);

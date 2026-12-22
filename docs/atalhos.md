@@ -291,6 +291,7 @@ muito assimétricos (cirurgia, grande lesão) o resultado pode precisar de corre
 | `Ctrl+Shift+A` | **mapa ADC** da difusão aberta |
 | `Ctrl+Shift+C` | **curva de realce** da ROI selecionada (ou da última) da imagem: elipse, retângulo, polígono fechado ou mão livre, em todas as fases do dinâmico |
 | `Ctrl+Shift+S` | **subtração automática**: cada fase do dinâmico menos a primeira |
+| `Ctrl+Alt+S` | **subtração manual** com correção de movimento: escolher as duas séries e ajustar corte a corte (veja abaixo) |
 | `Ctrl+Shift+D` | **mapas coloridos** do dinâmico: pico, wash-in, washout e tipo de curva |
 | `Ctrl+F5` | **separar sequências** agrupadas na série do quadro ativo (veja abaixo) |
 
@@ -322,6 +323,25 @@ realce inicial (até 2 min) lento, médio ou rápido, e curva tipo I (persistent
 
 **Subtração:** em qualquer fase do dinâmico, `Ctrl+Shift+S` cria "SUB fase 2 − fase 1", "SUB fase 3 − fase 1"...
 no navegador de séries. Movimento entre as fases aparece como borda clara/escura nas interfaces.
+
+**Subtração manual (`Ctrl+Alt+S`, *Reconstrução › Subtração manual com correção de movimento*):**
+
+1. Escolha a **série com contraste** e o **pré-contraste** e clique em **Calcular subtração**. O programa já sugere a fase
+   do quadro ativo menos a primeira fase. Valem quaisquer duas séries do exame no mesmo plano; os cortes são pareados
+   pela posição, e matrizes diferentes são reamostradas.
+2. Se a paciente se mexeu, vá ao corte e **arraste a imagem com o botão esquerdo**: o pré-contraste se desloca e a subtração
+   é refeita na hora. **Ctrl + arrastar** gira. Os campos aceitam o ajuste fino em mm e graus (setas: 0,2), nos sentidos da tela.
+3. **Aplicar** escolhe o alcance: só neste corte, neste e nos seguintes ou em todos. Com vários cortes, o ajuste é somado ao
+   que cada um já tem; assim dá para corrigir todos primeiro e refinar um a um depois.
+
+- **Realçar o desalinhamento** põe a janela centrada em zero: as bordas pretas e brancas somem quando as fases coincidem.
+- **Resíduo negativo:** média do sinal "a menos" no corte. O contraste só soma sinal, então quanto menor, melhor o
+  alinhamento (o ruído impede chegar a zero). Use para comparar ajustes do mesmo corte.
+- **Shift + arrastar**, os outros botões e a roda seguem normais. Desmarque "Ajustar arrastando na imagem" para medir.
+- Medidas feitas na subtração são recalculadas com o ajuste. A descrição da série mostra "(movimento corrigido)".
+- Para retomar, abra a ferramenta com a subtração no quadro. Os ajustes valem até fechar o programa.
+- A correção é rígida e no plano do corte: não corrige movimento entre cortes nem deformação da mama. MIP e MPR feitos
+  a partir da subtração devem ser refeitos depois do ajuste.
 
 **Mapas coloridos:** `Ctrl+Shift+D` calcula, pixel a pixel e com a mesma regra da curva, quatro séries sobre a
 anatomia da fase inicial:

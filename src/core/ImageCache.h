@@ -15,6 +15,7 @@ public:
     size_t budgetBytes() const { return m_budget; }
     size_t usedBytes() const;
     void clear();
+    void remove(const QString& path);   // a imagem mudou: a próxima leitura busca de novo
 
     // Só o que já está na memória (não lê o disco); nullptr se não estiver
     ImagePtr peek(const ImageRef& ref);

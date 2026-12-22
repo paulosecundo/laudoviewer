@@ -35,6 +35,7 @@ public:
     int imageCount() const { return m_series ? int(m_series->images.size()) : 0; }
 
     void setIndex(int i);
+    void reloadImage() { loadCurrent(); }   // a imagem mostrada foi refeita com a mesma chave
     // Como setIndex, mas sem travar a interface: se a imagem não estiver na memória, ela é lida em segundo plano e o
     // quadro mostra a anterior até chegar (usado pelos quadros que acompanham a rolagem sincronizada)
     void setIndexDeferred(int i);

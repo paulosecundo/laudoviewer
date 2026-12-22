@@ -67,6 +67,7 @@
 - [x] Enhanced CT/MR (multiframe com functional groups): geometria, rescale e janela por quadro; fases, valores de b e ecos separados em séries (v0.8)
 - [x] RM: mapa ADC (difusão com 2 ou mais valores de b) e curva de realce da ROI no dinâmico, com tipo I/II/III (v0.12)
 - [x] RM: mapas paramétricos do dinâmico (pico, wash-in, washout e tipo de curva em cores) e subtração automática (v0.13)
+- [x] RM: subtração manual com escolha das séries e correção de movimento no plano, corte a corte (v0.47)
 - [x] Volumetria hepática: segmentação 3D por clique, pincel, plano de ressecção e fígado remanescente (v0.17)
 - [x] Volumetria hepática por cortes-chave (10 mm) com interpolação e Cavalieri (v0.18)
 - [x] Volumetria hepática: pincel com alcance em mm nos cortes vizinhos (v0.20) e desfazer cálculo (v0.20.1)

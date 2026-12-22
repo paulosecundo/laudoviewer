@@ -13,6 +13,11 @@
 #include "core/MrMetadata.h"
 #include "core/Perfusion.h"
 #include "core/SeriesSplit.h"
+#include "core/Subtraction.h"
+#include "ui/SubtractionDialog.h"
+#include <QDoubleSpinBox>
+#include <QComboBox>
+#include <QLabel>
 #include "core/Render.h"
 #include "ui/EnhancementCurveDialog.h"
 #include "ui/Measurement.h"
@@ -439,6 +444,230 @@ private slots:
         const measure::RoiStats rs = measure::roiStats(Measurement(Tool::Rectangle, {QPointF(0, 8), QPointF(16, 16)}), *peak);
         QCOMPARE(rs.count, 64);
         QCOMPARE(rs.mean, 200.0);
+    }
+
+    // Pré e pós com o mesmo desenho; no 2º corte o pós está 3 mm à direita e 2 mm abaixo, com uma lesão que realça
+    static double anatomy(double x, double y) { return 300 + 120 * std::sin(x * 0.5) + 90 * std::cos(y * 0.4) + 60 * std::sin((x + y) * 0.23); }
+    bool writeMoved(const QString& sub)
+    {
+        QDir().mkpath(m_dir.filePath(sub));
+        for (int ph = 0; ph < 2; ++ph)
+            for (int k = 0; k < 4; ++k) {
+                TestImage t;
+                t.sopClass = UID_MRImageStorage;
+                t.modality = "MR";
+                t.studyUid = "1.2.826.0.1.99.95";
+                t.seriesUid = "1.2.826.0.1.99.95." + QByteArray::number(ph + 1);
+                t.seriesNumber = ph + 1;
+                t.frameOfRef = "1.2.826.0.1.99.95.9";
+                t.description = QByteArray("DIN fase ") + QByteArray::number(ph);
+                t.instanceNumber = k + 1;
+                t.orientation = "1\\0\\0\\0\\1\\0";
+                t.position = QByteArray("0\\0\\") + QByteArray::number(-4.0 * k);
+                t.pixelSpacing = "1\\1";
+                t.pixel = [ph, k](int x, int y) {
+                    const bool moved = ph == 1 && k == 1;
+                    const double v = moved ? anatomy(x - 3, y - 2) : anatomy(x, y);
+                    const bool lesion = ph == 1 && x >= 14 && x < 18 && y >= 14 && y < 18;
+                    return Uint16(std::lround(v + (lesion ? 200 : 0)));
+                };
+                if (!writeTestImage(m_dir.filePath(QStringLiteral("%1/%2_%3.dcm").arg(sub).arg(ph).arg(k)), t))
+                    return false;
+            }
+        return true;
+    }
+
+    void manualSubtractionCore()
+    {
+        // Giro: um ponto brilhante à direita do centro vai para baixo com +90°; deslocamento em mm com pixel de 2 mm
+        LoadedImage pre;
+        pre.width = pre.height = 21;
+        pre.hasSpacing = pre.hasOrientation = pre.hasPosition = true;
+        pre.spacingX = pre.spacingY = 2;
+        pre.rowDir = Vec3(1, 0, 0);
+        pre.colDir = Vec3(0, 1, 0);
+        pre.pixels.assign(21 * 21, 0.f);
+        LoadedImage post = pre;
+        pre.pixels[10 * 21 + 15] = 100;
+        auto at = [](const LoadedImage& i, int x, int y) { return i.valueAt(x, y); };
+        double r = 0;
+        auto d = subtraction::subtract(pre, post, {}, &r);
+        QVERIFY(d);
+        QCOMPARE(at(*d, 15, 10), -100.f);
+        QVERIFY(std::abs(r - 100.0 / 441) < 1e-6);
+        d = subtraction::subtract(pre, post, {4, -6, 0});
+        QCOMPARE(at(*d, 17, 7), -100.f);
+        d = subtraction::subtract(pre, post, {0, 0, 90});
+        QVERIFY(std::abs(at(*d, 10, 15) + 100) < 0.01);
+        // Matriz diferente no pré (o dobro de pixels, mesmo campo): reamostra pela posição no paciente
+        LoadedImage fine = pre;
+        fine.width = fine.height = 41;
+        fine.spacingX = fine.spacingY = 1;
+        fine.pixels.assign(41 * 41, 50.f);
+        post.pixels.assign(21 * 21, 80.f);
+        d = subtraction::subtract(fine, post, {});
+        QCOMPARE(at(*d, 3, 9), 30.f);
+        QCOMPARE(at(*d, 20, 20), 30.f);
+        // o que sai do pré-contraste fica em zero
+        d = subtraction::subtract(fine, post, {10, 0, 0});
+        QCOMPARE(at(*d, 2, 9), 0.f);
+        QCOMPARE(at(*d, 8, 9), 30.f);
+        LoadedImage noPos = post;
+        noPos.hasPosition = false;
+        QVERIFY(!subtraction::subtract(pre, noPos, {}));
+
+        // Sem movimento, igual à subtração automática
+        const auto studies = DicomIndexer::index(DicomIndexer::collectFiles({m_dir.filePath(QStringLiteral("dce"))})).studies;
+        const auto phases = perfusion::findPhases(*studies[0], studies[0]->series[0]);
+        const auto autoSub = perfusion::subtractions(phases);
+        QString err;
+        const auto m = subtraction::Manual::create(phases[0].series, phases[2].series, &err);
+        QVERIFY2(m, qPrintable(err));
+        QCOMPARE(m->count(), 3);
+        for (int i = 0; i < 3; ++i) {
+            const ImagePtr a = ImageCache::instance().get(autoSub[1]->images[size_t(i)]), b = ImageCache::instance().get(m->series()->images[size_t(i)]);
+            QVERIFY(a && b && a->pixels == b->pixels);
+        }
+        QCOMPARE(m->series()->description, QStringLiteral("SUB manual: DYN fase 3 − DYN fase 1"));
+        QCOMPARE(perfusion::derivedSourceUid(m->series()->seriesUid), phases[0].series->seriesUid);
+        QVERIFY(!subtraction::Manual::create(phases[0].series, phases[0].series, &err) && !err.isEmpty());
+    }
+
+    void manualSubtractionUi()
+    {
+        QVERIFY(writeMoved(QStringLiteral("movido")));
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.filePath(QStringLiteral("movido"))});
+        QVERIFY(loaded.wait(20000));
+        Viewport* v = w.activeViewport();
+        QTRY_VERIFY(v->currentImage());
+        w.findChild<QAction*>(QStringLiteral("subtracao_manual"))->trigger();
+        SubtractionDialog* d = w.subtractionDialog();
+        QVERIFY(d && d->isVisible());
+        const QString pre = QStringLiteral("1.2.826.0.1.99.95.1"), post = QStringLiteral("1.2.826.0.1.99.95.2");
+        // sugestão: fase 1 menos fase 0
+        QCOMPARE(d->findChild<QComboBox*>(QStringLiteral("subtracaoPos"))->currentData().toString(), post);
+        QCOMPARE(d->findChild<QComboBox*>(QStringLiteral("subtracaoPre"))->currentData().toString(), pre);
+        QSignalSpy done(d, &SubtractionDialog::calculated);
+        d->calculate();
+        QTRY_COMPARE(done.count(), 1);
+        QVERIFY2(done.at(0).at(0).toBool(), qPrintable(done.at(0).at(1).toString()));
+        const auto m = d->current();
+        QVERIFY(m && v->series() == m->series());
+        QCOMPARE(int(w.studies()[0]->series.size()), 3);
+        // corte com movimento (ordem dos cortes: pela posição)
+        int bad = 0;
+        for (int i = 0; i < m->count(); ++i)
+            if (m->originalResidual(i) > m->originalResidual(bad))
+                bad = i;
+        QVERIFY(m->originalResidual(bad) > 10 && m->originalResidual((bad + 1) % 4) < 0.01);
+        v->setIndex(bad);
+        QCOMPARE(d->slice(), bad);
+        const QString key = v->currentRef()->key();
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_SUB");
+        auto grab = [&](const char* n) {
+            if (!shot.isEmpty())
+                v->grab().save(shot + QLatin1String(n)), d->grab().save(shot + QStringLiteral("_d") + QLatin1String(n));
+        };
+        grab("_antes.png");
+        // arrastar na imagem: 3 mm à direita e 2 mm para baixo, com a imagem espelhada na tela
+        v->flipHorizontal();
+        auto drag = [&](const QPointF& a, const QPointF& b, Qt::KeyboardModifiers mod) {
+            const QTransform t = v->imageToScreen();
+            QTest::mousePress(v, Qt::LeftButton, mod, t.map(a).toPoint());
+            for (int i = 1; i <= 4; ++i) {
+                const QPointF p = t.map(a + (b - a) * i / 4.0);
+                QMouseEvent mv(QEvent::MouseMove, p, v->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, mod);
+                QApplication::sendEvent(v, &mv);
+            }
+            QTest::mouseRelease(v, Qt::LeftButton, mod, t.map(b).toPoint());
+        };
+        drag(QPointF(10, 10), QPointF(13, 12), Qt::NoModifier);
+        QVERIFY2(std::abs(m->shift(bad).dx - 3) < 0.15 && std::abs(m->shift(bad).dy - 2) < 0.15,
+                 qPrintable(QStringLiteral("%1 %2").arg(m->shift(bad).dx).arg(m->shift(bad).dy)));
+        v->flipHorizontal();
+        // valores exatos nos campos: o resíduo some, a lesão fica com o realce verdadeiro
+        auto* dx = d->findChild<QDoubleSpinBox*>(QStringLiteral("subtracaoX"));
+        auto* dy = d->findChild<QDoubleSpinBox*>(QStringLiteral("subtracaoY"));
+        dx->setValue(0);
+        dy->setValue(0);
+        dx->setValue(3);
+        dy->setValue(2);
+        QVERIFY2(m->residual(bad) < 1.0, qPrintable(QString::number(m->residual(bad))));
+        QCOMPARE(v->currentRef()->key(), key);   // a mesma imagem, refeita no lugar
+        QVERIFY(std::abs(v->currentImage()->valueAt(15, 15) - 200) < 2);
+        QVERIFY(std::abs(v->currentImage()->valueAt(25, 9)) < 2);
+        QVERIFY(m->shift((bad + 1) % 4).isNull());   // só neste corte
+        QCOMPARE(m->correctedCount(), 1);
+        QVERIFY(m->series()->description.endsWith(QStringLiteral("(movimento corrigido)")));
+        grab("_depois.png");
+        // com a imagem espelhada ou girada na tela, os campos seguem a tela
+        v->flipHorizontal();
+        v->setIndex((bad + 1) % 4);
+        v->setIndex(bad);
+        QCOMPARE(dx->value(), -3.0);
+        QCOMPARE(dy->value(), 2.0);
+        dx->setValue(-3.4);
+        QVERIFY(std::abs(m->shift(bad).dx - 3.4) < 1e-6 && std::abs(m->shift(bad).dy - 2) < 1e-6);
+        dx->setValue(-3);
+        v->flipHorizontal();
+        v->rotate(90);
+        v->setIndex((bad + 1) % 4);
+        v->setIndex(bad);
+        QCOMPARE(dx->value(), -2.0);   // baixo da imagem = esquerda da tela
+        QCOMPARE(dy->value(), 3.0);
+        v->rotate(-90);
+        v->setIndex((bad + 1) % 4);
+        v->setIndex(bad);
+        QCOMPARE(dx->value(), 3.0);
+        // ROI na subtração acompanha o ajuste
+        v->addMeasurement(Measurement(Tool::Rectangle, {QPointF(14, 14), QPointF(18, 18)}));
+        const QStringList before = MeasurementStore::forImage(key).last().summary;
+        dx->setValue(0);
+        QVERIFY(MeasurementStore::forImage(key).last().summary != before);
+        dx->setValue(3);
+        QCOMPARE(MeasurementStore::forImage(key).last().summary, before);
+        MeasurementStore::clearAll();
+        // todos os cortes: soma ao que cada um já tem
+        d->setScope(SubtractionDialog::AllSlices);
+        dx->setValue(4);
+        d->flush();
+        QCOMPARE(m->shift(bad).dx, 4.0);
+        QCOMPARE(m->shift((bad + 1) % 4).dx, 1.0);
+        QVERIFY(!m->isDirty((bad + 1) % 4) && m->residual((bad + 1) % 4) > 1);
+        dx->setValue(3);
+        d->flush();
+        QVERIFY(m->shift((bad + 1) % 4).isNull());
+        QVERIFY(m->residual((bad + 1) % 4) < 0.01);
+        // giro com Ctrl + arrastar; Shift + arrastar não ajusta
+        d->setScope(SubtractionDialog::ThisSlice);
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        drag(QPointF(28, 16), QPointF(28, 18), Qt::ControlModifier);
+        QVERIFY2(m->shift(bad).angle > 5 && m->shift(bad).angle < 13, qPrintable(QString::number(m->shift(bad).angle)));
+        const double angle = m->shift(bad).angle;
+        drag(QPointF(10, 10), QPointF(14, 12), Qt::ShiftModifier);
+        QCOMPARE(m->shift(bad).angle, angle);
+        QCOMPARE(m->shift(bad).dx, 3.0);
+        // calcular de novo a mesma dupla retoma os ajustes, sem duplicar na lista
+        d->calculate();
+        QCOMPARE(d->current(), m);
+        QCOMPARE(int(w.studies()[0]->series.size()), 3);
+        d->close();
+        QTRY_VERIFY(!w.subtractionDialog());
+        // fechado: o botão esquerdo volta à ferramenta normal
+        w.setTool(Tool::Length);
+        drag(QPointF(5, 5), QPointF(15, 5), Qt::NoModifier);
+        QCOMPARE(m->shift(bad).dx, 3.0);
+        MeasurementStore::clearAll();
+        w.setTool(Tool::WindowLevel);
+        // reabrir com a subtração no quadro retoma o ajuste
+        w.openManualSubtraction();
+        QCOMPARE(w.subtractionDialog()->current(), m);
+        w.subtractionDialog()->close();
     }
 
     void dceInterface()

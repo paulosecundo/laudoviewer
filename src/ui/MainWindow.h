@@ -173,6 +173,9 @@ public:
     QString pendingInstaller() const { return m_pendingInstaller; }
     void installUpdateNow();
     class GuidedMeasureDialog* guidedDialog() const;
+    // Subtração manual do dinâmico, com correção do movimento no plano
+    void openManualSubtraction();
+    class SubtractionDialog* subtractionDialog() const;
     class LiverVolumetryDialog* liverDialog() const;
     // Apaga a posição gravada da janela e das barras (usado quando a inicialização anterior falhou)
     static void forgetWindowState();
@@ -486,6 +489,7 @@ private:   // leitura em andamento já mostrada na tela
     bool m_loadingPrior = false;
     QPointer<class LiverVolumetryDialog> m_liverDialog;
     QPointer<class GuidedMeasureDialog> m_guidedDialog;
+    QPointer<class SubtractionDialog> m_subtractionDialog;
     QAction* m_lesionAction = nullptr;
     QMenu* m_applyProtocolMenu = nullptr;
     QString m_protocolStudy;          // estudo ao qual o protocolo foi aplicado automaticamente

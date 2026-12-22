@@ -23,6 +23,12 @@ ImagePtr derived::get(const QString& path)
     return s_images.value(path);
 }
 
+void derived::replace(const QString& path, const ImagePtr& image)
+{
+    QMutexLocker lock(&s_mutex);
+    s_images.insert(path, image);
+}
+
 bool derived::isDerivedPath(const QString& path)
 {
     return path.startsWith(QLatin1String("calc:"));
