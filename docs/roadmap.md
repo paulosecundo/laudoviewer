@@ -12,6 +12,7 @@
 - [x] Exportação de vídeo (MP4, GIF, AVI) do cine e da rotação 3D (v0.30)
 - [x] Janela/nível, presets de TC, inverter, girar, espelhar
 - [x] Distância, ângulo, Cobb, ROIs com HU, sonda, seta
+- [x] Distância em 3D entre cortes: clique, rolagem, clique (v0.43)
 - [x] Calibração de RX/MG e de US
 - [x] Tags DICOM, exportar, copiar para o laudo
 - [x] Teste automatizado e build automático no Windows

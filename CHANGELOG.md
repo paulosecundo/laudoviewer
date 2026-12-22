@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0] — 2026-12-22
+
+- **Distância em 3D:** com a ferramenta Distância (`D`), clique num ponto, role até outro corte e clique no segundo: a
+  medida é a distância real no paciente, contando o espaço entre os cortes. O valor muda ao vivo durante a rolagem; a
+  linha tracejada aparece em todos os cortes entre os dois pontos. Vale para TC, RM e MPR.
+- A distância comum também pode ser feita com dois cliques no mesmo corte. Arrastar continua funcionando como antes.
+
 ## [0.42.0] — 2026-12-21
 
 - **Lista de estudos e séries mais fácil de percorrer:** cada passo da roda anda cerca de meia série, com movimento

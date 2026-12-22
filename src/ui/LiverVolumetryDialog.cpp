@@ -845,7 +845,7 @@ bool LiverVolumetryDialog::setPlaneFromLastLine()
     const QVector<Measurement> all = MeasurementStore::all();
     for (int i = all.size() - 1; i >= 0; --i) {
         const Measurement& m = all[i];
-        if (m.type != Tool::Length || m.pts.size() < 2)
+        if (m.type != Tool::Length || m.spatial || m.pts.size() < 2)
             continue;
         ImagePtr img;
         for (Viewport* v : Viewport::all())

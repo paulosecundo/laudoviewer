@@ -189,7 +189,7 @@ private:
     void drawOrientation(QPainter& p);
     void drawScaleBar(QPainter& p);
     void drawColorBar(QPainter& p);   // legenda dos mapas coloridos
-    void drawMeasurement(QPainter& p, const Measurement& m, bool draft);
+    void drawMeasurement(QPainter& p, const Measurement& m, bool draft, bool passing = false);
     void drawReferenceLines(QPainter& p);
     void drawCorners(QPainter& p, const overlay::Corners& corners);
     QFont overlayFont() const;
@@ -263,6 +263,17 @@ private:
     bool m_hasDraft = false;
     Measurement m_draft;
     int m_draftFixed = 0;
+    // Distância por cliques: o 1º ponto fica preso ao paciente enquanto se rola até o corte do 2º
+    bool m_floating = false;
+    bool m_pressWasActive = false;
+    bool m_floatingHasWorld = false;
+    Vec3 m_floatingWorld;
+    QString m_floatingKey;            // imagem do 1º ponto
+    bool floatingDraft() const { return m_floating && m_hasDraft; }
+    void imageAboutToChange();        // rolagem: mantém a distância por cliques, descarta os outros desenhos
+    void updateFloatingDraft();       // projeta o 1º ponto na imagem atual
+    void finishFloatingDraft(const QPointF& imagePoint);
+    QVector<Measurement> spatialHere() const;   // distâncias 3D que cruzam este corte (medidas em outro)
     int m_editIndex = -1, m_editPoint = -1;   // ajuste de medida pronta (arrastar uma ponta)
     bool m_overHandle = false;
     bool m_magnifying = false;

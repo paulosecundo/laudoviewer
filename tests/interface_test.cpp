@@ -854,6 +854,133 @@ private slots:
         QSettings().remove(QStringLiteral("ultimoLayout"));
     }
 
+    // Distância em 3D: clique, rolagem, clique
+    void length3d()
+    {
+        QTemporaryDir dir;
+        QVERIFY(writeLongStudy(dir.path(), "1.2.826.0.1.99.74", "20261201", 1));   // 12 cortes a cada 3 mm, 1 mm/pixel
+        MeasurementStore::clearAll();
+        MainWindow w;
+        w.resize(1000, 700);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy loaded(&w, &MainWindow::loadFinished);
+        w.loadPaths({dir.path()});
+        QVERIFY(loaded.wait(20000));
+        Viewport* v = w.activeViewport();
+        QTRY_VERIFY(v->currentImage());
+        w.setTool(Tool::Length);
+        const int gap = QApplication::doubleClickInterval() + 50;
+        auto at = [&](double x, double y) { return v->imageToScreen().map(QPointF(x, y)).toPoint(); };
+        auto click = [&](double x, double y) { QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, at(x, y)); };
+        auto wheel = [&](int steps) {
+            for (int i = 0; i < std::abs(steps); ++i) {
+                const QPointF c = v->rect().center();
+                QWheelEvent e(c, v->mapToGlobal(c), QPoint(), QPoint(0, steps > 0 ? -120 : 120), Qt::NoButton, Qt::NoModifier,
+                              Qt::NoScrollPhase, false);
+                QApplication::sendEvent(v, &e);
+            }
+        };
+        v->setIndex(2);
+        click(8, 8);
+        QCOMPARE(MeasurementStore::all().size(), 0);   // só o 1º ponto
+        wheel(4);
+        QCOMPARE(v->index(), 6);
+        QTest::qWait(gap);
+        click(12, 11);                                  // 4 mm, 3 mm e 12 mm entre os cortes = 13 mm
+        QCOMPARE(MeasurementStore::all().size(), 1);
+        Measurement m = MeasurementStore::all().first();
+        QVERIFY(m.spatial);
+        QCOMPARE(m.imageKey, v->currentImageKey());
+        QVERIFY2(std::abs(m.diametersMm.at(0) - 13.0) < 0.1, qPrintable(QString::number(m.diametersMm.at(0))));
+        QVERIFY(m.summary.first().endsWith(QStringLiteral("mm (3D)")));
+        QVERIFY2(m.context.contains(QStringLiteral("Im 3→7")), qPrintable(m.context));
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_3D");
+        if (!shot.isEmpty())
+            w.grab().save(shot);
+
+        // a linha aparece nos cortes entre os pontos, não fora deles
+        auto yellow = [&]() {
+            const QImage im = v->grab().toImage();
+            int n = 0;
+            for (int y = 0; y < im.height(); ++y)
+                for (int x = 0; x < im.width(); ++x) {
+                    const QColor c = im.pixelColor(x, y);
+                    n += c.green() > 200 && c.blue() < 130 && c.red() < 180;   // selecionada: verde
+                }
+            return n;
+        };
+        QVERIFY(yellow() > 20);
+        v->setIndex(4);
+        QVERIFY(yellow() > 20);
+        v->setIndex(2);
+        QVERIFY(yellow() > 20);
+        v->setIndex(1);
+        QCOMPARE(yellow(), 0);
+        v->setIndex(7);
+        QCOMPARE(yellow(), 0);
+
+        // gravação (recuperação) e cópia mantêm o valor
+        const auto back = measure::fromJson(measure::toJson({m}));
+        QCOMPARE(back.size(), 1);
+        QVERIFY(back[0].spatial && std::abs((back[0].w1 - back[0].w0).length() - m.diametersMm[0]) < 1e-6);
+        v->setIndex(6);
+        QVERIFY(v->copySelectedMeasurement());
+        v->setIndex(9);
+        QVERIFY(v->pasteMeasurement());
+        QCOMPARE(MeasurementStore::all().size(), 2);
+        QVERIFY(std::abs(MeasurementStore::all().last().diametersMm.at(0) - m.diametersMm[0]) < 1e-6);
+        MeasurementStore::removeBySeq(MeasurementStore::all().last().seq);
+
+        // ajustar o ponto deste corte refaz a distância: 0, 3 e 12 mm
+        v->setIndex(6);
+        QTest::qWait(gap);
+        QTest::mousePress(v, Qt::LeftButton, Qt::NoModifier, v->imageToScreen().map(m.pts[1]).toPoint());
+        QTest::mouseMove(v, at(8, 11));
+        QTest::mouseRelease(v, Qt::LeftButton, Qt::NoModifier, at(8, 11));
+        QVERIFY2(std::abs(MeasurementStore::all().first().diametersMm.at(0) - std::sqrt(153.0)) < 0.1,
+                 qPrintable(QString::number(MeasurementStore::all().first().diametersMm.at(0))));
+        MeasurementStore::clearAll();
+
+        // clique e clique no mesmo corte: distância comum; reta perpendicular aos cortes, no mesmo ponto da tela
+        QTest::qWait(gap);
+        click(5, 20);
+        QTest::qWait(gap);
+        click(15, 20);
+        QCOMPARE(MeasurementStore::all().size(), 1);
+        QVERIFY(!MeasurementStore::all().first().spatial);
+        QVERIFY(std::abs(MeasurementStore::all().first().diametersMm.at(0) - 10) < 0.1);
+        MeasurementStore::clearAll();
+        QTest::qWait(gap);
+        click(20, 20);
+        wheel(3);
+        QTest::mouseDClick(v, Qt::LeftButton, Qt::NoModifier, at(20, 20));   // rápido: chega como duplo clique
+        QCOMPARE(MeasurementStore::all().size(), 1);
+        QVERIFY(std::abs(MeasurementStore::all().first().diametersMm.at(0) - 9) < 0.01);
+        MeasurementStore::clearAll();
+
+        // desistir: Esc, clique direito ou duplo clique
+        QTest::qWait(gap);
+        click(20, 20);
+        QTest::keyClick(v, Qt::Key_Escape);
+        QTest::qWait(gap);
+        click(10, 10);
+        QTest::mouseClick(v, Qt::RightButton, Qt::NoModifier, at(12, 12));
+        QTest::qWait(gap);
+        click(14, 14);   // é um novo 1º ponto
+        QCOMPARE(MeasurementStore::all().size(), 0);
+        QTest::keyClick(v, Qt::Key_Escape);
+        // arrastar continua como antes
+        QTest::qWait(gap);
+        QTest::mousePress(v, Qt::LeftButton, Qt::NoModifier, at(5, 5));
+        QTest::mouseMove(v, at(15, 5));
+        QTest::mouseRelease(v, Qt::LeftButton, Qt::NoModifier, at(15, 5));
+        QCOMPARE(MeasurementStore::all().size(), 1);
+        QVERIFY(!MeasurementStore::all().first().spatial);
+        MeasurementStore::clearAll();
+        w.setTool(Tool::WindowLevel);
+    }
+
     void closeStudyAndLayouts()
     {
         MainWindow w;

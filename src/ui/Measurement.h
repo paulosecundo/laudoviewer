@@ -35,6 +35,11 @@ struct Measurement {
     QString text;                 // anotação de texto (ferramenta Texto)
     QString name;                 // nome da lesão (ex.: "Lesão 1"), o mesmo entre exames
     QString priorText;            // valor no exame anterior (ex.: "anterior 12,0 mm em 01/06/2026; +25,0%")
+    // Distância em 3D (pontos em cortes diferentes): pontos no paciente (mm). pts são as projeções no corte da medida,
+    // que é o do 2º ponto; os outros cortes da série (seriesUid) entre os dois pontos também mostram a linha
+    bool spatial = false;
+    Vec3 w0, w1;
+    QString seriesUid;
     QPointF labelOffset;          // rótulo arrastado pelo usuário (pixels da imagem a partir da posição padrão)
 };
 
@@ -42,6 +47,10 @@ namespace measure {
 // Linhas de texto do rótulo (comprimento, ângulo, estatísticas da ROI...).
 QStringList describe(const Measurement& m, const LoadedImage& img);
 double lengthMm(const QPointF& a, const QPointF& b, const LoadedImage& img);
+// Pixel ↔ posição no paciente (mm, LPS); só com orientação, posição e espaçamento
+bool hasGeometry(const LoadedImage& img);
+Vec3 toWorld(const QPointF& p, const LoadedImage& img);
+QPointF fromWorld(const Vec3& w, const LoadedImage& img, double* depth = nullptr);   // depth: distância ao plano (mm)
 // Polígono: área (mm²) pela fórmula do cadarço e perímetro/comprimento (mm; fechado inclui o último lado)
 double polygonAreaMm2(const QVector<QPointF>& pts, const LoadedImage& img);
 // Curva suave (Hermite, tangentes curtas) passando pelos pontos clicados: os lados do polígono e da polilinha fazem uma leve curva.
@@ -102,6 +111,8 @@ public:
     static void clearImage(const QString& key);
     static void clearAll();
     static QVector<Measurement> all(); // todas, em ordem de criação
+    static QVector<Measurement> spatialOf(const QString& seriesUid);   // distâncias 3D desta série
+    static bool removeBySeq(quint64 seq);
     static Measurement* bySeq(quint64 seq);   // nullptr se não existir
     // Medida selecionada (clicada ou recém-criada): Ctrl+C copia, a curva de realce usa. 0 = nenhuma
     static quint64 selected();

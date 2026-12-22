@@ -5017,6 +5017,8 @@ bool MainWindow::recordFor(const Measurement& m, mmatch::Record* rec, StudyPtr* 
         c /= m.pts.size();
         rec->center = img->position + img->rowDir * ((c.x() - 0.5) * img->spacingX) +
                       img->colDir * ((c.y() - 0.5) * img->spacingY);
+        if (m.spatial)
+            rec->center = (m.w0 + m.w1) * 0.5;
         rec->hasCenter = true;
     }
     if (study)
@@ -5743,7 +5745,7 @@ bool MainWindow::pasteMeasurement()
         return false;
     }
     if (!m_active || !m_active->pasteMeasurement()) {
-        statusBar()->showMessage(QStringLiteral("Colar medida: abra uma imagem no quadro"), 4000);
+        statusBar()->showMessage(QStringLiteral("Colar medida: abra uma imagem no quadro (distância 3D: só em cortes com posição)"), 4000);
         return false;
     }
     statusBar()->showMessage(QStringLiteral("Medida colada"), 3000);

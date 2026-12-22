@@ -196,7 +196,7 @@ void Viewport::setIndex(int i)
     // imagem fora da memória (pulo grande ou o pré-carregamento ainda não chegou): recomeça o pré-carregamento daqui
     const bool miss = !ImageCache::instance().peek(m_series->images[i]);
     m_index = i;
-    m_hasDraft = false;
+    imageAboutToChange();
     loadCurrent();
     if (miss)
         ImageCache::instance().prefetch(m_series, i, this);
@@ -215,7 +215,7 @@ void Viewport::setIndexDeferred(int i)
         return;
     }
     m_index = i;
-    m_hasDraft = false;
+    imageAboutToChange();
     m_loadPending = true;
     startDeferredLoad();
     emit imageChanged(this);
@@ -389,6 +389,8 @@ void Viewport::setActive(bool a)
     if (m_active == a)
         return;
     m_active = a;
+    if (!a && floatingDraft())
+        m_hasDraft = false;   // foi para outro quadro no meio da medida
     update();
     // as linhas de referência dos outros quadros mostram só a imagem ativa: redesenha-os
     for (Viewport* peer : m_peers)
@@ -483,6 +485,58 @@ quint64 Viewport::labelAt(const QPoint& pos) const
     return 0;
 }
 
+void Viewport::imageAboutToChange()
+{
+    if (!floatingDraft() || !m_floatingHasWorld)
+        m_hasDraft = false;
+}
+
+void Viewport::updateFloatingDraft()
+{
+    if (!floatingDraft() || !m_image || m_draft.pts.size() < 2)
+        return;
+    m_draft.spatial = false;
+    if (!m_floatingHasWorld || !measure::hasGeometry(*m_image) || imageKey() == m_floatingKey)
+        return;
+    double depth = 0;
+    m_draft.pts[0] = measure::fromWorld(m_floatingWorld, *m_image, &depth);
+    if (std::abs(depth) < 0.01)
+        return;   // mesma posição (ex.: outra fase do dinâmico): distância comum
+    m_draft.spatial = true;
+    m_draft.w0 = m_floatingWorld;
+    m_draft.w1 = measure::toWorld(m_draft.pts[1], *m_image);
+}
+
+void Viewport::finishFloatingDraft(const QPointF& imagePoint)
+{
+    m_draft.pts[1] = imagePoint;
+    updateFloatingDraft();
+    m_floating = false;
+    m_dragButton = Qt::NoButton;
+    if (!m_draft.spatial && m_draft.pts[0] == m_draft.pts[1])
+        m_hasDraft = false;
+    finishDraft();
+}
+
+QVector<Measurement> Viewport::spatialHere() const
+{
+    QVector<Measurement> out;
+    if (!m_image || !m_series || !measure::hasGeometry(*m_image))
+        return out;
+    const QString key = imageKey();
+    for (Measurement m : MeasurementStore::spatialOf(m_series->seriesUid)) {
+        if (m.imageKey == key)
+            continue;
+        double d0 = 0, d1 = 0;
+        const QPointF a = measure::fromWorld(m.w0, *m_image, &d0), b = measure::fromWorld(m.w1, *m_image, &d1);
+        if (std::min(d0, d1) > 0.1 || std::max(d0, d1) < -0.1)
+            continue;
+        m.pts = {a, b};
+        out << m;
+    }
+    return out;
+}
+
 bool Viewport::handleAt(const QPoint& screenPos, int* measurement, int* point) const
 {
     if (!m_image || imageKey().isEmpty())
@@ -494,6 +548,8 @@ bool Viewport::handleAt(const QPoint& screenPos, int* measurement, int* point) c
     for (int i = list.size() - 1; i >= 0; --i) {
         const QVector<QPointF> h = measure::handles(list[i]);
         for (int j = 0; j < h.size(); ++j) {
+            if (list[i].spatial && j != 1)
+                continue;   // em 3D só o ponto que está neste corte pode ser ajustado aqui
             const double d = QLineF(t.map(h[j]), QPointF(screenPos)).length();
             if (d < best) {
                 best = d;
@@ -513,6 +569,23 @@ void Viewport::storeMeasurement(Measurement m)
     m.context = QStringLiteral("S%1 Im %2").arg(m_series ? m_series->seriesNumber : 0).arg(m_index + 1);
     if (m_series && !m_series->description.isEmpty())
         m.context += QStringLiteral(" (") + m_series->description + QLatin1Char(')');
+    if (m.spatial && m_series) {   // "S2 Im 10→22": do corte do 1º ponto ao do 2º
+        m.seriesUid = m_series->seriesUid;
+        const Vec3 n = m_image->rowDir.cross(m_image->colDir).normalized();
+        int first = m_index;
+        double best = 1e18;
+        for (int i = 0; i < imageCount(); ++i) {
+            const ImageRef& r = m_series->images[size_t(i)];
+            const double d = r.hasPosition ? std::abs((r.position - m.w0).dot(n)) : 1e18;
+            if (d < best) {
+                best = d;
+                first = i;
+            }
+        }
+        m.context = QStringLiteral("S%1 Im %2→%3").arg(m_series->seriesNumber).arg(first + 1).arg(m_index + 1);
+        if (!m_series->description.isEmpty())
+            m.context += QStringLiteral(" (") + m_series->description + QLatin1Char(')');
+    }
     m.summary = measure::describe(m, *m_image);
     m.diametersMm = measure::diameters(m, *m_image);
     MeasurementStore::add(imageKey(), m);
@@ -630,6 +703,8 @@ bool Viewport::pasteMeasurement()
         return false;
     const QString frame = m_series ? m_series->frameOfReferenceUid : QString();
     const bool sameFrame = !frame.isEmpty() && frame == c->frameOfReference;
+    if (c->m.spatial && !measure::hasGeometry(*m_image))
+        return false;
     Measurement m = measure::transferTo(c->m, *c->source, *m_image, sameFrame, c->sourceKey == imageKey());
     storeMeasurement(m);
     return true;
@@ -638,11 +713,19 @@ bool Viewport::pasteMeasurement()
 void Viewport::deleteMeasurementNear(const QPoint& screenPos)
 {
     auto& list = MeasurementStore::forImage(imageKey());
-    if (list.isEmpty())
-        return;
     const QTransform t = imageToScreen();
     int best = -1;
     double bestDist = 12.0;
+    quint64 passing = 0;   // distância 3D que passa por aqui, mas foi concluída em outro corte
+    for (const Measurement& m : spatialHere()) {
+        const double d = distToSegment(screenPos, t.map(m.pts[0]), t.map(m.pts[1]));
+        if (d < bestDist) {
+            bestDist = d;
+            passing = m.seq;
+        }
+    }
+    if (list.isEmpty() && !passing)
+        return;
     for (int i = 0; i < list.size(); ++i) {
         const Measurement& m = list[i];
         QVector<QPointF> s;
@@ -662,8 +745,11 @@ void Viewport::deleteMeasurementNear(const QPoint& screenPos)
             best = i;
         }
     }
-    MeasurementStore::removeAt(imageKey(), best >= 0 ? best : int(list.size()) - 1);
-    update();
+    if (best < 0 && passing)
+        MeasurementStore::removeBySeq(passing);
+    else
+        MeasurementStore::removeAt(imageKey(), best >= 0 ? best : int(list.size()) - 1);
+    updateAll();
 }
 
 void Viewport::deleteAllMeasurements()
@@ -1011,6 +1097,11 @@ void Viewport::paintEvent(QPaintEvent*)
         m_labelRects.clear();
         for (const Measurement& m : MeasurementStore::forImage(imageKey()))
             drawMeasurement(p, m, false);
+        for (Measurement m : spatialHere()) {
+            m.labelOffset = QPointF();
+            drawMeasurement(p, m, false, true);
+        }
+        updateFloatingDraft();
         if (m_hasDraft)
             drawMeasurement(p, m_draft, true);
         drawVertebrae(p);
@@ -1343,7 +1434,7 @@ void Viewport::drawColorBar(QPainter& p)
     p.restore();
 }
 
-void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
+void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft, bool passing)
 {
     if (m.pts.isEmpty())
         return;
@@ -1363,7 +1454,23 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
 
     switch (m.type) {
     case Tool::Length:
-        p.drawLine(s[0], s[1]);
+        if (m.spatial) {
+            // 3D: linha tracejada (projeção no corte), pontos vazios e cheio onde a reta cruza este corte
+            QPen dash = pen;
+            dash.setStyle(Qt::DashLine);
+            p.setPen(dash);
+            p.drawLine(s[0], s[1]);
+            p.setPen(pen);
+            double d0 = 0, d1 = 0;
+            measure::fromWorld(m.w0, *m_image, &d0);
+            measure::fromWorld(m.w1, *m_image, &d1);
+            const double f = std::abs(d0 - d1) > 1e-6 ? std::clamp(d0 / (d0 - d1), 0.0, 1.0) : 1.0;
+            p.setBrush(color);
+            p.drawEllipse(s[0] + (s[1] - s[0]) * f, 3.5, 3.5);
+            p.setBrush(Qt::NoBrush);
+        } else {
+            p.drawLine(s[0], s[1]);
+        }
         handle(s[0]);
         handle(s[1]);
         break;
@@ -1577,7 +1684,7 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft)
         p.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 170), 1, Qt::DashLine));
         p.drawLine(anchor, target);
     }
-    if (!draft && m.seq && m.type != Tool::Text)
+    if (!draft && !passing && m.seq && m.type != Tool::Text)
         m_labelRects.insert(m.seq, box);
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 150));
@@ -1726,8 +1833,10 @@ void Viewport::finishDraft()
 
 void Viewport::mousePressEvent(QMouseEvent* e)
 {
+    const bool wasActive = m_active;   // o clique que só ativa o quadro não começa uma distância por cliques
     emit activated(this);
     setFocus();
+    m_pressWasActive = wasActive;
     if (s_mouseHook && m_image && s_mouseHook(*this, e)) {
         m_dragButton = Qt::NoButton;
         return;
@@ -1829,6 +1938,12 @@ void Viewport::mousePressEvent(QMouseEvent* e)
         return;
 
     const QPointF ip = screenToImage(e->pos());
+    if (m_dragTool == Tool::Length && floatingDraft()) {   // 2º clique, neste corte ou em outro
+        if (e->button() == Qt::LeftButton)
+            finishFloatingDraft(ip);
+        return;   // direito: ao soltar, desiste
+    }
+    m_floating = false;
     if (m_dragTool == Tool::Bidimensional && m_hasDraft && m_draft.type == Tool::Bidimensional
         && m_draft.pts.size() == 2) {
         m_draft.pts << ip << ip; // 2º arrasto: eixo curto, perpendicular
@@ -1920,7 +2035,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
     }
     if (m_hasDraft && m_image) {
         const QPointF ip = screenToImage(e->pos());
-        if (isClickTool(m_draft.type) || (m_dragButton != Qt::NoButton && m_dragTool == m_draft.type)) {
+        if (isClickTool(m_draft.type) || m_floating || (m_dragButton != Qt::NoButton && m_dragTool == m_draft.type)) {
             // Shift durante o desenho: círculo perfeito (elipse) ou quadrado (retângulo)
             const bool square = (m_draft.type == Tool::Ellipse || m_draft.type == Tool::Rectangle) &&
                                 m_draft.pts.size() >= 2 && (e->modifiers() & Qt::ShiftModifier);
@@ -2044,7 +2159,14 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
         update();
         return;
     }
-    if (e->button() == m_dragButton && m_hasDraft && !isClickTool(m_draft.type)) {
+    if (floatingDraft() && e->button() == Qt::RightButton && m_dragButton == Qt::RightButton
+        && (e->pos() - m_pressPos).manhattanLength() <= 5) {   // clique direito: desiste do 1º ponto
+        m_hasDraft = false;
+        m_dragButton = Qt::NoButton;
+        update();
+        return;
+    }
+    if (e->button() == m_dragButton && m_hasDraft && !m_floating && !isClickTool(m_draft.type)) {
         const QPoint d = e->pos() - m_pressPos;
         if (std::abs(d.x()) + std::abs(d.y()) > 3) {
             m_dragButton = Qt::NoButton;
@@ -2054,8 +2176,16 @@ void Viewport::mouseReleaseEvent(QMouseEvent* e)
             m_dragButton = Qt::NoButton;
             finishDraft();
         }
-        else
+        else if (m_draft.type == Tool::Length && e->button() == Qt::LeftButton && m_pressWasActive && m_image) {
+            // clique sem arrastar (no direito, o clique abre a lista de séries): fixa o 1º ponto; dá para rolar e clicar o 2º em outro corte (distância 3D)
+            m_floating = true;
+            m_floatingKey = imageKey();
+            m_floatingHasWorld = measure::hasGeometry(*m_image);
+            if (m_floatingHasWorld)
+                m_floatingWorld = measure::toWorld(m_draft.pts[0], *m_image);
+        } else {
             m_hasDraft = false;
+        }
         update();
     }
     // clique simples com o botão direito (sem arrastar): lista de séries para trocar a do quadro. Não vale quando o
@@ -2094,8 +2224,12 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent* e)
         m_dragButton = Qt::NoButton;
         return;
     }
+    if (floatingDraft() && imageKey() != m_floatingKey) {   // 2º clique rápido, já em outro corte
+        finishFloatingDraft(screenToImage(e->pos()));
+        return;
+    }
     if (m_hasDraft) {
-        if (!isClickTool(m_draft.type) || m_draftFixed > 1)
+        if (!floatingDraft() && (!isClickTool(m_draft.type) || m_draftFixed > 1))
             return;   // medida em andamento (ex.: 2º ponto do ângulo): o duplo clique faz parte dela
         m_hasDraft = false;
     } else if (m_tool == Tool::Probe && !imageKey().isEmpty()) {
@@ -2126,6 +2260,8 @@ void Viewport::wheelEvent(QWheelEvent* e)
     } else {
         setIndex(m_index + (delta > 0 ? -1 : 1));
     }
+    if (floatingDraft() && m_image)
+        m_draft.pts[1] = screenToImage(e->position());
     updateCursorInfo(e->position().toPoint());
 }
 

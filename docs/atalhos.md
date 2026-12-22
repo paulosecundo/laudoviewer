@@ -64,7 +64,7 @@ ligue **Visualizar › Nomes sob os ícones da barra**.
 | `R` | Rolar imagens | arrastar para baixo avança, para cima volta (a altura da imagem percorre a série; séries curtas, mais devagar) |
 | `P` | Mover | arrastar |
 | `Z` | Zoom | arrastar para cima/baixo |
-| `D` | Distância | arrastar |
+| `D` | Distância | arrastar; ou clicar no 1º ponto e clicar no 2º, no mesmo corte ou **em outro corte** (distância 3D, abaixo) |
 | `A` | Ângulo | 3 cliques (vértice no 2º) |
 | `C` | Ângulo de Cobb | 4 cliques (duas linhas) |
 | `E` | ROI elíptica | arrastar: área, média, DP, mín/máx |
@@ -114,6 +114,17 @@ Personalizar barra de ferramentas*) para escolher quais botões aparecem, a orde
 aba...** começa uma aba (tudo o que vem abaixo dela, até a próxima, fica nela); duplo clique numa aba a renomeia.
 "Restaurar padrão" volta à barra original. A escolha fica gravada; uma barra personalizada em versões anteriores
 vira a aba "Barra", e a reconstrução ganha a aba dela.
+
+**Distância em 3D (`D`):** clique no 1º ponto (sem arrastar), role as imagens até o corte do 2º e clique. O valor muda ao
+vivo enquanto você rola e sai como "45,3 mm (3D)". No painel, a medida indica os dois cortes ("S2 Im 10→22").
+
+- A linha fica **tracejada** e aparece em todos os cortes da série entre os dois pontos; o ponto cheio mostra onde ela
+  cruza o corte.
+- `Esc`, clique direito ou trocar de quadro desiste do 1º ponto. O clique que só ativa outro quadro não começa a medida.
+  Vale com a Distância no botão esquerdo (no direito, o clique simples abre a lista de séries).
+- O ponto final pode ser ajustado arrastando, no corte em que foi clicado. `Del` apaga em qualquer corte por onde ela passa.
+- Vale para TC, RM e reconstruções (MPR). Precisa da posição dos cortes no DICOM; sem ela (US, radiografias), a distância
+  por cliques funciona só na mesma imagem.
 
 ## Layout
 

@@ -79,6 +79,24 @@ double lengthMm(const QPointF& a, const QPointF& b, const LoadedImage& img)
     return std::hypot(d.x(), d.y());
 }
 
+bool hasGeometry(const LoadedImage& img)
+{
+    return img.hasOrientation && img.hasPosition && img.hasSpacing;
+}
+
+Vec3 toWorld(const QPointF& p, const LoadedImage& img)
+{
+    return img.position + img.rowDir * (p.x() * img.spacingX) + img.colDir * (p.y() * img.spacingY);
+}
+
+QPointF fromWorld(const Vec3& w, const LoadedImage& img, double* depth)
+{
+    const Vec3 d = w - img.position;
+    if (depth)
+        *depth = d.dot(img.rowDir.cross(img.colDir).normalized());
+    return QPointF(d.dot(img.rowDir) / img.spacingX, d.dot(img.colDir) / img.spacingY);
+}
+
 double polygonAreaMm2(const QVector<QPointF>& pts, const LoadedImage& img)
 {
     double a = 0;
@@ -233,7 +251,9 @@ QStringList describe(const Measurement& m, const LoadedImage& img)
     QStringList out;
     switch (m.type) {
     case Tool::Length:
-        if (m.pts.size() >= 2)
+        if (m.spatial)
+            out << num((m.w1 - m.w0).length()) + QStringLiteral(" mm (3D)");
+        else if (m.pts.size() >= 2)
             out << num(lengthMm(m.pts[0], m.pts[1], img)) + unitLen;
         break;
     case Tool::Angle:
@@ -404,9 +424,19 @@ void moveHandle(Measurement& m, int index, const QPointF& p, const LoadedImage& 
         const QPointF d = p - h[index];
         for (QPointF& q : m.pts)
             q += d;
+        if (m.spatial) {
+            const Vec3 shift = img.rowDir * (d.x() * img.spacingX) + img.colDir * (d.y() * img.spacingY);
+            m.w0 = m.w0 + shift;
+            m.w1 = m.w1 + shift;
+        }
         return;
     }
     if (!box) {
+        if (m.spatial && index < 2) {   // o ponto anda no próprio corte, mantendo a profundidade
+            const QPointF d = p - m.pts[index];
+            Vec3& w = index == 0 ? m.w0 : m.w1;
+            w = w + img.rowDir * (d.x() * img.spacingX) + img.colDir * (d.y() * img.spacingY);
+        }
         movePoint(m, index, p, img);
         return;
     }
@@ -438,6 +468,8 @@ void refresh(Measurement& m, const LoadedImage& img)
 
 std::vector<double> diameters(const Measurement& m, const LoadedImage& img)
 {
+    if (m.spatial)
+        return {(m.w1 - m.w0).length()};
     if (m.type == Tool::Length && m.pts.size() >= 2)
         return {lengthMm(m.pts[0], m.pts[1], img)};
     if (m.type == Tool::Bidimensional && m.pts.size() >= 4)
@@ -525,6 +557,13 @@ Measurement measure::transferTo(const Measurement& m, const LoadedImage& from, c
             return cTo + QPointF((p.x() - c.x()) * fx / tx, (p.y() - c.y()) * fy / ty);
         };
     }
+    if (m.spatial && geo && m.pts.size() >= 2) {   // 3D: mantém a profundidade de cada ponto em relação ao corte
+        const auto move = [&](const Vec3& w, const QPointF& p) {
+            return measure::toWorld(map(p), to) + nTo * (w - from.position).dot(nFrom);
+        };
+        out.w0 = move(m.w0, m.pts[0]);
+        out.w1 = move(m.w1, m.pts[1]);
+    }
     for (QPointF& p : out.pts)
         p = map(p);
     for (QLineF& l : out.outline)
@@ -560,6 +599,31 @@ void MeasurementStore::clearAll()
 {
     storeMap().clear();
     emit MeasurementNotifier::instance().changed();
+}
+
+QVector<Measurement> MeasurementStore::spatialOf(const QString& seriesUid)
+{
+    QVector<Measurement> out;
+    for (const auto& list : std::as_const(storeMap()))
+        for (const Measurement& m : list)
+            if (m.spatial && m.seriesUid == seriesUid)
+                out << m;
+    return out;
+}
+
+bool MeasurementStore::removeBySeq(quint64 seq)
+{
+    const Measurement* m = bySeq(seq);
+    if (!m)
+        return false;
+    const QString key = m->imageKey;
+    const auto& list = storeMap()[key];
+    for (int i = 0; i < list.size(); ++i)
+        if (list[i].seq == seq) {
+            removeAt(key, i);
+            return true;
+        }
+    return false;
 }
 
 Measurement* MeasurementStore::bySeq(quint64 seq)
@@ -620,6 +684,10 @@ QJsonArray toJson(const QVector<Measurement>& list)
             o[QStringLiteral("nome")] = m.name;
         if (!m.priorText.isEmpty())
             o[QStringLiteral("anterior")] = m.priorText;
+        if (m.spatial) {
+            o[QStringLiteral("pontos3d")] = QJsonArray{m.w0.x, m.w0.y, m.w0.z, m.w1.x, m.w1.y, m.w1.z};
+            o[QStringLiteral("serie")] = m.seriesUid;
+        }
         if (!m.labelOffset.isNull())
             o[QStringLiteral("rotulo")] = QJsonArray{m.labelOffset.x(), m.labelOffset.y()};
         out.append(o);
@@ -662,6 +730,13 @@ QVector<Measurement> fromJson(const QJsonArray& arr)
         for (int i = 0; i + 1 < outline.size(); i += 2)
             m.outline << QLineF(outline[i], outline[i + 1]);
         m.text = o.value(QStringLiteral("texto")).toString();
+        const QJsonArray w = o.value(QStringLiteral("pontos3d")).toArray();
+        if (w.size() == 6 && m.pts.size() >= 2) {
+            m.spatial = true;
+            m.w0 = Vec3(w[0].toDouble(), w[1].toDouble(), w[2].toDouble());
+            m.w1 = Vec3(w[3].toDouble(), w[4].toDouble(), w[5].toDouble());
+            m.seriesUid = o.value(QStringLiteral("serie")).toString();
+        }
         const QJsonArray lo = o.value(QStringLiteral("rotulo")).toArray();
         if (lo.size() == 2)
             m.labelOffset = QPointF(lo[0].toDouble(), lo[1].toDouble());
