@@ -976,16 +976,16 @@ private slots:
             int n = 0;
             for (int y = 0; y < im.height(); ++y)
                 for (int x = 0; x < im.width(); ++x) {
-                    const QColor c = im.pixelColor(x, y);
-                    n += c.green() > 200 && c.blue() < 130 && c.red() < 180;   // selecionada: verde
+                    n += im.pixelColor(x, y) == QColor(120, 255, 120);   // cor exata da selecionada (a suavização das
+                                                                         // letras cria outros tons parecidos)
                 }
             return n;
         };
-        QVERIFY(yellow() > 20);
+        QVERIFY2(yellow() > 20, qPrintable(QString::number(yellow())));
         v->setIndex(4);
-        QVERIFY(yellow() > 20);
+        QVERIFY2(yellow() > 20, qPrintable(QString::number(yellow())));
         v->setIndex(2);
-        QVERIFY(yellow() > 20);
+        QVERIFY2(yellow() > 20, qPrintable(QString::number(yellow())));
         v->setIndex(1);
         QCOMPARE(yellow(), 0);
         v->setIndex(7);
