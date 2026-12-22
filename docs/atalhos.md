@@ -486,6 +486,12 @@ pula os opcionais, **Copiar frase** copia o resultado e **Inserir no laudo** o e
 | `Ctrl+Alt+J` | **Cálculo renal** | maior diâmetro do cálculo (a densidade média e máxima em UH é medida no círculo desse diâmetro); polos superior e inferior do rim (opcionais). O grupamento calicinal é sugerido pelo terço da altura entre os polos; o lado, pela posição no corte, se não for escolhido. Ex.: "Cálculo no grupamento calicinal inferior do rim esquerdo, medindo 6,2 mm, com densidade média de 950 UH (máxima de 1.210 UH)." |
 | `Ctrl+Alt+P` | **Derrame pleural** (Hazlinger) | espessura máxima da lâmina líquida no plano axial (b, em cm). Volume = 0,365 × b³ − 4,529 × b² + 159,723 × b − 88,377 (mL), arredondado a 10 mL. Referência: Hazlinger M et al., Biomed Pap Med Fac Univ Palacky Olomouc Czech Repub. 2014;158(1):107-11 |
 | `Ctrl+Alt+C` | **Contador de arcos costais** | cada clique marca o arco seguinte (D1, D2... ou E1, E2...), com o primeiro número e o sentido escolhidos na janela; no lado automático, o lado vem da posição no corte. A frase resume os arcos marcados de cada lado |
+| `Ctrl+Alt+V` | **Colapso vertebral** (% de redução da altura) | no sagital: menor altura do corpo colapsado; altura da vértebra normal acima; da normal abaixo; altura posterior do próprio corpo. Basta uma referência; as outras podem ser puladas. Redução = (1 − menor altura ÷ referência) × 100, em que a referência é a média das vizinhas (ou a única marcada) e, sem vizinha normal, a altura posterior. Classifica por Genant: abaixo de 20% sem redução significativa; 20–25% grau 1; 26–40% grau 2; acima de 40% grau 3 (J Bone Miner Res. 1993;8(9):1137-48) |
+
+No colapso vertebral, a vértebra citada na frase vem do contador de vértebras (rótulo a até 20 mm da medida) ou da lista
+*Vértebra*. Meça as referências na mesma porção do corpo (anterior, média ou posterior) e pule a vizinha que também esteja
+deformada. O percentual aparece ao lado da linha na imagem. Ex.: "Redução moderada da altura do corpo vertebral de L1, de
+cerca de 36% (menor altura de 16,0 mm; referência de 25,0 mm, média das vértebras adjacentes), grau 2 de Genant."
 
 A sugestão do grupamento calicinal é aproximada (o rim pode estar rodado ou ter duplicidade); confira na imagem.
 

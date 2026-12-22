@@ -45,6 +45,7 @@ QString title(Kind k)
     case Kind::RenalStone: return QStringLiteral("Cálculo renal");
     case Kind::PleuralEffusion: return QStringLiteral("Derrame pleural (Hazlinger)");
     case Kind::Ribs: return QStringLiteral("Contador de arcos costais");
+    case Kind::VertebralHeight: return QStringLiteral("Colapso vertebral (redução da altura)");
     }
     return {};
 }
@@ -57,13 +58,14 @@ QString shortName(Kind k)
     case Kind::RenalStone: return QStringLiteral("calculo_renal");
     case Kind::PleuralEffusion: return QStringLiteral("derrame_pleural");
     case Kind::Ribs: return QStringLiteral("costelas");
+    case Kind::VertebralHeight: return QStringLiteral("colapso_vertebral");
     }
     return {};
 }
 
 bool usesSide(Kind k)
 {
-    return k != Kind::TaGt || true;   // todos aceitam o lado (joelho, carótida, rim, hemitórax, costelas)
+    return k != Kind::VertebralHeight;   // os outros aceitam o lado (joelho, carótida, rim, hemitórax, costelas)
 }
 
 bool isCounter(Kind k)
@@ -102,6 +104,22 @@ QVector<Step> steps(Kind k)
         return {{StepType::Line, QStringLiteral("b"),
                  QStringLiteral("No plano axial, no corte de maior derrame: arraste a espessura máxima da lâmina líquida, "
                                 "perpendicular à parede torácica.")}};
+    case Kind::VertebralHeight:
+        return {{StepType::Line, QStringLiteral("Menor altura"),
+                 QStringLiteral("Corte sagital da vértebra colapsada: arraste a menor altura do corpo, do platô superior ao "
+                                "inferior.")},
+                {StepType::Line, QStringLiteral("Ref. superior"),
+                 QStringLiteral("Vértebra normal logo acima: arraste a altura do corpo na mesma porção (anterior, média ou "
+                                "posterior). Pule se ela também estiver deformada."),
+                 true},
+                {StepType::Line, QStringLiteral("Ref. inferior"),
+                 QStringLiteral("Vértebra normal logo abaixo: arraste a altura do corpo na mesma porção. Pule se ela também "
+                                "estiver deformada."),
+                 true},
+                {StepType::Line, QStringLiteral("Muro posterior"),
+                 QStringLiteral("Vértebra colapsada: arraste a altura posterior do corpo. É a referência quando não há vértebra "
+                                "vizinha normal. Pode pular."),
+                 true}};
     case Kind::Ribs:
         return {{StepType::Point, QStringLiteral("Arco"),
                  QStringLiteral("Clique em cada arco costal, em ordem; cada clique recebe o número seguinte. "
@@ -162,6 +180,17 @@ bool circleDensity(const LoadedImage& img, const QPointF& a, const QPointF& b, d
 double hazlingerVolume(double b)
 {
     return 0.365 * b * b * b - 4.529 * b * b + 159.723 * b - 88.377;
+}
+
+double heightLoss(double height, double reference)
+{
+    return reference > 0 ? std::clamp(100 * (1 - height / reference), 0.0, 100.0) : 0;
+}
+
+int genantGrade(double loss)
+{
+    const double p = std::round(loss);
+    return p < 20 ? 0 : p <= 25 ? 1 : p <= 40 ? 2 : 3;
 }
 
 double nascet(double residual, double distal)
@@ -301,6 +330,62 @@ Result compute(Kind k, const QVector<Mark>& m, const Options& opt)
         r.text = QStringLiteral("Derrame pleural%1 com espessura máxima de %2 cm no plano axial, volume estimado %3 "
                                 "(fórmula de Hazlinger et al.).")
                      .arg(side.isEmpty() ? QString() : QLatin1Char(' ') + side, num(cm), vol);
+        break;
+    }
+    case Kind::VertebralHeight: {
+        const Mark *low = done(m, 0), *above = done(m, 1), *below = done(m, 2), *posterior = done(m, 3);
+        if (!low)
+            break;
+        const double h = low->lengthMm();
+        r.details << QStringLiteral("Menor altura: %1 mm").arg(num(h));
+        // referência: média das vizinhas normais; sem elas, a altura posterior da própria vértebra
+        double ref = 0;
+        QString refText;
+        if (above && below) {
+            ref = (above->lengthMm() + below->lengthMm()) / 2;
+            refText = QStringLiteral("média das vértebras adjacentes");
+        } else if (above || below) {
+            ref = (above ? above : below)->lengthMm();
+            refText = above ? QStringLiteral("vértebra adjacente superior") : QStringLiteral("vértebra adjacente inferior");
+        } else if (posterior) {
+            ref = posterior->lengthMm();
+            refText = QStringLiteral("altura posterior do mesmo corpo");
+        }
+        if (ref <= 0) {
+            r.details << QStringLiteral("Falta a referência: uma vértebra vizinha normal ou a altura posterior.");
+            break;
+        }
+        const double loss = heightLoss(h, ref);
+        const int grade = genantGrade(loss);
+        r.percent = loss;
+        r.details << QStringLiteral("Referência: %1 mm (%2)").arg(num(ref), refText);
+        r.details << QStringLiteral("Redução = (1 − menor altura ÷ referência) × 100 = %1%").arg(num(loss, 0));
+        if (posterior && (above || below)) {
+            r.details << QStringLiteral("Em relação à altura posterior do mesmo corpo (%1 mm): %2%")
+                             .arg(num(posterior->lengthMm()), num(heightLoss(h, posterior->lengthMm()), 0));
+            r.details << QStringLiteral("Altura posterior em relação à referência: redução de %1%")
+                             .arg(num(heightLoss(posterior->lengthMm(), ref), 0));
+        }
+        if (h > ref)
+            r.details << QStringLiteral("Atenção: a altura medida é maior que a referência; confira as linhas.");
+        for (const Mark* x : {low, above, below, posterior})
+            if (x && std::abs(x->a.normal.z) > 0.7) {
+                r.details << QStringLiteral("Atenção: meça a altura no plano sagital (ou coronal), não no axial.");
+                break;
+            }
+        r.details << QStringLiteral("Genant: < 20% sem redução significativa; 20–25% grau 1 (leve); 26–40% grau 2 (moderada); "
+                                    "> 40% grau 3 (acentuada). Genant HK et al. J Bone Miner Res. 1993;8(9):1137-48.");
+        const QString body = QStringLiteral("corpo vertebral") + (opt.level.isEmpty() ? QString() : QStringLiteral(" de ") + opt.level);
+        const QString values = QStringLiteral("menor altura de %1 mm; referência de %2 mm, %3").arg(num(h), num(ref), refText);
+        if (grade == 0) {
+            r.text = QStringLiteral("Altura do %1 sem redução significativa (redução de %2%, inferior a 20%; %3).")
+                         .arg(body, num(loss, 0), values);
+        } else {
+            static const QString words[] = {QString(), QStringLiteral("leve"), QStringLiteral("moderada"), QStringLiteral("acentuada")};
+            r.text = QStringLiteral("Redução %1 da altura do %2, de cerca de %3% (%4), grau %5 de Genant.")
+                         .arg(words[grade], body, num(loss, 0), values)
+                         .arg(grade);
+        }
         break;
     }
     case Kind::Ribs: {

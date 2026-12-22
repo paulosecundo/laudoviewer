@@ -108,6 +108,7 @@
 - [x] Separar sequências agrupadas numa série (difusão, em fase/fora de fase, dinâmico...) com Ctrl+F5 (v0.33)
 - [x] ROI à mão livre, quadro de texto das medidas arrastável e botão de nova janela (v0.34)
 - [x] Medidas guiadas: TA-GT, NASCET/ECST, cálculo renal com grupamento calicinal, derrame pleural (Hazlinger) e contador de arcos costais (v0.34)
+- [x] Medida guiada de colapso vertebral: % de redução da altura e grau de Genant (v0.45)
 - [x] Alinhamento automático da TC de crânio (plano médio sagital e CA-CP) (v0.34), no próprio quadro (v0.42)
 - [x] Barra de ferramentas em abas (Início, Medidas, Reconstrução, Análise), personalizáveis; F8/F9 ocultam a barra e as séries (v0.35)
 - [x] Abas padrão Início / Medidas / Avançadas / Reconstrução, ícones para todos os comandos e Rolar no `R` (v0.36)

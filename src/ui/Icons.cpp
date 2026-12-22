@@ -1049,6 +1049,13 @@ const std::map<QString, Draw>& table()
              p.setPen(QPen(a, 2.4, Qt::SolidLine, Qt::RoundCap));
              p.drawPoint(QPointF(4, 11.5));
          }},
+        {QStringLiteral("vertebral_collapse"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawRoundedRect(QRectF(5, 2.5, 11, 5.5), 1, 1);
+             p.drawRoundedRect(QRectF(5, 16, 11, 5.5), 1, 1);
+             p.setPen(QPen(a, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+             p.drawPolygon(QPolygonF({QPointF(5, 11.5), QPointF(16, 10), QPointF(16, 14), QPointF(5, 13)}));
+             p.drawLine(QPointF(20, 9.5), QPointF(20, 14.5));
+         }},
         {QStringLiteral("settings"), [](QPainter& p, const QColor&, const QColor&) {
              for (int i = 0; i < 8; ++i) {
                  const double ang = i * M_PI / 4;

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0] — 2026-12-22
+
+- **Colapso vertebral (`Ctrl+Alt+V`, em *Ferramentas › Medidas guiadas*):** calcula o percentual de redução da altura do
+  corpo vertebral. Marque a menor altura do corpo colapsado e a altura das vértebras normais acima e abaixo (ou a altura
+  posterior do próprio corpo). O resultado traz o percentual, o grau de Genant e a frase pronta para o laudo, com o nome
+  da vértebra vindo do contador de vértebras ou escolhido na lista.
+
 ## [0.44.0] — 2026-12-22
 
 - **Copiar a imagem do quadro para outros programas (`Ctrl+C`):** a imagem do quadro ativo vai para a área de

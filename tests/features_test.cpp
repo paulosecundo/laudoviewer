@@ -14,6 +14,8 @@
 #include "ui/MeasurementPanel.h"
 #include "ui/GuidedMeasureDialog.h"
 #include "core/GuidedMeasure.h"
+#include "core/Vertebrae.h"
+#include <QComboBox>
 #include "core/HeadAlign.h"
 #include "core/Mpr.h"
 #include "ui/SettingsDialog.h"
@@ -676,6 +678,47 @@ private slots:
                                     "de 950 UH (máxima de 1.210 UH)."));
     }
 
+    void vertebralHeight()
+    {
+        QCOMPARE(qRound(guided::heightLoss(15, 25)), 40);
+        QCOMPARE(guided::heightLoss(26, 25), 0.0);
+        QCOMPARE(guided::genantGrade(19.4), 0);
+        QCOMPARE(guided::genantGrade(20), 1);
+        QCOMPARE(guided::genantGrade(25), 1);
+        QCOMPARE(guided::genantGrade(26), 2);
+        QCOMPARE(guided::genantGrade(40), 2);
+        QCOMPARE(guided::genantGrade(41), 3);
+        auto line = [](double mm) {
+            guided::Mark k;
+            k.done = true;
+            k.a.normal = k.b.normal = Vec3(1, 0, 0);   // sagital
+            k.b.world = Vec3(0, 0, mm);
+            return k;
+        };
+        guided::Mark skipped;
+        skipped.skipped = true;
+        guided::Options o;
+        const auto kind = guided::Kind::VertebralHeight;
+        QVERIFY(guided::compute(kind, {line(12)}, o).text.isEmpty());                 // sem referência
+        QVERIFY(guided::compute(kind, {line(12), skipped, skipped, skipped}, o).text.isEmpty());
+        o.level = QStringLiteral("L1");
+        guided::Result r = guided::compute(kind, {line(12), line(24), line(26), line(20)}, o);
+        QCOMPARE(qRound(r.percent), 52);                                             // média das vizinhas = 25
+        QCOMPARE(r.text, QStringLiteral("Redução acentuada da altura do corpo vertebral de L1, de cerca de 52% (menor altura de "
+                                        "12,0 mm; referência de 25,0 mm, média das vértebras adjacentes), grau 3 de Genant."));
+        QVERIFY(r.details.join(' ').contains(QStringLiteral("(20,0 mm): 40%")));      // e em relação ao muro posterior
+        QVERIFY(!r.details.join(' ').contains(QStringLiteral("Atenção")));
+        r = guided::compute(kind, {line(18), skipped, line(24)}, o);                  // só a inferior
+        QVERIFY2(r.text.contains(QStringLiteral("Redução leve")) && r.text.contains(QStringLiteral("adjacente inferior")), qPrintable(r.text));
+        r = guided::compute(kind, {line(14), skipped, skipped, line(20)}, o);         // só o muro posterior
+        QVERIFY2(r.text.contains(QStringLiteral("30%")) && r.text.contains(QStringLiteral("altura posterior")), qPrintable(r.text));
+        r = guided::compute(kind, {line(23), line(25)}, o);
+        QVERIFY2(r.text.contains(QStringLiteral("sem redução significativa")), qPrintable(r.text));
+        guided::Mark axial = line(12);
+        axial.a.normal = Vec3(0, 0, 1);
+        QVERIFY(guided::compute(kind, {axial, line(24)}, o).details.join(' ').contains(QStringLiteral("não no axial")));
+    }
+
     void guidedDialog()
     {
         appSettings().autoViewProtocol = false;
@@ -738,6 +781,37 @@ private slots:
         QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, t.map(QPointF(30, 20)).toPoint());
         QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, t.map(QPointF(40, 25)).toPoint());
         QVERIFY2(d->resultText().contains(QStringLiteral("(TA-GT) de 5")), qPrintable(d->resultText()));
+
+        // colapso vertebral: 5 mm contra 10 mm → 50%; a vértebra vem do contador ou da lista
+        w.findChild<QAction*>(QStringLiteral("guiada_colapso_vertebral"))->trigger();
+        QCOMPARE(d->kind(), guided::Kind::VertebralHeight);
+        auto* level = d->findChild<QComboBox*>(QStringLiteral("nivelVertebral"));
+        QVERIFY(level && level->isVisible());
+        drag(v, QPointF(20, 20), QPointF(20, 30));
+        QVERIFY(d->resultText().isEmpty());
+        drag(v, QPointF(30, 10), QPointF(30, 30));
+        QVERIFY2(d->resultText().contains(QStringLiteral("corpo vertebral, de cerca de")), qPrintable(d->resultText()));
+        QVERIFY(std::abs(d->result().percent - 50) < 4);
+        Vec3 mid;
+        QVERIFY(v->worldAt(t.map(QPointF(20, 25)).toPoint(), mid));
+        vertebra::addNamed(v->study()->studyUid, mid, QStringLiteral("T12"));
+        QVERIFY2(d->resultText().contains(QStringLiteral("corpo vertebral de T12")), qPrintable(d->resultText()));
+        d->setLevel(QStringLiteral("L2"));
+        QVERIFY(d->resultText().contains(QStringLiteral("corpo vertebral de L2")));
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_VERT");
+        if (!shot.isEmpty()) {
+            v->grab().save(shot + QStringLiteral("_v.png"));
+            d->grab().save(shot + QStringLiteral("_d.png"));
+            w.findChild<QAction*>(QStringLiteral("guiada_colapso_vertebral"))->icon().pixmap(96, 96).save(shot + QStringLiteral("_i.png"));
+        }
+        d->skip();
+        d->skip();
+        vertebra::clear();
+        w.findChild<QAction*>(QStringLiteral("guiada_tagt"))->trigger();
+        QVERIFY(!level->isVisible());
+        drag(v, QPointF(10, 50), QPointF(50, 50));
+        QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, t.map(QPointF(30, 20)).toPoint());
+        QTest::mouseClick(v, Qt::LeftButton, Qt::NoModifier, t.map(QPointF(40, 25)).toPoint());
         // terminado: o botão esquerdo volta à ferramenta normal
         w.setTool(Tool::Length);
         drag(v, QPointF(10, 10), QPointF(30, 10));

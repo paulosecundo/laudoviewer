@@ -12,10 +12,11 @@
 //  - NASCET / ECST (estenose carotídea): luz residual, ACI distal normal e bulbo;
 //  - Cálculo renal: maior diâmetro do cálculo (com a densidade em UH), polos do rim → grupamento calicinal;
 //  - Derrame pleural: espessura máxima no plano axial → volume pela fórmula de Hazlinger et al. (2014);
+//  - Colapso vertebral: menor altura do corpo e alturas de referência → % de redução e grau de Genant;
 //  - Contador de costelas: cada clique marca o arco costal seguinte, à direita ou à esquerda.
 namespace guided {
 
-enum class Kind { TaGt, Carotid, RenalStone, PleuralEffusion, Ribs };
+enum class Kind { TaGt, Carotid, RenalStone, PleuralEffusion, Ribs, VertebralHeight };
 enum class StepType { Point, Line };
 
 struct Step {
@@ -51,6 +52,7 @@ struct Options {
     // Costelas
     int ribStart = 1;               // número do primeiro arco marcado
     int ribDirection = 1;           // +1 descendo, −1 subindo
+    QString level;                  // colapso vertebral: "L1" (vazio = não informado)
 };
 
 QString title(Kind k);
@@ -68,6 +70,10 @@ bool circleDensity(const LoadedImage& img, const QPointF& a, const QPointF& b, d
 // Volume do derrame pleural (mL) pela espessura máxima b (cm) no plano axial: 0,365b³ − 4,529b² + 159,723b − 88,377
 double hazlingerVolume(double depthCm);
 // NASCET e ECST (%), 0 a 100
+// Redução da altura do corpo vertebral (%), 0 a 100, e grau de Genant (0 a 3) pelo percentual arredondado:
+// < 20% sem redução significativa; 20–25% grau 1; 26–40% grau 2; > 40% grau 3
+double heightLoss(double heightMm, double referenceMm);
+int genantGrade(double lossPercent);
 double nascet(double residualMm, double distalMm);
 double ecst(double residualMm, double bulbMm);
 // Grupamento calicinal pela altura do cálculo entre os polos: 0 inferior, 1 médio, 2 superior
@@ -80,6 +86,7 @@ QString ribLabel(bool right, int number);
 struct Result {
     QString text;          // frase para o laudo (vazia enquanto faltar passo obrigatório)
     QStringList details;   // valores parciais e referências
+    double percent = -1;   // colapso vertebral: % de redução (−1 = ainda sem valor)
 };
 Result compute(Kind k, const QVector<Mark>& marks, const Options& opt);
 

@@ -2096,7 +2096,8 @@ void MainWindow::buildActions()
                      {guided::Kind::Carotid, "Estenose carotídea (NASCET / ECST)...", "Ctrl+Alt+N"},
                      {guided::Kind::RenalStone, "Cálculo renal (tamanho, UH, grupamento calicinal)...", "Ctrl+Alt+J"},
                      {guided::Kind::PleuralEffusion, "Derrame pleural (volume por Hazlinger)...", "Ctrl+Alt+P"},
-                     {guided::Kind::Ribs, "Contador de arcos costais...", "Ctrl+Alt+C"}};
+                     {guided::Kind::Ribs, "Contador de arcos costais...", "Ctrl+Alt+C"},
+                     {guided::Kind::VertebralHeight, "Colapso vertebral (% de redução da altura)...", "Ctrl+Alt+V"}};
         for (const auto& it : items) {
             QAction* a = gm->addAction(QString::fromUtf8(it.text), QKeySequence(QString::fromLatin1(it.key)), this,
                                        [this, k = it.kind]() { openGuidedMeasure(k); });
@@ -2753,7 +2754,7 @@ void MainWindow::buildActions()
     if (auto* gm = findChild<QMenu*>(QStringLiteral("medidas_guiadas"))) {
         auto* btn = new QToolButton;
         btn->setText(QStringLiteral("Guiadas"));
-        btn->setToolTip(QStringLiteral("Medidas guiadas: TA-GT, NASCET/ECST, cálculo renal, derrame pleural, arcos costais"));
+        btn->setToolTip(QStringLiteral("Medidas guiadas: TA-GT, NASCET/ECST, cálculo renal, derrame pleural, arcos costais, colapso vertebral"));
         btn->setIcon(icons::get(QStringLiteral("ruler")));
         btn->setPopupMode(QToolButton::InstantPopup);
         btn->setMenu(gm);
@@ -2797,6 +2798,7 @@ void MainWindow::buildActions()
             {"vertebra_desfazer", "undo", "Desfazer"}, {"vertebra_limpar", "trash", "Apagar"}, {"vertebra_copiar", "copy", "Copiar"},
             {"guiada_tagt", "knee", "TA-GT"}, {"guiada_nascet", "carotid", "NASCET"}, {"guiada_calculo_renal", "kidney", "Cálculo"},
             {"guiada_derrame_pleural", "pleural", "Derrame"}, {"guiada_costelas", "ribs", "Costelas"},
+            {"guiada_colapso_vertebral", "vertebral_collapse", "Colapso"},
             {"roi_estatisticas", "histogram", "ROIs"}, {"visualizar_layout", "layout", "Layout"}, {"salvar_layout", "save", "Salvar"},
             {"visualizar_inverter_i", "invert", "Inverter"}, {"visualizar_restaurar_visualizacao_r", "reset_view", "Restaurar"},
             {"visualizar_girar_90_horario", "rotate_cw", "Girar ↻"}, {"visualizar_girar_90_anti_horario", "rotate_ccw", "Girar ↺"},

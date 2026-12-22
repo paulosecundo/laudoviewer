@@ -1,5 +1,6 @@
 #include "GuidedMeasureDialog.h"
 #include "Viewport.h"
+#include "core/Vertebrae.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
@@ -78,6 +79,14 @@ GuidedMeasureDialog::GuidedMeasureDialog(Kind kind, InsertText insert, QWidget* 
     m_side = new QComboBox(this);
     m_side->addItems({QStringLiteral("Automático"), QStringLiteral("Direita"), QStringLiteral("Esquerda")});
     form->addRow(QStringLiteral("Lado:"), m_side);
+    m_sideRow = qobject_cast<QLabel*>(form->labelForField(m_side));
+    m_level = new QComboBox(this);
+    m_level->setObjectName(QStringLiteral("nivelVertebral"));
+    m_level->addItem(QStringLiteral("Automático (contador de vértebras)"));
+    m_level->addItems(vertebra::sequence());
+    m_level->setToolTip(QStringLiteral("Vértebra citada na frase. No automático, usa o rótulo do contador de vértebras (Shift+V) mais próximo"));
+    form->addRow(QStringLiteral("Vértebra:"), m_level);
+    m_levelRow = qobject_cast<QLabel*>(form->labelForField(m_level));
     auto* ribRow = new QWidget(this);
     auto* rl = new QHBoxLayout(ribRow);
     rl->setContentsMargins(0, 0, 0, 0);
@@ -92,6 +101,7 @@ GuidedMeasureDialog::GuidedMeasureDialog(Kind kind, InsertText insert, QWidget* 
     m_ribRow = qobject_cast<QLabel*>(form->labelForField(ribRow));
     lay->addLayout(form);
     connect(m_side, &QComboBox::currentIndexChanged, this, [this]() { refresh(); });
+    connect(m_level, &QComboBox::currentIndexChanged, this, [this]() { refresh(); });
     connect(m_ribStart, &QSpinBox::valueChanged, this, [this]() { refresh(); });
     connect(m_ribDir, &QComboBox::currentIndexChanged, this, [this]() { refresh(); });
 
@@ -166,6 +176,13 @@ void GuidedMeasureDialog::setKind(Kind k)
     if (m_ribRow)
         m_ribRow->setVisible(ribs);
     m_skip->setVisible(!ribs);
+    m_side->setVisible(usesSide(k));
+    if (m_sideRow)
+        m_sideRow->setVisible(usesSide(k));
+    m_level->setVisible(k == Kind::VertebralHeight);
+    if (m_levelRow)
+        m_levelRow->setVisible(k == Kind::VertebralHeight);
+    m_level->setCurrentIndex(0);
     refresh();
     repaintViewports();
 }
@@ -180,12 +197,23 @@ void GuidedMeasureDialog::setRibStart(int n)
     m_ribStart->setValue(n);
 }
 
+void GuidedMeasureDialog::setLevel(const QString& level)
+{
+    m_level->setCurrentIndex(std::max(0, m_level->findText(level)));
+}
+
 Options GuidedMeasureDialog::options() const
 {
     Options o;
     o.side = Side(m_side->currentIndex());
     o.ribStart = m_ribStart->value();
     o.ribDirection = m_ribDir->currentIndex() == 0 ? 1 : -1;
+    if (m_kind == Kind::VertebralHeight) {
+        if (m_level->currentIndex() > 0)
+            o.level = m_level->currentText();
+        else if (!m_marks.isEmpty() && m_marks[0].done)
+            o.level = vertebra::levelAt(vertebra::forStudy(m_studyUid), (m_marks[0].a.world + m_marks[0].b.world) * 0.5);
+    }
     if (m_kind == Kind::RenalStone && !m_marks.isEmpty() && m_marks[0].done) {
         // lado pela posição do cálculo em relação ao centro do corte (LPS: x positivo = esquerda do paciente)
         const Mark& s = m_marks[0];
@@ -225,6 +253,7 @@ void GuidedMeasureDialog::skip()
 
 void GuidedMeasureDialog::restart()
 {
+    m_level->setCurrentIndex(0);   // a próxima vértebra é outra
     m_marks.clear();
     m_drafting = false;
     refresh();
@@ -261,6 +290,11 @@ void GuidedMeasureDialog::refresh()
     const Result r = result();
     m_text->setPlainText(r.text);
     m_details->setText(r.details.join(QLatin1Char('\n')));
+    // a janela cresce para os detalhes não ficarem cortados
+    layout()->activate();
+    const int need = layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(width()) : layout()->totalSizeHint().height();
+    if (need > height())
+        resize(width(), need);
 }
 
 void GuidedMeasureDialog::repaintViewports()
@@ -342,6 +376,8 @@ void GuidedMeasureDialog::commit(Mark m, Viewport& v)
             }
             m_stoneCenterX = sideCenterX(v);
         }
+        if (i == 0)
+            m_studyUid = v.study() ? v.study()->studyUid : QString();
         while (m_marks.size() <= i)
             m_marks.append(Mark{});
         m_marks[i] = m;
@@ -457,6 +493,7 @@ void GuidedMeasureDialog::paintOverlay(QPainter& p, const Viewport& v)
         p.setPen(c);
         p.drawText(at, tag);
     };
+    const double percent = m_kind == Kind::VertebralHeight ? result().percent : -1;
     for (int i = 0; i < m_marks.size(); ++i) {
         const Mark& m = m_marks[i];
         if (!m.done)
@@ -467,6 +504,8 @@ void GuidedMeasureDialog::paintOverlay(QPainter& p, const Viewport& v)
             QString tag = st[i].tag;
             if (st[i].type == StepType::Line)
                 tag += QStringLiteral(" %1 mm").arg(QLocale(QLocale::Portuguese, QLocale::Brazil).toString(m.lengthMm(), 'f', 1));
+            if (i == 0 && percent >= 0)
+                tag += QStringLiteral(" (−%1%)").arg(qRound(percent));
             drawMark(m, tag, st[i].type == StepType::Line);
         }
     }
