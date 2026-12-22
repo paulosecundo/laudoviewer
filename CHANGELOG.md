@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.44.0] — 2026-12-22
+
+- **Copiar a imagem do quadro para outros programas (`Ctrl+C`):** a imagem do quadro ativo vai para a área de
+  transferência e pode ser colada no Word, e-mail, WhatsApp etc., sem salvar antes. Corrige o caso em que, com uma medida
+  selecionada (toda medida recém-feita fica selecionada), só o texto dela era copiado. A medida continua sendo copiada
+  junto, para `Ctrl+V` em outra imagem; o texto dela está em *Copiar para o laudo*, no painel de medidas.
+- A imagem copiada tem até o dobro da resolução da tela e sai sem a borda do quadro e sem o destaque da seleção.
+- Janela 3D: botão **Copiar** e `Ctrl+C`.
+
 ## [0.43.0] — 2026-12-22
 
 - **Distância em 3D:** com a ferramenta Distância (`D`), clique num ponto, role até outro corte e clique no segundo: a

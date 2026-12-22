@@ -13,6 +13,7 @@
 - [x] Janela/nível, presets de TC, inverter, girar, espelhar
 - [x] Distância, ângulo, Cobb, ROIs com HU, sonda, seta
 - [x] Distância em 3D entre cortes: clique, rolagem, clique (v0.43)
+- [x] `Ctrl+C` copia a imagem do quadro ou do 3D para colar em outros programas, em alta resolução (v0.44)
 - [x] Calibração de RX/MG e de US
 - [x] Tags DICOM, exportar, copiar para o laudo
 - [x] Teste automatizado e build automático no Windows

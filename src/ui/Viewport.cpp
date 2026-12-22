@@ -2,7 +2,6 @@
 #include "core/HangingProtocol.h"
 #include <QPolygonF>
 #include <QGuiApplication>
-#include <QClipboard>
 #include "core/DicomUtils.h"
 #include "core/ImageCache.h"
 #include "core/Render.h"
@@ -675,6 +674,27 @@ bool Viewport::hasSelectedMeasurementHere() const
     return false;
 }
 
+QImage Viewport::snapshot()
+{
+    if (!m_image || width() <= 0 || height() <= 0)
+        return {};
+    // 2x em quadros pequenos; em quadros já grandes, até cerca de 2400 pixels, sem passar abaixo da tela
+    const double scale = std::max(devicePixelRatioF(), std::min(2.0, 2400.0 / std::max(width(), height())));
+    QImage img((QSizeF(size()) * scale).toSize(), QImage::Format_RGB32);
+    if (img.isNull())
+        return {};
+    img.setDevicePixelRatio(scale);
+    img.fill(Qt::black);
+    m_capturing = true;
+    render(&img);
+    m_capturing = false;
+    img.setDevicePixelRatio(1);
+    const int dpm = qRound(96 * scale / 0.0254);   // o editor de texto insere no tamanho da tela
+    img.setDotsPerMeterX(dpm);
+    img.setDotsPerMeterY(dpm);
+    return img;
+}
+
 bool Viewport::copySelectedMeasurement()
 {
     if (!m_image || !hasSelectedMeasurementHere())
@@ -688,11 +708,6 @@ bool Viewport::copySelectedMeasurement()
     c.frameOfReference = m_series ? m_series->frameOfReferenceUid : QString();
     c.sourceKey = imageKey();
     MeasurementStore::setClipboard(c);
-    // o texto da medida também vai para a área de transferência do sistema (colar no laudo)
-    QStringList text = m->summary;
-    if (!m->text.isEmpty())
-        text.prepend(m->text);
-    QGuiApplication::clipboard()->setText(text.join(QLatin1Char('\n')));
     return true;
 }
 
@@ -1102,7 +1117,7 @@ void Viewport::paintEvent(QPaintEvent*)
             drawMeasurement(p, m, false, true);
         }
         updateFloatingDraft();
-        if (m_hasDraft)
+        if (m_hasDraft && !m_capturing)
             drawMeasurement(p, m_draft, true);
         drawVertebrae(p);
         drawOrientation(p);
@@ -1111,7 +1126,8 @@ void Viewport::paintEvent(QPaintEvent*)
         if (appSettings().showOverlay)
             drawOverlay(p);
         drawCaption(p);
-        drawMagnifier(p);
+        if (!m_capturing)
+            drawMagnifier(p);
     } else {
         p.setPen(QColor(110, 110, 110));
         const QString msg = !m_error.isEmpty() ? m_error
@@ -1121,6 +1137,8 @@ void Viewport::paintEvent(QPaintEvent*)
         drawCaption(p);
     }
 
+    if (m_capturing)
+        return;
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setPen(QPen(m_active ? QColor(255, 170, 0) : QColor(60, 60, 60), m_active ? 2 : 1));
     p.setBrush(Qt::NoBrush);
@@ -1439,7 +1457,7 @@ void Viewport::drawMeasurement(QPainter& p, const Measurement& m, bool draft, bo
     if (m.pts.isEmpty())
         return;
     const QTransform t = imageToScreen();
-    const bool selected = !draft && m.seq && m.seq == MeasurementStore::selected();
+    const bool selected = !draft && !m_capturing && m.seq && m.seq == MeasurementStore::selected();
     const QColor color = draft ? QColor(0, 220, 255) : selected ? QColor(120, 255, 120) : QColor(255, 235, 59);
     QPen pen(color, 1.5);
     pen.setCosmetic(true);

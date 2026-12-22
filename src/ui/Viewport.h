@@ -100,6 +100,9 @@ public:
     int measurementAt(const QPoint& screenPos) const;
     // Ctrl+C / Ctrl+V: copia a medida selecionada (se estiver nesta imagem) e cola a copiada nesta imagem
     bool copySelectedMeasurement();
+    // Imagem do quadro para colar ou exportar: resolução maior que a da tela, com medidas e textos, sem a borda do
+    // quadro, o destaque da seleção nem a lupa
+    QImage snapshot();
     bool pasteMeasurement();
     bool hasSelectedMeasurementHere() const;
     void deleteAllMeasurements();
@@ -264,6 +267,7 @@ private:
     Measurement m_draft;
     int m_draftFixed = 0;
     // Distância por cliques: o 1º ponto fica preso ao paciente enquanto se rola até o corte do 2º
+    bool m_capturing = false;         // desenhando para snapshot()
     bool m_floating = false;
     bool m_pressWasActive = false;
     bool m_floatingHasWorld = false;

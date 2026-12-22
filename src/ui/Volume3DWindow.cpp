@@ -3,6 +3,7 @@
 #include "core/Settings.h"
 #include "Icons.h"
 #include "VideoDialog.h"
+#include <QClipboard>
 #include <QFile>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -370,6 +371,16 @@ Volume3DWindow::Volume3DWindow(const GridPtr& grid, const QString& title, QWidge
         m_spinTool->setChecked(on);
     });
     bar->addWidget(m_spinTool);
+    auto* copy = new QPushButton(QStringLiteral("Copiar"), this);
+    copy->setObjectName(QStringLiteral("copiar3d"));
+    copy->setShortcut(QKeySequence(QStringLiteral("Ctrl+C")));
+    copy->setToolTip(QStringLiteral("Copia a imagem 3D para colar no Word, e-mail ou outro programa (Ctrl+C)"));
+    connect(copy, &QPushButton::clicked, this, [this]() {
+        const QImage img = m_canvas->renderFull();
+        if (!img.isNull())
+            QApplication::clipboard()->setImage(img);
+    });
+    bar->addWidget(copy);
     auto* save = new QPushButton(QStringLiteral("Salvar imagem..."), this);
     connect(save, &QPushButton::clicked, this, [this]() {
         const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Salvar imagem 3D"),

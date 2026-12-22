@@ -19,6 +19,7 @@
 #include "ui/SettingsDialog.h"
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QMimeData>
 #include "core/DisplayOrientation.h"
 #include <QTableWidget>
 #include <QComboBox>
@@ -273,7 +274,26 @@ private slots:
             QVERIFY(ct->hasSelectedMeasurementHere());
             w.copySelection();
             QVERIFY(MeasurementStore::clipboard());
-            QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("Área")));
+            {   // a imagem vai junto, para colar em outros programas: nítida, sem borda laranja nem destaque verde
+                const QImage im = QGuiApplication::clipboard()->image();
+                QVERIFY(!im.isNull());
+                const QString shot = qEnvironmentVariable("LAUDO_SHOT_COPY");
+                if (!shot.isEmpty())
+                    im.save(shot);
+                QVERIFY(!QGuiApplication::clipboard()->mimeData()->hasText());   // só imagem: o editor não cola texto
+                QVERIFY(im.width() >= ct->width() && im.width() > 1.5 * std::min(ct->width(), 1200));
+                QVERIFY(std::abs(double(im.width()) / im.height() - double(ct->width()) / ct->height()) < 0.02);
+                QCOMPARE(im.pixelColor(0, im.height() / 5), QColor(Qt::black));   // fora do corte: sem borda
+                int green = 0, yellow = 0;
+                for (int y = 0; y < im.height(); ++y)
+                    for (int x = 0; x < im.width(); ++x) {
+                        const QColor c = im.pixelColor(x, y);
+                        green += c == QColor(120, 255, 120);
+                        yellow += c == QColor(255, 235, 59);
+                    }
+                QCOMPARE(green, 0);
+                QVERIFY(yellow > 50);
+            }
             // colar na RM (mesmo referencial, mesmo plano): mesma posição do paciente
             emit mr->activated(mr);
             QVERIFY(w.pasteMeasurement());

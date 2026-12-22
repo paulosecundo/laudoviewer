@@ -1,4 +1,6 @@
 // Testes da reconstrução multiplanar (MPR) e das projeções espessas (MIP, MinIP, média).
+#include <QClipboard>
+#include <QApplication>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QAction>
@@ -1127,6 +1129,9 @@ private slots:
         QVERIFY(std::abs(canvas->camera().dir().x - 1) < 1e-9);
         const QString png = m_dir.filePath(QStringLiteral("3d.png"));
         QVERIFY(win->saveImage(png));
+        QApplication::clipboard()->clear();
+        win->findChild<QPushButton*>(QStringLiteral("copiar3d"))->click();
+        QVERIFY(!QApplication::clipboard()->image().isNull());
         QVERIFY(QImage(png).width() == canvas->width());
         win->close();
 

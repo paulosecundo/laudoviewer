@@ -1986,8 +1986,9 @@ void MainWindow::buildActions()
     file->addAction(QStringLiteral("Exportar vídeo (cine)..."), QKeySequence(QStringLiteral("Ctrl+Alt+E")), this,
                     &MainWindow::exportVideoDialog)
         ->setObjectName(QStringLiteral("exportar_video"));
-    // Ctrl+C: com uma medida selecionada no quadro ativo copia a medida; senão, a imagem
-    file->addAction(QStringLiteral("Copiar medida selecionada ou imagem"), QKeySequence(QStringLiteral("Ctrl+C")), this,
+    // Ctrl+C: a imagem do quadro ativo vai para a área de transferência do sistema (colar em outros programas) e a
+    // medida selecionada, se houver, para a do programa (Ctrl+V)
+    file->addAction(QStringLiteral("Copiar imagem do quadro (e a medida selecionada)"), QKeySequence(QStringLiteral("Ctrl+C")), this,
                     &MainWindow::copySelection)
         ->setObjectName(QStringLiteral("copiar"));
     file->addAction(QStringLiteral("Colar medida"), QKeySequence(QStringLiteral("Ctrl+V")), this,
@@ -5732,7 +5733,10 @@ void MainWindow::exportVideoDialog()
 void MainWindow::copySelection()
 {
     if (m_active && m_active->copySelectedMeasurement()) {
-        statusBar()->showMessage(QStringLiteral("Medida copiada: Ctrl+V cola em outra imagem ou quadro"), 4000);
+        // a imagem também vai, para colar fora do programa
+        copyImage();
+        statusBar()->showMessage(QStringLiteral("Imagem do quadro copiada (cole no Word, e-mail...). Medida copiada: "
+                                                "Ctrl+V cola em outra imagem ou quadro"), 6000);
         return;
     }
     copyImage();
@@ -5755,8 +5759,8 @@ bool MainWindow::pasteMeasurement()
 void MainWindow::copyImage()
 {
     if (m_active && m_active->currentImage()) {
-        QApplication::clipboard()->setPixmap(m_active->grab());
-        statusBar()->showMessage(QStringLiteral("Imagem copiada para a área de transferência"), 3000);
+        QApplication::clipboard()->setImage(m_active->snapshot());
+        statusBar()->showMessage(QStringLiteral("Imagem do quadro copiada: cole (Ctrl+V) no Word, e-mail ou outro programa"), 5000);
     }
 }
 
@@ -5831,7 +5835,7 @@ void MainWindow::showShortcuts()
         "↑↓ PgUp PgDn Home End navegar · Espaço cine · + − velocidade<br>"
         "F maximizar · F11 tela cheia · Ctrl+Shift+N nova janela (segunda tela) · T tags DICOM · O textos<br>"
         "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
-        "Ctrl+C copiar medida selecionada (ou a imagem) · Ctrl+V colar medida · Shift+arrastar zoom · Ctrl+arrastar mover · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
+        "Ctrl+C copiar a imagem do quadro (e a medida selecionada) · Ctrl+V colar medida · Shift+arrastar zoom · Ctrl+arrastar mover · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
         "<b>Reconstrução:</b> Shift+A/C/S axial, coronal, sagital no quadro · Shift+O original · Ctrl+M / Ctrl+Shift+M MPR em 3 planos · J cruz (arrastar uma linha colorida: oblíquo; Alt+0 restaura) · Shift+B pivotar o plano do quadro em torno de um ponto · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura · Ctrl+Shift+V volumetria hepática · Shift+L medir lesão (automático) · Ctrl+Shift+L ajustar a lesão<br><br>"
         "<b>Banco e rede:</b> Ctrl+B banco de exames · Ctrl+I importar pasta/CD · Ctrl+Shift+F consultar PACS"));

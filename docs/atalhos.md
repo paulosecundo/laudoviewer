@@ -40,8 +40,13 @@ selecionada; vá para outra imagem (outro corte, outra fase, outro quadro ou out
 exame e no mesmo plano a medida cai na mesma posição do paciente (por exemplo, a mesma ROI em todas as fases do
 dinâmico); em outro plano ou exame ela mantém o tamanho em mm, na mesma posição relativa da imagem. Colar na própria
 imagem desloca um pouco a cópia. Vale para todas as medidas, inclusive elipse, polígono fechado e ROI à mão livre. O
-texto da medida também vai para a área de transferência (para colar no laudo). Sem medida selecionada no quadro,
-`Ctrl+C` copia a imagem.
+texto da medida é copiado em **Copiar para o laudo**, no painel de medidas.
+
+**Copiar a imagem para outro programa:** `Ctrl+C` copia sempre a imagem do quadro ativo (inclusive reconstruções e MPR),
+com medidas e textos, para colar com `Ctrl+V` no Word, e-mail, WhatsApp, PowerPoint etc., sem salvar arquivo. A imagem sai
+em resolução maior que a da tela, sem a borda laranja do quadro nem o destaque verde da seleção. Na janela 3D, use
+`Ctrl+C` ou o botão **Copiar**. O nome e os demais dados do paciente vão junto se estiverem visíveis: `Ctrl+Shift+H` os
+oculta antes de copiar.
 
 ## Duas telas
 
@@ -538,7 +543,7 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+Shift+U` | MPR curvo pelo último polígono aberto do quadro ativo |
 | `Ctrl+Shift+E` | laudo: modelos, macros, medidas, imagens-chave, PDF e Word |
 | `Ctrl+Shift+K` | calculadoras (Fleischner, Lung-RADS, TI-RADS, BI-RADS, LI-RADS, PI-RADS, Bosniak, O-RADS) |
-| `Ctrl+C` | copiar a medida selecionada; sem medida selecionada, copia a imagem (com medidas) para colar no laudo |
+| `Ctrl+C` | copiar a imagem do quadro ativo (com medidas) para colar em outros programas; a medida selecionada também é copiada, para `Ctrl+V` em outra imagem |
 | `Ctrl+V` | colar a medida copiada na imagem do quadro ativo |
 | `Ctrl+E` | exportar PNG/JPEG |
 | `Ctrl+Alt+E` | exportar vídeo (cine) do quadro ativo: MP4, GIF ou AVI |
