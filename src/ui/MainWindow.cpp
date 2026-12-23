@@ -2331,6 +2331,20 @@ void MainWindow::buildActions()
         for (Viewport* v : m_viewports)
             v->update();
     });
+    QAction* aName = view->addAction(QStringLiteral("Nome da série nos quadros"));
+    aName->setObjectName(QStringLiteral("nome_da_serie"));
+    aName->setCheckable(true);
+    aName->setChecked(appSettings().showSeriesName);
+    connect(aName, &QAction::toggled, this, [](bool on) {
+        appSettings().showSeriesName = on;
+        appSettings().save();
+        for (MainWindow* w : s_windows) {
+            if (QAction* a = w->findChild<QAction*>(QStringLiteral("nome_da_serie")))
+                a->setChecked(on);
+            for (Viewport* v : w->m_viewports)
+                v->update();
+        }
+    });
     QAction* aRank = view->addAction(QStringLiteral("Rótulo ATUAL / ANTERIOR nos quadros"));
     aRank->setObjectName(QStringLiteral("rotulo_atual_anterior"));
     aRank->setCheckable(true);
@@ -2887,6 +2901,7 @@ void MainWindow::buildActions()
             {"sincronizar_cortes_atuais", "sync_here", "Sinc. cortes"}, {"zerar_ajuste_rolagem", "sync_reset", "Zerar sinc."},
             {"visualizar_sincronizar_zoom_posicao", "sync_zoom", "Sinc. zoom"}, {"visualizar_textos_sobre_a_imagem", "overlay_text", "Textos"},
             {"rotulo_atual_anterior", "study_rank", "Atual/Ant."},
+            {"nome_da_serie", "series_name", "Nome série"},
             {"linhas_referencia", "ref_lines", "Linhas"}, {"visualizar_tela_cheia", "fullscreen", "Tela cheia"},
             {"visualizar_maximizar_viewport", "maximize", "Maximizar"}, {"mostrar_barra", "panel_top", "Barra"},
             {"pesquisar_series", "search", "Pesquisar"},

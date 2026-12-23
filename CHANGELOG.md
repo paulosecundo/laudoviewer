@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.50.0] — 2026-12-23
+
+- **Nome da série embaixo de cada quadro**, em destaque e com letra um pouco maior que a do rótulo ATUAL / ANTERIOR. Liga e
+  desliga em *Visualizar › Nome da série nos quadros*.
+
 ## [0.49.0] — 2026-12-23
 
 - **Sincronizar a rolagem após ajuste manual do corte:** *Visualizar › Sincronizar a partir dos cortes atuais*

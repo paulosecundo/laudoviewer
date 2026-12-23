@@ -1174,6 +1174,7 @@ void Viewport::paintEvent(QPaintEvent*)
         if (appSettings().showOverlay)
             drawOverlay(p);
         drawCaption(p);
+        drawSeriesName(p);
         if (!m_capturing)
             drawMagnifier(p);
     } else {
@@ -1183,6 +1184,7 @@ void Viewport::paintEvent(QPaintEvent*)
                                        : QStringLiteral("Arraste uma série para cá\nou dê duplo clique na lista");
         p.drawText(rect().adjusted(10, 10, -10, -10), Qt::AlignCenter | Qt::TextWordWrap, msg);
         drawCaption(p);
+        drawSeriesName(p);
     }
 
     if (m_capturing)
@@ -1349,6 +1351,47 @@ void Viewport::drawCaption(QPainter& p)
     p.drawRoundedRect(box, 4, 4);
     p.setPen(caption.startsWith(QLatin1String("ANTERIOR")) ? QColor(120, 200, 255) : QColor(255, 170, 0));
     p.drawText(box, Qt::AlignCenter, caption);
+}
+
+QString Viewport::seriesName() const
+{
+    if (!m_series)
+        return {};
+    const QString d = m_series->description.simplified();
+    return d.isEmpty() ? QStringLiteral("Série %1").arg(m_series->seriesNumber) : d;
+}
+
+// Nome da série embaixo, no centro, um pouco maior que o rótulo ATUAL / ANTERIOR
+void Viewport::drawSeriesName(QPainter& p)
+{
+    m_seriesNameRect = QRect();
+    if (!m_series || !appSettings().showSeriesName || width() < 90 || height() < 120)
+        return;
+    QFont f = font();
+    f.setPointSizeF(12.5);
+    f.setBold(true);
+    const QFontMetrics fm(f);
+    const QString text = fm.elidedText(seriesName(), Qt::ElideMiddle, width() - 28);   // o fim distingue as fases
+    const int w = fm.horizontalAdvance(text) + 16, h = fm.height() + 4;
+    QRect box(width() / 2 - w / 2, height() - 28 - h, w, h);   // acima da letra de orientação
+    // quadro estreito: sobe para não cobrir os textos dos cantos de baixo
+    if (m_image && appSettings().showOverlay) {
+        const QFontMetrics om(overlayFont());
+        int top = box.top();
+        for (const overlay::PlacedLine& l : m_lastOverlay) {
+            const QRect r(l.baseline.x(), l.baseline.y() - om.ascent(), om.horizontalAdvance(l.text), om.height());
+            if (r.top() > height() / 2 && r.left() < box.right() + 4 && r.right() > box.left() - 4)
+                top = std::min(top, r.top() - 4 - h);
+        }
+        box.moveTop(std::max(height() / 2, top));
+    }
+    m_seriesNameRect = box;
+    p.setFont(f);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 170));
+    p.drawRoundedRect(box, 4, 4);
+    p.setPen(Qt::white);
+    p.drawText(box, Qt::AlignCenter, text);
 }
 
 static Vec3 letterVector(const QString& s)

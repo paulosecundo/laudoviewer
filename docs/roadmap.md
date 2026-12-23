@@ -29,6 +29,7 @@
 - [x] Linhas de referência só do quadro ativo (v0.39.3)
 - [x] Copiar e colar medidas entre imagens e quadros; curva de realce com polígono e mão livre; Shift/Ctrl + arrastar configuráveis (v0.40)
 - [x] Rótulo ATUAL / ANTERIOR 1, 2, 3... em cada quadro (v0.41)
+- [x] Nome da série em destaque embaixo de cada quadro (v0.50)
 - [x] Lista de séries com rolagem suave e destaque das que estão na tela; distribuição gravada com reconstruções e exame anterior (v0.42)
 - [x] Barra de pesquisa na lista de estudos e séries (v0.46)
 - [x] Lupa

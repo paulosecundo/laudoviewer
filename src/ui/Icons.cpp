@@ -839,6 +839,12 @@ const std::map<QString, Draw>& table()
              for (double y : {15.0, 17.5})
                  p.drawLine(QPointF(14, y), QPointF(19, y));
          }},
+        {QStringLiteral("series_name"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.drawRect(QRectF(2, 2, 20, 20));
+             p.setPen(Qt::NoPen);
+             p.setBrush(a);
+             p.drawRoundedRect(QRectF(5, 13.5, 14, 5.5), 1.5, 1.5);
+         }},
         {QStringLiteral("study_rank"), [](QPainter& p, const QColor&, const QColor&) {
              p.drawRect(QRectF(2, 2, 20, 20));
              p.setPen(Qt::NoPen);

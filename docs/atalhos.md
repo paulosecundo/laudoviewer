@@ -208,6 +208,10 @@ mesmo paciente: **ATUAL** (data mais recente, ou a do dia) em laranja e **ANTERI
 mesmo dia têm o mesmo rótulo. A numeração se refaz ao abrir ou fechar exames. Liga e desliga em *Visualizar ›
 Rótulo ATUAL / ANTERIOR nos quadros* (fica gravado).
 
+**Nome da série em cada quadro:** aparece embaixo, no centro, em destaque e com letra um pouco maior que a do rótulo ATUAL /
+ANTERIOR. Em quadros estreitos ele sobe para não cobrir os outros textos, e nomes compridos são abreviados no meio. Liga e
+desliga em *Visualizar › Nome da série nos quadros* (fica gravado).
+
 Na comparação de TC/RM (`K`), o anterior abre na série mais parecida (mesmo plano, descrição e região), com a
 data e o intervalo na legenda ("ANTERIOR 1 · 05/06/2026 (há 6 meses)"):
 

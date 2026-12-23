@@ -3,6 +3,8 @@
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QtTest>
+#include "core/Settings.h"
+#include "core/DerivedImages.h"
 #include "core/StudyLayout.h"
 
 #include "TestDicom.h"
@@ -175,6 +177,56 @@ private slots:
         QCOMPARE(hanging::findPrior(cur, all, QStringLiteral("CT")), p2);
         QCOMPARE(hanging::findPrior(cur, all), mr);
         QVERIFY(!hanging::findPrior(p1, all, QStringLiteral("CT")));
+    }
+
+    // Nome da série embaixo do quadro: abaixo do meio, sem cobrir os textos dos cantos, e liga/desliga pelo menu
+    void seriesNameLabel()
+    {
+        Viewport v;
+        v.resize(600, 500);
+        auto st = std::make_shared<StudyInfo>();
+        st->patientName = QStringLiteral("TESTE");
+        auto s = std::make_shared<SeriesInfo>();
+        s->seriesNumber = 7;
+        s->description = QStringLiteral("AX T1 FS DINAMICO  FASE 2");
+        auto img = std::make_shared<LoadedImage>();
+        img->width = img->height = 64;
+        img->pixels.assign(64 * 64, 100.f);
+        ImageRef r;
+        r.filePath = derived::add(img);
+        s->images.push_back(r);
+        st->series.push_back(s);
+        v.setSeries(st, s, 0);
+        QCOMPARE(v.seriesName(), QStringLiteral("AX T1 FS DINAMICO FASE 2"));
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_NAME");
+        auto shown = [&](const char* n) {
+            const QPixmap px = v.grab();
+            if (!shot.isEmpty())
+                px.save(shot + QLatin1String(n));
+            return v.seriesNameRect();
+        };
+        const QRect wide = shown("_600.png");
+        QVERIFY(wide.top() > 400 && wide.bottom() < 480);
+        QVERIFY(std::abs(wide.center().x() - 300) <= 1);
+        v.resize(300, 300);   // estreito: sobe acima dos textos de baixo, sem sair do quadro
+        const QRect narrow = shown("_300.png");
+        QVERIFY(narrow.left() >= 0 && narrow.right() < 300);
+        QVERIFY(300 - narrow.bottom() > 500 - wide.bottom());
+        v.resize(160, 200);   // nome comprido demais: abreviado
+        QVERIFY(shown("_160.png").width() <= 160);
+        appSettings().showSeriesName = false;
+        QVERIFY(shown("_off.png").isEmpty());
+        appSettings().showSeriesName = true;
+        s->description.clear();
+        QCOMPARE(v.seriesName(), QStringLiteral("Série 7"));
+
+        MainWindow w;
+        auto* a = w.findChild<QAction*>(QStringLiteral("nome_da_serie"));
+        QVERIFY(a && a->isChecked());
+        a->trigger();
+        QVERIFY(!appSettings().showSeriesName);
+        a->trigger();
+        QVERIFY(appSettings().showSeriesName);
     }
 
     void studyRankLabels()

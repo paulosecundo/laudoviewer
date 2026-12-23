@@ -91,6 +91,8 @@ public:
     void setSyncNote(const QString& note) { if (note != m_syncNote) { m_syncNote = note; update(); } }
     QString syncNote() const { return m_syncNote; }
     bool isSoloScroll() const { return m_soloScroll; }   // Alt + roda: só este quadro anda
+    QString seriesName() const;                          // descrição, ou "Série n" sem descrição
+    QRect seriesNameRect() const { return m_seriesNameRect; }   // onde foi desenhado (vazio: não aparece)
     int indexNear(const Vec3& p) const;                  // corte mais próximo do ponto; -1 sem posição
     QString caption() const { return m_caption; }
     // Rótulo ATUAL / ANTERIOR n do exame do quadro (calculado pela janela entre os exames abertos)
@@ -204,6 +206,8 @@ private:
     double aspectY() const;
     void drawOverlay(QPainter& p);
     void drawCaption(QPainter& p);
+    void drawSeriesName(QPainter& p);
+    QRect m_seriesNameRect;
     void drawOrientation(QPainter& p);
     void drawScaleBar(QPainter& p);
     void drawColorBar(QPainter& p);   // legenda dos mapas coloridos

@@ -35,6 +35,7 @@ AppSettings AppSettings::load()
     a.useGpu = s.value(QStringLiteral("usarGpu"), a.useGpu).toBool();
     a.showOverlay = s.value(QStringLiteral("overlay"), a.showOverlay).toBool();
     a.showStudyRank = s.value(QStringLiteral("rotuloAtualAnterior"), a.showStudyRank).toBool();
+    a.showSeriesName = s.value(QStringLiteral("nomeDaSerie"), a.showSeriesName).toBool();
     a.magnifierSize = s.value(QStringLiteral("magnifierSize"), a.magnifierSize).toInt();
     a.magnifierFactor = s.value(QStringLiteral("magnifierFactor"), a.magnifierFactor).toDouble();
     a.libraryDir = s.value(QStringLiteral("biblioteca"), a.libraryDir).toString();
@@ -110,6 +111,7 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("usarGpu"), useGpu);
     s.setValue(QStringLiteral("overlay"), showOverlay);
     s.setValue(QStringLiteral("rotuloAtualAnterior"), showStudyRank);
+    s.setValue(QStringLiteral("nomeDaSerie"), showSeriesName);
     s.setValue(QStringLiteral("magnifierSize"), magnifierSize);
     s.setValue(QStringLiteral("magnifierFactor"), magnifierFactor);
     s.setValue(QStringLiteral("biblioteca"), libraryDir);
