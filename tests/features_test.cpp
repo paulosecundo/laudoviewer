@@ -1097,6 +1097,137 @@ private slots:
         w.setSync(false);
     }
 
+    // Trocar quadros arrastando pelo canto superior esquerdo
+    void swapPanes()
+    {
+        appSettings().autoViewProtocol = false;
+        MainWindow w;
+        w.resize(1200, 600);
+        w.setLayoutGrid(1, 3);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy spy(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.path()});
+        QVERIFY(spy.wait(20000));
+        w.setSync(false);
+        w.setTool(Tool::WindowLevel);
+        Viewport *a = w.visibleViewports()[0], *b = w.visibleViewports()[1], *c = w.visibleViewports()[2];
+        QTRY_VERIFY(a->currentImage() && b->currentImage());
+        a->setIndex(4);
+        a->setWindow(77, 333);
+        a->setViewState(2.0, QPointF(10, 5));
+        const int xa = a->x(), xb = b->x();
+        QVERIFY(xa < xb);
+        auto move = [](Viewport* v, const QPoint& global, Qt::MouseButtons buttons, Qt::KeyboardModifiers mod = Qt::NoModifier) {
+            QMouseEvent e(QEvent::MouseMove, v->mapFromGlobal(QPointF(global)), QPointF(global), Qt::NoButton, buttons, mod);
+            QApplication::sendEvent(v, &e);
+        };
+        auto send = [](Viewport* v, QEvent::Type t, const QPoint& global, Qt::KeyboardModifiers mod = Qt::NoModifier) {
+            QMouseEvent e(t, v->mapFromGlobal(QPointF(global)), QPointF(global), Qt::LeftButton,
+                          t == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, mod);
+            QApplication::sendEvent(v, &e);
+        };
+        // o cursor muda perto do canto e volta ao sair
+        const QPoint corner(12, 12);
+        QVERIFY(a->inSwapCorner(corner) && !a->inSwapCorner(QPoint(80, 80)) && !a->inSwapCorner(QPoint(a->width() - 5, 5)));
+        move(a, a->mapToGlobal(QPoint(150, 150)), Qt::NoButton);
+        const QImage normal = a->cursor().pixmap().toImage();
+        move(a, a->mapToGlobal(corner), Qt::NoButton);
+        QVERIFY(a->cursor().pixmap().toImage() != normal);
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_SWAP");
+        if (!shot.isEmpty())
+            w.grab().save(shot + QStringLiteral("_canto.png"));
+        move(a, a->mapToGlobal(QPoint(150, 150)), Qt::NoButton);
+        QCOMPARE(a->cursor().pixmap().toImage(), normal);
+
+        // arrastar até o outro quadro
+        const QPoint target = b->mapToGlobal(b->rect().center());
+        send(a, QEvent::MouseButtonPress, a->mapToGlobal(corner));
+        move(a, target, Qt::LeftButton);
+        QVERIFY(a->isSwapping() && b->isSwapTarget() && !c->isSwapTarget());
+        if (!shot.isEmpty())
+            w.grab().save(shot + QStringLiteral("_arrasto.png"));
+        send(a, QEvent::MouseButtonRelease, target);
+        QVERIFY(!a->isSwapping() && !b->isSwapTarget());
+        QTRY_COMPARE(a->x(), xb);
+        QCOMPARE(b->x(), xa);
+        QCOMPARE(w.visibleViewports()[0], b);
+        QCOMPARE(w.visibleViewports()[1], a);
+        QCOMPARE(w.activeViewport(), a);
+        QCOMPARE(a->index(), 4);
+        QCOMPARE(a->windowCenter(), 77.0);     // o arrasto não mexeu na janela, e tudo foi junto
+        QCOMPARE(a->zoom(), 2.0);
+        // a ordem nova vale ao mudar a grade
+        w.setLayoutGrid(1, 2);
+        QCOMPARE(w.visibleViewports()[0], b);
+        w.setLayoutGrid(1, 3);
+        QTRY_COMPARE(a->x(), xb);
+
+        // Esc desiste; soltar no próprio quadro, clicar sem arrastar e Shift não trocam
+        send(a, QEvent::MouseButtonPress, a->mapToGlobal(corner));
+        move(a, b->mapToGlobal(b->rect().center()), Qt::LeftButton);
+        QTest::keyClick(a, Qt::Key_Escape);
+        QVERIFY(!a->isSwapping() && !b->isSwapTarget());
+        send(a, QEvent::MouseButtonRelease, b->mapToGlobal(b->rect().center()));
+        send(a, QEvent::MouseButtonPress, a->mapToGlobal(corner));
+        move(a, a->mapToGlobal(a->rect().center()), Qt::LeftButton);
+        send(a, QEvent::MouseButtonRelease, a->mapToGlobal(a->rect().center()));
+        send(a, QEvent::MouseButtonPress, a->mapToGlobal(corner));
+        send(a, QEvent::MouseButtonRelease, a->mapToGlobal(corner));
+        QCOMPARE(w.visibleViewports()[1], a);
+        QCOMPARE(a->windowCenter(), 77.0);
+        send(a, QEvent::MouseButtonPress, a->mapToGlobal(corner), Qt::ShiftModifier);
+        move(a, b->mapToGlobal(b->rect().center()), Qt::LeftButton, Qt::ShiftModifier);
+        QVERIFY(!a->isSwapping());
+        send(a, QEvent::MouseButtonRelease, b->mapToGlobal(b->rect().center()), Qt::ShiftModifier);
+        // fora do canto a ferramenta segue normal
+        a->setWindow(77, 333);
+        send(a, QEvent::MouseButtonPress, a->mapToGlobal(QPoint(150, 150)));
+        move(a, a->mapToGlobal(QPoint(150, 190)), Qt::LeftButton);
+        send(a, QEvent::MouseButtonRelease, a->mapToGlobal(QPoint(150, 190)));
+        QVERIFY(a->windowCenter() != 77.0);
+        QCOMPARE(w.visibleViewports()[1], a);
+
+        // com um quadro vazio e entre janelas (troca o conteúdo)
+        a->setWindow(77, 333);
+        const QString sa = a->series()->seriesUid;
+        MainWindow* w2 = w.openNewWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(w2));
+        Viewport* o = w2->visibleViewports()[0];
+        QTRY_VERIFY(!o->series() || o->currentImage());
+        const QString so = o->series() ? o->series()->seriesUid : QString();
+        a->setViewState(2.0, QPointF(10, 5));
+        QVERIFY(w.swapViewports(a, o));
+        QCOMPARE(o->series()->seriesUid, sa);
+        QCOMPARE(o->index(), 4);
+        QCOMPARE(o->windowCenter(), 77.0);
+        QCOMPARE(o->zoom(), 2.0);
+        QCOMPARE(a->series() ? a->series()->seriesUid : QString(), so);
+        QVERIFY(w.swapViewports(a, o));
+        QCOMPARE(a->series()->seriesUid, sa);
+        QCOMPARE(a->windowCenter(), 77.0);
+        // a rolagem sincronizada continua funcionando depois da troca entre janelas
+        w.setSync(true);
+        w.resetSyncOffsets();
+        a->setIndex(6);
+        QCOMPARE(b->index(), 6);
+        w.setSync(false);
+        w2->close();
+        QTRY_COMPARE(MainWindow::windows().size(), 1);
+        // um quadro só: não há troca
+        w.setLayoutGrid(1, 1);
+        QVERIFY(!w.visibleViewports()[0]->inSwapCorner(corner));
+        // a disposição trocada é a que fica gravada ao fechar o exame
+        w.setLayoutGrid(1, 3);
+        const QString uid = a->study()->studyUid, sb = b->series()->seriesUid;
+        w.close();
+        studylayout::Layout kept;
+        QVERIFY(studylayout::load(uid, &kept));
+        QCOMPARE(kept.cells[0].seriesUid, sb);
+        QCOMPARE(kept.cells[1].seriesUid, sa);
+        QFile::remove(studylayout::storagePath());
+    }
+
     // Rolagem sincronizada com a diferença entre os cortes ajustada à mão
     void syncManualOffset()
     {

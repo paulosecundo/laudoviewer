@@ -31,6 +31,7 @@
 - [x] Rótulo ATUAL / ANTERIOR 1, 2, 3... em cada quadro (v0.41)
 - [x] Nome da série em destaque embaixo de cada quadro (v0.50)
 - [x] TAGS DICOM à escolha nos cantos da imagem (v0.51)
+- [x] Trocar quadros de lugar arrastando pelo canto superior esquerdo (v0.52)
 - [x] Lista de séries com rolagem suave e destaque das que estão na tela; distribuição gravada com reconstruções e exame anterior (v0.42)
 - [x] Barra de pesquisa na lista de estudos e séries (v0.46)
 - [x] Lupa

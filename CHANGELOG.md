@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.52.0] — 2026-12-23
+
+- **Trocar quadros de lugar:** aproxime o mouse do canto superior esquerdo do quadro (o cursor vira duas setas) e arraste
+  até o outro. Corte, zoom, janela e medidas vão junto. Vale também entre as duas janelas.
+
 ## [0.51.0] — 2026-12-23
 
 - **TAGS DICOM na imagem à sua escolha:** em *Configurações › Textos na imagem*, escolha as TAGS, o canto, o rótulo e a

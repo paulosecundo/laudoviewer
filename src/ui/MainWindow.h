@@ -106,6 +106,8 @@ public:
     // Rolagem sincronizada com ajuste manual: guarda a diferença atual entre os cortes dos quadros e liga a sincronização
     void syncFromCurrentSlices();
     void resetSyncOffsets();                       // volta à posição real (mesmo exame) nos quadros à vista
+    // Troca dois quadros de lugar (arrastar pelo canto superior esquerdo); b pode ser de outra janela
+    bool swapViewports(Viewport* a, Viewport* b);
     void toggleManualAlign();                      // Ctrl+Alt+K: desliga o vínculo; de novo, religa na posição atual
     // Fecha o exame (vazio = o do quadro ativo) sem fechar o programa; grava a distribuição dos quadros para reabrir
     // igual. Sem exames abertos, volta à tela inicial.

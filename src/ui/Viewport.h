@@ -75,6 +75,24 @@ public:
     void restoreViewState(const ViewState& s);
     // Mesmo zoom e mesmo ponto da imagem no centro que em outro quadro, sem deixar a imagem sair deste
     void followView(const Viewport& other, bool mirrored);
+    // Tudo o que o quadro mostra, para trocar com um quadro de outra janela
+    struct Content {
+        StudyPtr study;
+        SeriesPtr series;
+        int index = 0;
+        QString caption;
+        ViewState view;
+        double center = 0, width = 1;
+        bool windowSet = false, invert = false, flipH = false, flipV = false, defFlipH = false, defFlipV = false, autoFlipH = false;
+        int rotation = 0, autoRotation = 0, alignH = 0;
+    };
+    Content content() const;
+    void setContent(const Content& c);
+    // Troca de quadros: perto do canto superior esquerdo o cursor vira o de troca, e arrastar dali até outro quadro
+    // troca os dois de lugar
+    bool inSwapCorner(const QPoint& pos) const;
+    bool isSwapping() const { return m_swapDrag; }
+    bool isSwapTarget() const { return m_swapTarget; }
     int alignH() const { return m_alignH; }
     int rotation() const { return m_rotation; }
     bool flippedH() const { return m_flipH; }
@@ -176,6 +194,7 @@ signals:
     void cursorInfo(const QString& text);
     void maximizeRequested(Viewport* self);
     void seriesDropped(Viewport* self, const QString& seriesUid);
+    void swapRequested(Viewport* self, Viewport* other);
     void windowChanged(Viewport* self);
     void viewChanged(Viewport* self);
     void crosshairMoved(Viewport* self, const Vec3& point);
@@ -194,6 +213,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent*) override;
     void wheelEvent(QWheelEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void leaveEvent(QEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void dragEnterEvent(QDragEnterEvent*) override;
     void dropEvent(QDropEvent*) override;
@@ -208,6 +228,16 @@ private:
     void drawOverlay(QPainter& p);
     void drawCaption(QPainter& p);
     void drawSeriesName(QPainter& p);
+    void drawSwap(QPainter& p);
+    bool swapMouse(QMouseEvent* e);      // true = o evento é da troca de quadros
+    void setSwapHover(bool on);
+    void endSwap();
+    static Viewport* viewportAt(const QPoint& globalPos);
+    bool m_swapHover = false;            // mouse no canto: mostra o botão de troca
+    bool m_swapPress = false, m_swapDrag = false;
+    bool m_swapTarget = false;           // outro quadro está sendo arrastado sobre este
+    QPointer<Viewport> m_swapOver;
+    QPoint m_swapStart;
     QRect m_seriesNameRect;
     void drawOrientation(QPainter& p);
     void drawScaleBar(QPainter& p);

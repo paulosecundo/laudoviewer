@@ -167,6 +167,13 @@ diferentes) se repete no outro exame. Os protocolos salvos ficam em *Layout › 
 *Protocolos › Aplicar protocolo ao exame*. *Protocolos de visualização...* edita os termos; a coluna
 *Reconstrução / janela* mostra o que foi gravado pela tela.
 
+**Trocar dois quadros de lugar:** aproxime o mouse do **canto superior esquerdo** do quadro. O cursor vira duas setas e aparece
+o botão de troca. Arraste dali até o outro quadro e solte.
+
+- Corte, zoom, janela, medidas e legenda vão junto. `Esc`, ou soltar fora de outro quadro, desiste.
+- Vale também com um quadro vazio e com um quadro da segunda janela. Os da janela do MPR só trocam entre si.
+- No canto, `Shift` ou `Ctrl` + arrastar mantêm as funções normais. Com um quadro só na tela, a troca não aparece.
+
 ## Imagem
 
 | Tecla | Ação |

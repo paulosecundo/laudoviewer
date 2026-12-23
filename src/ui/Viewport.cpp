@@ -83,6 +83,50 @@ void Viewport::setSeries(const StudyPtr& study, const SeriesPtr& series, int ind
     emit imageChanged(this);
 }
 
+Viewport::Content Viewport::content() const
+{
+    Content c;
+    c.study = m_study;
+    c.series = m_series;
+    c.index = m_index;
+    c.caption = m_caption;
+    c.view = viewState();
+    c.center = m_wc;
+    c.width = m_ww;
+    c.windowSet = m_windowSet;
+    c.invert = m_invert;
+    c.flipH = m_flipH;
+    c.flipV = m_flipV;
+    c.defFlipH = m_defFlipH;
+    c.defFlipV = m_defFlipV;
+    c.autoFlipH = m_autoFlipH;
+    c.rotation = m_rotation;
+    c.autoRotation = m_autoRotation;
+    c.alignH = m_alignH;
+    return c;
+}
+
+void Viewport::setContent(const Content& c)
+{
+    setSeries(c.study, c.series, c.index);
+    clearCrosshair();
+    m_caption = c.caption;
+    m_flipH = c.flipH;
+    m_flipV = c.flipV;
+    m_defFlipH = c.defFlipH;
+    m_defFlipV = c.defFlipV;
+    m_autoFlipH = c.autoFlipH;
+    m_rotation = c.rotation;
+    m_autoRotation = c.autoRotation;
+    m_alignH = c.alignH;
+    if (m_series) {
+        m_invert = c.invert;
+        if (c.windowSet)
+            setWindow(c.center, c.width);
+    }
+    restoreViewState(c.view);
+}
+
 void Viewport::setSeriesKeepingDisplay(const StudyPtr& study, const SeriesPtr& series)
 {
     const int autoRotation = m_autoRotation, rotation = m_rotation;
@@ -1190,6 +1234,7 @@ void Viewport::paintEvent(QPaintEvent*)
 
     if (m_capturing)
         return;
+    drawSwap(p);
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setPen(QPen(m_active ? QColor(255, 170, 0) : QColor(60, 60, 60), m_active ? 2 : 1));
     p.setBrush(Qt::NoBrush);
@@ -1980,11 +2025,156 @@ void Viewport::finishDraft()
     update();
 }
 
+// ---------------------------------------------------------------- troca de quadros
+
+Viewport* Viewport::viewportAt(const QPoint& globalPos)
+{
+    for (QWidget* w = QApplication::widgetAt(globalPos); w; w = w->parentWidget())
+        if (auto* v = qobject_cast<Viewport*>(w))
+            return v;
+    return nullptr;
+}
+
+bool Viewport::inSwapCorner(const QPoint& pos) const
+{
+    const int zone = std::min({40, width() / 4, height() / 4});
+    if (!rect().contains(pos) || pos.x() >= zone || pos.y() >= zone || m_hasDraft || m_magnifying)
+        return false;
+    // a ponta ou o rótulo de uma medida que esteja no canto tem prioridade
+    int m = -1, pt = -1;
+    if (m_image && (handleAt(pos, &m, &pt) || labelAt(pos)))
+        return false;
+    int visible = 0;   // com um quadro só na tela não há com quem trocar
+    for (const Viewport* v : s_viewports)
+        visible += v->isVisible();
+    return visible > 1;
+}
+
+void Viewport::setSwapHover(bool on)
+{
+    if (on == m_swapHover)
+        return;
+    m_swapHover = on;
+    m_overHandle = false;
+    if (on) {
+        static const QCursor swapCursor(icons::get(QStringLiteral("swap_cursor")).pixmap(32, 32));
+        setCursor(swapCursor);
+    } else {
+        refreshCursor();
+    }
+    update();
+}
+
+void Viewport::endSwap()
+{
+    if (m_swapOver) {
+        m_swapOver->m_swapTarget = false;
+        m_swapOver->update();
+    }
+    m_swapOver = nullptr;
+    m_swapPress = m_swapDrag = false;
+    m_dragButton = Qt::NoButton;
+    setSwapHover(false);
+    update();
+}
+
+bool Viewport::swapMouse(QMouseEvent* e)
+{
+    if (e->type() == QEvent::MouseButtonPress) {
+        if (m_swapPress)
+            return true;   // outro botão durante a troca: ignora
+        if (e->button() != Qt::LeftButton || (e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier))
+            || !inSwapCorner(e->pos()))
+            return false;
+        m_swapPress = true;
+        m_swapDrag = false;
+        m_swapStart = e->pos();
+        setSwapHover(true);
+        return true;
+    }
+    if (e->type() == QEvent::MouseMove) {
+        if (!m_swapPress) {
+            setSwapHover(e->buttons() == Qt::NoButton && m_dragButton == Qt::NoButton && inSwapCorner(e->pos()));
+            return m_swapHover;
+        }
+        if (!m_swapDrag && (e->pos() - m_swapStart).manhattanLength() < QApplication::startDragDistance())
+            return true;
+        m_swapDrag = true;
+        Viewport* over = viewportAt(e->globalPosition().toPoint());
+        if (over == this)
+            over = nullptr;
+        if (over != m_swapOver) {
+            for (Viewport* v : {m_swapOver.data(), over})
+                if (v) {
+                    v->m_swapTarget = v == over;
+                    v->update();
+                }
+            m_swapOver = over;
+        }
+        update();
+        return true;
+    }
+    if (e->type() == QEvent::MouseButtonRelease && m_swapPress) {
+        if (e->button() != Qt::LeftButton)
+            return true;
+        const QPointer<Viewport> other = m_swapDrag ? viewportAt(e->globalPosition().toPoint()) : nullptr;
+        endSwap();
+        if (other && other != this)
+            emit swapRequested(this, other);
+        return true;
+    }
+    return false;
+}
+
+void Viewport::leaveEvent(QEvent* e)
+{
+    if (!m_swapPress)
+        setSwapHover(false);
+    QWidget::leaveEvent(e);
+}
+
+void Viewport::drawSwap(QPainter& p)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const QColor accent(90, 170, 255);
+    if (m_swapHover) {
+        const QRect box(3, 3, 28, 28);
+        p.setPen(QPen(accent, 1.5));
+        p.setBrush(QColor(20, 20, 22, 230));
+        p.drawRoundedRect(box, 5, 5);
+        p.drawPixmap(box.adjusted(4, 4, -4, -4), icons::get(QStringLiteral("swap")).pixmap(40, 40));
+    }
+    if (m_swapDrag || m_swapTarget) {
+        p.setPen(QPen(accent, m_swapTarget ? 5 : 3, m_swapTarget ? Qt::SolidLine : Qt::DashLine));
+        p.setBrush(m_swapTarget ? QColor(90, 170, 255, 45) : QColor(0, 0, 0, 90));
+        p.drawRect(rect().adjusted(2, 2, -3, -3));
+        QFont f = font();
+        f.setPointSizeF(12.5);
+        f.setBold(true);
+        p.setFont(f);
+        const QFontMetrics fm(f);
+        const QString text = fm.elidedText(m_swapTarget ? QStringLiteral("Solte para trocar de lugar")
+                                                        : QStringLiteral("Arraste até outro quadro"), Qt::ElideRight, width() - 24);
+        QRect box(0, 0, fm.horizontalAdvance(text) + 20, fm.height() + 10);
+        box.moveCenter(rect().center());
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 190));
+        p.drawRoundedRect(box, 5, 5);
+        p.setPen(Qt::white);
+        p.drawText(box, Qt::AlignCenter, text);
+    }
+    p.restore();
+}
+
 void Viewport::mousePressEvent(QMouseEvent* e)
 {
     const bool wasActive = m_active;   // o clique que só ativa o quadro não começa uma distância por cliques
-    emit activated(this);
+    if (!m_swapPress)
+        emit activated(this);
     setFocus();
+    if (swapMouse(e))
+        return;
     m_pressWasActive = wasActive;
     if (s_mouseHook && m_image && s_mouseHook(*this, e)) {
         m_dragButton = Qt::NoButton;
@@ -2133,6 +2323,8 @@ void Viewport::mousePressEvent(QMouseEvent* e)
 void Viewport::mouseMoveEvent(QMouseEvent* e)
 {
     updateCursorInfo(e->pos());
+    if (swapMouse(e))
+        return;
     if (s_mouseHook && m_image && m_dragButton == Qt::NoButton && s_mouseHook(*this, e))
         return;
     const QPoint d = e->pos() - m_lastPos;
@@ -2263,6 +2455,8 @@ void Viewport::mouseMoveEvent(QMouseEvent* e)
 
 void Viewport::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (swapMouse(e))
+        return;
     if (s_mouseHook && m_image && m_dragButton == Qt::NoButton && s_mouseHook(*this, e))
         return;
     if (e->button() == m_dragButton)
@@ -2464,6 +2658,10 @@ void Viewport::keyPressEvent(QKeyEvent* e)
         update();
         break;
     case Qt::Key_Escape:
+        if (m_swapPress) {   // desiste da troca
+            endSwap();
+            break;
+        }
         m_hasDraft = false;
         MeasurementStore::setSelected(0);
         updateAll();

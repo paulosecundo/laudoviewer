@@ -1936,6 +1936,7 @@ void MainWindow::buildUi()
         connect(v, &Viewport::crosshairMoved, this, &MainWindow::onCrosshair);
         connect(v, &Viewport::planeRotated, this, &MainWindow::rotateMprPlanes);
         connect(v, &Viewport::cursorInfo, this, [this](const QString& t) { m_cursorLabel->setText(t); });
+        connect(v, &Viewport::swapRequested, this, &MainWindow::swapViewports);
         connect(v, &Viewport::seriesDropped, this, [this](Viewport* vp, const QString& uid) {
             StudyPtr st;
             SeriesPtr se;
@@ -3330,6 +3331,50 @@ void MainWindow::setLayoutGrid(int rows, int cols)
         m_grid->setColumnStretch(c, c < cols ? 1 : 0);
     if (!m_active || !m_active->isVisible())
         setActive(m_viewports[0]);
+}
+
+bool MainWindow::swapViewports(Viewport* a, Viewport* b)
+{
+    if (!a || !b || a == b || a->isHidden() || b->isHidden() || !m_viewports.contains(a))
+        return false;
+    const auto i = m_viewports.indexOf(a), j = m_viewports.indexOf(b);
+    if (j >= 0) {
+        // mesma janela: os próprios quadros mudam de lugar, com tudo o que têm (corte, zoom, janela, cruz, cine)
+        int ra, ca, rb, cb, rs, cs;
+        m_grid->getItemPosition(m_grid->indexOf(a), &ra, &ca, &rs, &cs);
+        m_grid->getItemPosition(m_grid->indexOf(b), &rb, &cb, &rs, &cs);
+        m_grid->removeWidget(a);
+        m_grid->removeWidget(b);
+        m_grid->addWidget(a, rb, cb);
+        m_grid->addWidget(b, ra, ca);
+        m_viewports.swapItemsAt(i, j);   // a ordem é a do layout (gravação, maximizar, mudar a grade)
+        for (Viewport* v : m_viewports)
+            v->setPeers(QList<Viewport*>(m_viewports.begin(), m_viewports.end()));
+        setActive(a);
+        statusBar()->showMessage(QStringLiteral("Quadros trocados de lugar"), 3000);
+        return true;
+    }
+    MainWindow* other = nullptr;
+    for (MainWindow* w : s_windows)
+        if (w->m_viewports.contains(b))
+            other = w;
+    if (!other)
+        return false;
+    if (m_isMprWindow || other->m_isMprWindow) {
+        statusBar()->showMessage(QStringLiteral("Os quadros da janela do MPR só trocam de lugar entre si"), 5000);
+        return false;
+    }
+    // outra janela: troca o conteúdo, sem que a sincronização leve o zoom ou o corte para os demais
+    const Viewport::Content ca = a->content(), cb = b->content();
+    const bool wasSyncing = std::exchange(m_syncing, true);   // vale para todas as janelas
+    a->setContent(cb);
+    b->setContent(ca);
+    m_syncing = wasSyncing;
+    rebuildLinks();
+    updateReconControls();
+    other->updateReconControls();
+    statusBar()->showMessage(QStringLiteral("Quadros trocados entre as janelas"), 3000);
+    return true;
 }
 
 QVector<Viewport*> MainWindow::visibleViewports() const

@@ -839,6 +839,23 @@ const std::map<QString, Draw>& table()
              for (double y : {15.0, 17.5})
                  p.drawLine(QPointF(14, y), QPointF(19, y));
          }},
+        {QStringLiteral("swap"), [](QPainter& p, const QColor&, const QColor& a) {
+             p.setPen(QPen(a, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+             p.drawLine(QPointF(3, 8), QPointF(20, 8));
+             p.drawPolyline(QPolygonF({QPointF(15.5, 3.5), QPointF(20, 8), QPointF(15.5, 12.5)}));
+             p.drawLine(QPointF(21, 16), QPointF(4, 16));
+             p.drawPolyline(QPolygonF({QPointF(8.5, 11.5), QPointF(4, 16), QPointF(8.5, 20.5)}));
+         }},
+        // cursor: as mesmas setas em branco com contorno escuro, para aparecer sobre qualquer imagem
+        {QStringLiteral("swap_cursor"), [](QPainter& p, const QColor&, const QColor&) {
+             for (const auto& [color, width] : {std::pair<QColor, double>{QColor(0, 0, 0), 4.6}, {QColor(255, 255, 255), 2.2}}) {
+                 p.setPen(QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                 p.drawLine(QPointF(4, 8), QPointF(19, 8));
+                 p.drawPolyline(QPolygonF({QPointF(15.5, 4.5), QPointF(19, 8), QPointF(15.5, 11.5)}));
+                 p.drawLine(QPointF(20, 16), QPointF(5, 16));
+                 p.drawPolyline(QPolygonF({QPointF(8.5, 12.5), QPointF(5, 16), QPointF(8.5, 19.5)}));
+             }
+         }},
         {QStringLiteral("series_name"), [](QPainter& p, const QColor&, const QColor& a) {
              p.drawRect(QRectF(2, 2, 20, 20));
              p.setPen(Qt::NoPen);
