@@ -36,6 +36,9 @@ AppSettings AppSettings::load()
     a.showOverlay = s.value(QStringLiteral("overlay"), a.showOverlay).toBool();
     a.showStudyRank = s.value(QStringLiteral("rotuloAtualAnterior"), a.showStudyRank).toBool();
     a.showSeriesName = s.value(QStringLiteral("nomeDaSerie"), a.showSeriesName).toBool();
+    if (s.contains(QStringLiteral("tagsNaImagem")))
+        a.overlayTags = overlaytags::fromJson(s.value(QStringLiteral("tagsNaImagem")).toString());
+    a.overlayHidden = s.value(QStringLiteral("textosOcultos")).toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
     a.magnifierSize = s.value(QStringLiteral("magnifierSize"), a.magnifierSize).toInt();
     a.magnifierFactor = s.value(QStringLiteral("magnifierFactor"), a.magnifierFactor).toDouble();
     a.libraryDir = s.value(QStringLiteral("biblioteca"), a.libraryDir).toString();
@@ -112,6 +115,8 @@ void AppSettings::save() const
     s.setValue(QStringLiteral("overlay"), showOverlay);
     s.setValue(QStringLiteral("rotuloAtualAnterior"), showStudyRank);
     s.setValue(QStringLiteral("nomeDaSerie"), showSeriesName);
+    s.setValue(QStringLiteral("tagsNaImagem"), overlaytags::toJson(overlayTags));
+    s.setValue(QStringLiteral("textosOcultos"), overlayHidden.join(QLatin1Char(',')));
     s.setValue(QStringLiteral("magnifierSize"), magnifierSize);
     s.setValue(QStringLiteral("magnifierFactor"), magnifierFactor);
     s.setValue(QStringLiteral("biblioteca"), libraryDir);

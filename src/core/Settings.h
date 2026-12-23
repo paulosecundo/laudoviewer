@@ -5,6 +5,7 @@
 #include <vector>
 #include "WindowPresets.h"
 #include "ViewProtocol.h"
+#include "OverlayTags.h"
 
 // Estação DICOM remota (PACS, servidor do hospital, outra estação).
 struct DicomNode {
@@ -33,6 +34,8 @@ struct AppSettings {
     bool showOverlay = true;
     bool showStudyRank = true;       // rótulo ATUAL / ANTERIOR n no topo de cada quadro
     bool showSeriesName = true;      // nome da série em destaque embaixo de cada quadro
+    std::vector<overlaytags::OverlayTag> overlayTags = overlaytags::defaults();   // TAGS DICOM nos cantos da imagem
+    QStringList overlayHidden;       // textos do programa desligados (ids de overlaytags::builtins)
     int magnifierSize = 260;         // px
     double magnifierFactor = 2.5;
     bool toolbarText = false;

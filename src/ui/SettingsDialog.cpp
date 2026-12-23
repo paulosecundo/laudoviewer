@@ -4,6 +4,8 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
+#include <QGridLayout>
 #include <QDialogButtonBox>
 #include <QApplication>
 #include <QDoubleSpinBox>
@@ -20,7 +22,8 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialog(parent), m_base(cur)
+SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent, const ImagePtr& image)
+    : QDialog(parent), m_base(cur), m_image(image)
 {
     setWindowTitle(QStringLiteral("Configurações"));
     resize(640, 500);
@@ -116,6 +119,8 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     m_autoUpdate->setChecked(cur.autoUpdate);
     vf->addRow(m_autoUpdate);
     tabs->addTab(vpage, QStringLiteral("Visualização"));
+
+    buildOverlayPage(tabs);
 
     // --- Banco de exames e rede DICOM
     auto* npage = new QWidget;
@@ -237,6 +242,172 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent) : QDialo
     lay->addWidget(box);
 }
 
+// --- Textos na imagem: TAGS DICOM por canto e os textos do próprio programa
+void SettingsDialog::buildOverlayPage(QTabWidget* tabs)
+{
+    auto* page = new QWidget;
+    auto* lay = new QVBoxLayout(page);
+    lay->addWidget(new QLabel(QStringLiteral("TAGS DICOM mostradas nos cantos da imagem (só aparecem se o arquivo tiver o valor):")));
+    m_tags = new QTableWidget(0, 4);
+    m_tags->setObjectName(QStringLiteral("tagsNaImagem"));
+    m_tags->setHorizontalHeaderLabels({QStringLiteral("TAG"), QStringLiteral("Rótulo na imagem"), QStringLiteral("Canto"),
+                                       QStringLiteral("Neste exame")});
+    m_tags->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_tags->horizontalHeader()->resizeSection(1, 140);
+    m_tags->horizontalHeader()->resizeSection(2, 150);
+    m_tags->horizontalHeader()->resizeSection(3, 110);
+    m_tags->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_tags->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_tags->verticalHeader()->hide();
+    lay->addWidget(m_tags, 1);
+    for (const overlaytags::OverlayTag& t : m_base.overlayTags)
+        addTagRow(t);
+
+    // escolha: TAGS comuns e, depois, as outras que existem na imagem do quadro ativo
+    auto* row = new QHBoxLayout;
+    m_tagChoice = new QComboBox;
+    m_tagChoice->setObjectName(QStringLiteral("tagEscolha"));
+    m_tagChoice->setEditable(true);
+    m_tagChoice->setInsertPolicy(QComboBox::NoInsert);
+    m_tagChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_tagChoice->setMinimumContentsLength(24);
+    m_tagChoice->setToolTip(QStringLiteral("Digite parte do nome para procurar, ou o número da TAG (ex.: 0018,0080)"));
+    QHash<quint32, bool> listed;
+    for (const overlaytags::Known& k : overlaytags::known()) {
+        m_tagChoice->addItem(QStringLiteral("%1 — %2 %3").arg(k.name, k.description, overlaytags::keyText(k.key)), k.key);
+        listed.insert(k.key, true);
+    }
+    if (m_image) {
+        QMap<QString, quint32> others;
+        for (const auto* m : {m_image->tags.get(), m_image->frameTags.get()})
+            if (m)
+                for (auto it = m->constBegin(); it != m->constEnd(); ++it)
+                    if (!listed.contains(it.key()))
+                        others.insert(overlaytags::keyName(it.key()) + QLatin1Char(' ')
+                                          + (overlaytags::keyName(it.key()).startsWith(QLatin1Char('(')) ? QString()
+                                                                                                         : overlaytags::keyText(it.key()))
+                                          + QStringLiteral(" = ") + it->text.left(40),
+                                      it.key());
+        if (!others.isEmpty())
+            m_tagChoice->insertSeparator(m_tagChoice->count());
+        for (auto it = others.constBegin(); it != others.constEnd(); ++it)
+            m_tagChoice->addItem(it.key(), it.value());
+    }
+    m_tagChoice->setCurrentIndex(-1);
+    m_tagChoice->lineEdit()->setPlaceholderText(QStringLiteral("Procurar TAG para acrescentar..."));
+    auto* completer = new QCompleter(m_tagChoice->model(), m_tagChoice);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    m_tagChoice->setCompleter(completer);
+    row->addWidget(m_tagChoice, 1);
+    const auto button = [&](const QString& text, const QString& name) {
+        auto* b = new QPushButton(text);
+        b->setObjectName(name);
+        b->setAutoDefault(false);
+        row->addWidget(b);
+        return b;
+    };
+    connect(button(QStringLiteral("Acrescentar"), QStringLiteral("tagAcrescentar")), &QPushButton::clicked, this, &SettingsDialog::addChosenTag);
+    connect(button(QStringLiteral("Remover"), QStringLiteral("tagRemover")), &QPushButton::clicked, this, [this]() {
+        if (m_tags->currentRow() >= 0)
+            m_tags->removeRow(m_tags->currentRow());
+    });
+    connect(button(QStringLiteral("Subir"), QStringLiteral("tagSubir")), &QPushButton::clicked, this, [this]() { moveTag(-1); });
+    connect(button(QStringLiteral("Descer"), QStringLiteral("tagDescer")), &QPushButton::clicked, this, [this]() { moveTag(1); });
+    lay->addLayout(row);
+
+    auto* box = new QGroupBox(QStringLiteral("Textos do programa"));
+    auto* grid = new QGridLayout(box);
+    for (const overlaytags::Builtin& b : overlaytags::builtins()) {
+        auto* c = new QCheckBox(b.name);
+        c->setObjectName(QStringLiteral("texto_") + b.id);
+        c->setProperty("texto", b.id);
+        c->setChecked(!m_base.overlayHidden.contains(b.id));
+        grid->addWidget(c, int(m_builtins.size()) / 3, int(m_builtins.size()) % 3);
+        m_builtins.push_back(c);
+    }
+    lay->addWidget(box);
+    auto* def = new QPushButton(QStringLiteral("Restaurar padrão"));
+    def->setObjectName(QStringLiteral("textosPadrao"));
+    def->setAutoDefault(false);
+    lay->addWidget(def, 0, Qt::AlignRight);
+    connect(def, &QPushButton::clicked, this, [this]() {
+        m_tags->setRowCount(0);
+        for (const overlaytags::OverlayTag& t : overlaytags::defaults())
+            addTagRow(t);
+        for (QCheckBox* c : m_builtins)
+            c->setChecked(true);
+    });
+    tabs->addTab(page, QStringLiteral("Textos na imagem"));
+}
+
+void SettingsDialog::addTagRow(const overlaytags::OverlayTag& t, int row)
+{
+    const int r = row < 0 ? m_tags->rowCount() : row;
+    m_tags->insertRow(r);
+    auto* name = new QTableWidgetItem(overlaytags::keyName(t.key));
+    name->setData(Qt::UserRole, t.key);
+    name->setToolTip(overlaytags::keyText(t.key));
+    name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    m_tags->setItem(r, 0, name);
+    m_tags->setItem(r, 1, new QTableWidgetItem(t.label));
+    auto* corner = new QComboBox;
+    corner->addItems({QStringLiteral("Superior esquerdo"), QStringLiteral("Superior direito"), QStringLiteral("Inferior esquerdo"),
+                      QStringLiteral("Inferior direito")});
+    corner->setCurrentIndex(qBound(0, t.corner, 3));
+    m_tags->setCellWidget(r, 2, corner);
+    QString value = m_image ? overlaytags::line({t.key, t.corner, QString()}, *m_image, m_base.hidePatientData, false) : QString();
+    auto* v = new QTableWidgetItem(value.isEmpty() ? QStringLiteral("—") : value);
+    v->setToolTip(value.isEmpty() ? QStringLiteral("A imagem do quadro ativo não tem esta TAG") : value);
+    v->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    m_tags->setItem(r, 3, v);
+}
+
+overlaytags::OverlayTag SettingsDialog::tagAt(int row) const
+{
+    overlaytags::OverlayTag t;
+    t.key = m_tags->item(row, 0)->data(Qt::UserRole).toUInt();
+    t.label = m_tags->item(row, 1) ? m_tags->item(row, 1)->text().trimmed() : QString();
+    if (auto* c = qobject_cast<QComboBox*>(m_tags->cellWidget(row, 2)))
+        t.corner = c->currentIndex();
+    return t;
+}
+
+void SettingsDialog::addChosenTag()
+{
+    const QString text = m_tagChoice->currentText();
+    const int at = text.isEmpty() ? -1 : m_tagChoice->findText(text);
+    quint32 key = 0;
+    if (at >= 0) {
+        key = m_tagChoice->itemData(at).toUInt();
+    } else if (!overlaytags::parseKey(text, &key)) {
+        QMessageBox::information(this, windowTitle(), QStringLiteral("Escolha uma TAG da lista ou digite o número dela, como 0018,0080."));
+        return;
+    }
+    int row = -1;
+    for (int r = 0; r < m_tags->rowCount(); ++r)
+        if (tagAt(r).key == key)
+            row = r;
+    if (row < 0) {   // já está na tabela: só a destaca
+        row = m_tags->rowCount();
+        addTagRow(overlaytags::make(key));
+    }
+    m_tags->setCurrentCell(row, 0);
+    m_tagChoice->setCurrentIndex(-1);
+    m_tagChoice->clearEditText();
+}
+
+void SettingsDialog::moveTag(int delta)
+{
+    const int from = m_tags->currentRow(), to = from + delta;
+    if (from < 0 || to < 0 || to >= m_tags->rowCount())
+        return;
+    const overlaytags::OverlayTag t = tagAt(from);
+    m_tags->removeRow(from);
+    addTagRow(t, to);
+    m_tags->setCurrentCell(to, 0);
+}
+
 void SettingsDialog::addNodeRow(const DicomNode& d)
 {
     const int r = m_nodes->rowCount();
@@ -312,6 +483,13 @@ AppSettings SettingsDialog::result() const
     a.smoothInterpolation = m_smooth->isChecked();
     a.useGpu = m_gpu->isChecked();
     a.showOverlay = m_overlay->isChecked();
+    a.overlayTags.clear();
+    for (int r = 0; r < m_tags->rowCount(); ++r)
+        a.overlayTags.push_back(tagAt(r));
+    a.overlayHidden.clear();
+    for (const QCheckBox* c : m_builtins)
+        if (!c->isChecked())
+            a.overlayHidden << c->property("texto").toString();
     a.magnifierSize = m_magSize->value();
     a.magnifierFactor = m_magFactor->value();
     a.libraryDir = m_library->text().trimmed();

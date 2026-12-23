@@ -1,8 +1,11 @@
 #pragma once
 #include <QDialog>
+#include "core/ImageLoader.h"
 #include "core/Settings.h"
 
 class QCheckBox;
+class QComboBox;
+class QTabWidget;
 class QLineEdit;
 class QDoubleSpinBox;
 class QSpinBox;
@@ -12,11 +15,17 @@ class QTableWidget;
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
-    explicit SettingsDialog(const AppSettings& current, QWidget* parent = nullptr);
+    // image: imagem do quadro ativo, para mostrar os valores das TAGS e oferecer as que existem no exame
+    explicit SettingsDialog(const AppSettings& current, QWidget* parent = nullptr, const ImagePtr& image = nullptr);
     AppSettings result() const;
 
 private:
     void fillPresets(const std::vector<WindowPreset>& presets);
+    void buildOverlayPage(QTabWidget* tabs);
+    void addTagRow(const overlaytags::OverlayTag& t, int row = -1);
+    overlaytags::OverlayTag tagAt(int row) const;
+    void addChosenTag();
+    void moveTag(int delta);
     void addNodeRow(const DicomNode& node);
     std::vector<DicomNode> nodes() const;
 
@@ -42,4 +51,8 @@ private:
     QCheckBox* m_autoServer;
     QCheckBox* m_autoPrior;
     QTableWidget* m_nodes;
+    ImagePtr m_image;
+    QTableWidget* m_tags;
+    QComboBox* m_tagChoice;
+    std::vector<QCheckBox*> m_builtins;
 };

@@ -212,6 +212,16 @@ Rótulo ATUAL / ANTERIOR nos quadros* (fica gravado).
 ANTERIOR. Em quadros estreitos ele sobe para não cobrir os outros textos, e nomes compridos são abreviados no meio. Liga e
 desliga em *Visualizar › Nome da série nos quadros* (fica gravado).
 
+**TAGS DICOM nos cantos da imagem (*Configurações*, `Ctrl+,`, aba *Textos na imagem*):** escolha quais TAGS aparecem, em que
+canto, com que rótulo e em que ordem. O padrão mostra TR e TE embaixo à esquerda, e a hora da série e o espaçamento entre
+cortes em cima à direita.
+
+- Para acrescentar, digite parte do nome em português ou inglês ("eco", "FlipAngle") ou o número (`0018,0080`). A lista traz
+  as mais usadas e as outras que existem na imagem do quadro ativo; a coluna *Neste exame* mostra o valor.
+- Só aparece a TAG que o arquivo tiver. Reconstruções (MPR, MIP) não mostram TAGS. Em quadros baixos, as do fim saem primeiro.
+- Com os dados do paciente ocultos (`Ctrl+Shift+H`), as TAGS que identificam pessoas ou a instituição somem também.
+- Na mesma aba dá para desligar os textos do próprio programa (nome, ID, zoom, matriz...).
+
 Na comparação de TC/RM (`K`), o anterior abre na série mais parecida (mesmo plano, descrição e região), com a
 data e o intervalo na legenda ("ANTERIOR 1 · 05/06/2026 (há 6 meses)"):
 

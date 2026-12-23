@@ -1,4 +1,5 @@
 #include "Viewport.h"
+#include "core/DerivedImages.h"
 #include "core/HangingProtocol.h"
 #include <QPolygonF>
 #include <QGuiApplication>
@@ -1224,12 +1225,24 @@ void Viewport::drawOverlay(QPainter& p)
     const LoadedImage& img = *m_image;
     QStringList tl, tr, bl, br;
     const bool hide = appSettings().hidePatientData;
+    const auto on = [](const char* id) { return !appSettings().overlayHidden.contains(QLatin1String(id)); };
+    // TAGS escolhidas nas configurações, depois dos textos do programa (em quadros baixos, saem primeiro)
+    const ImageRef* ref = currentRef();
+    const bool derived = ref && derived::isDerivedPath(ref->filePath);
+    const auto addTags = [&](QStringList& list, int corner) {
+        for (const overlaytags::OverlayTag& t : appSettings().overlayTags)
+            if (t.corner == corner)
+                list << overlaytags::line(t, img, hide, derived);   // linhas vazias não aparecem
+    };
     if (m_study) {
-        if (hide)
+        if (hide) {
             tl << QStringLiteral("Dados do paciente ocultos");
-        else
-            tl << m_study->patientName
-               << (m_study->patientId.isEmpty() ? QString() : QStringLiteral("ID: ") + m_study->patientId);
+        } else {
+            if (on("nome"))
+                tl << m_study->patientName;
+            if (on("id") && !m_study->patientId.isEmpty())
+                tl << QStringLiteral("ID: ") + m_study->patientId;
+        }
         QStringList demo;
         if (!hide && !m_study->patientBirthDate.isEmpty())
             demo << formatDate(m_study->patientBirthDate);
@@ -1238,35 +1251,47 @@ void Viewport::drawOverlay(QPainter& p)
             demo << age;
         if (!m_study->patientSex.isEmpty())
             demo << m_study->patientSex;
-        tl << demo.join(QStringLiteral("  "));
-        tl << (formatDate(m_study->studyDate) + QLatin1Char(' ') + formatTime(m_study->studyTime)).trimmed();
-        tl << m_study->studyDescription;
+        if (on("demografia"))
+            tl << demo.join(QStringLiteral("  "));
+        if (on("dataEstudo"))
+            tl << (formatDate(m_study->studyDate) + QLatin1Char(' ') + formatTime(m_study->studyTime)).trimmed();
+        if (on("descricaoEstudo"))
+            tl << m_study->studyDescription;
     }
+    addTags(tl, overlaytags::TopLeft);
     if (m_series) {
-        tr << QStringLiteral("Série %1: %2").arg(m_series->seriesNumber).arg(m_series->description);
+        if (on("serie"))
+            tr << QStringLiteral("Série %1: %2").arg(m_series->seriesNumber).arg(m_series->description);
         QString mod = m_series->modality;
         const QString lv = (img.laterality + QLatin1Char(' ') + img.viewPosition).trimmed();
         if (!lv.isEmpty())
             mod += QStringLiteral("  ") + lv;
-        tr << mod;
-        tr << QStringLiteral("Imagem %1 / %2").arg(m_index + 1).arg(imageCount());
-        if (img.sliceThickness > 0)
+        if (on("modalidade"))
+            tr << mod;
+        if (on("imagem"))
+            tr << QStringLiteral("Imagem %1 / %2").arg(m_index + 1).arg(imageCount());
+        if (on("espessura") && img.sliceThickness > 0)
             tr << QStringLiteral("Espessura: %1 mm").arg(num(img.sliceThickness, 2));
-        if (img.hasSliceLocation)
+        if (on("posicao") && img.hasSliceLocation)
             tr << QStringLiteral("Posição: %1 mm").arg(num(img.sliceLocation, 1));
     }
-    if (m_study && !hide)
+    addTags(tr, overlaytags::TopRight);
+    if (m_study && !hide && on("instituicao"))
         tr << m_study->institution;   // por último: é a primeira a sair em quadros baixos
     if (img.isColor)
         bl << QStringLiteral("Colorida");
-    else
+    else if (on("janela"))
         bl << QStringLiteral("WL: %1  WW: %2").arg(num(m_wc, 0), num(m_ww, 0));
-    bl << QStringLiteral("Zoom: %1%").arg(num(fitScale() * m_zoom * 100, 0));
-    bl << QStringLiteral("%1 × %2").arg(img.width).arg(img.height);
+    if (on("zoom"))
+        bl << QStringLiteral("Zoom: %1%").arg(num(fitScale() * m_zoom * 100, 0));
+    if (on("matriz"))
+        bl << QStringLiteral("%1 × %2").arg(img.width).arg(img.height);
     if (m_invert)
         bl << QStringLiteral("Invertido");
     if (m_cine.isActive())
         bl << QStringLiteral("Cine: %1 qps").arg(num(m_fps, 0));
+
+    addTags(bl, overlaytags::BottomLeft);
 
     br << img.spacingNote;
     if (!img.hasSpacing)
@@ -1277,6 +1302,8 @@ void Viewport::drawOverlay(QPainter& p)
         br << QStringLiteral("Rotação: %1°").arg(((m_rotation - m_autoRotation) % 360 + 360) % 360);
     if (m_flipH != m_autoFlipH || m_flipV)
         br << QStringLiteral("Espelhado");
+
+    addTags(br, overlaytags::BottomRight);
 
     drawCorners(p, {tl, tr, bl, br});
 }

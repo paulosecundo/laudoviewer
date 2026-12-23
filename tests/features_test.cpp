@@ -1,9 +1,13 @@
 // Testes da fase 2: bidimensional, volume, painel de medidas, sincronismo de janela/zoom, lupa e configurações.
+#include <QTabWidget>
+#include <QPushButton>
+#include <QCheckBox>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QtTest>
+#include "core/DicomIndexer.h"
 #include "core/StudyLayout.h"
 #include "core/ImageCache.h"
 
@@ -183,6 +187,116 @@ private slots:
         QCOMPARE(b.ctPresets[1].center, 480.0);
         QSettings().clear();
         QCOMPARE(int(AppSettings::load().ctPresets.size()), int(defaultCtPresets().size()));
+    }
+
+    void overlayTags()
+    {
+        QTemporaryDir dir;
+        TestImage t;
+        t.modality = "MR";
+        t.sopClass = UID_MRImageStorage;
+        t.studyUid = "1.2.826.0.1.99.151";
+        t.seriesUid = "1.2.826.0.1.99.151.1";
+        t.description = "AX T2 FS";
+        t.institution = "CLINICA";
+        t.rows = t.cols = 64;
+        t.orientation = "1\\0\\0\\0\\1\\0";
+        t.position = "0\\0\\0";
+        t.extra = [](DcmDataset* ds) {
+            ds->putAndInsertString(DCM_RepetitionTime, "4500.0");
+            ds->putAndInsertString(DCM_EchoTime, "85.25");
+            ds->putAndInsertString(DCM_SeriesTime, "143005.120000");
+            ds->putAndInsertString(DCM_SpacingBetweenSlices, "3.30");
+            ds->putAndInsertString(DCM_ReferringPhysicianName, "SOLICITANTE^MEDICO");
+            ds->putAndInsertString(DCM_SeriesDate, "20261203");
+            ds->putAndInsertString(DCM_EchoTrainLength, "18");
+        };
+        QVERIFY(writeTestImage(dir.filePath(QStringLiteral("a.dcm")), t));
+        const auto st = DicomIndexer::index({dir.filePath(QStringLiteral("a.dcm"))}).studies;
+        QCOMPARE(int(st.size()), 1);
+        const AppSettings saved = appSettings();
+        appSettings().overlayTags = overlaytags::defaults();
+        appSettings().overlayHidden.clear();
+        Viewport v;
+        v.resize(700, 600);
+        v.setSeries(st[0], st[0]->series[0], 0);
+        QTRY_VERIFY(v.currentImage());
+        // canto de cada texto: 0 a 3 (superior esquerdo, superior direito, inferior esquerdo, inferior direito); -1 = não está
+        auto corner = [&](const QString& text) {
+            v.grab();
+            for (const overlay::PlacedLine& l : v.overlayLines())
+                if (l.text == text)
+                    return (l.box.center().y() > v.height() / 2 ? 2 : 0) + (l.box.right() > v.width() * 0.9 ? 1 : 0);
+            return -1;
+        };
+        // padrão pedido
+        QCOMPARE(corner(QStringLiteral("TR: 4.500 ms")), 2);
+        QCOMPARE(corner(QStringLiteral("TE: 85,25 ms")), 2);
+        QCOMPARE(corner(QStringLiteral("Hora da série: 14:30:05")), 1);
+        QCOMPARE(corner(QStringLiteral("Espaç. entre cortes: 3,3 mm")), 1);
+        if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_TAGS"))
+            v.grab().save(qEnvironmentVariable("LAUDO_SHOT_TAGS") + QStringLiteral("_v.png"));
+
+        // configurações: acrescentar pela lista, pelo número e pelo nome; canto, rótulo, ordem e textos do programa
+        SettingsDialog dlg(appSettings(), nullptr, v.currentImage());
+        dlg.show();
+        auto* table = dlg.findChild<QTableWidget*>(QStringLiteral("tagsNaImagem"));
+        auto* choice = dlg.findChild<QComboBox*>(QStringLiteral("tagEscolha"));
+        auto press = [&](const char* n) { dlg.findChild<QPushButton*>(QLatin1String(n))->click(); };
+        QCOMPARE(table->rowCount(), 4);
+        QCOMPARE(table->item(0, 3)->text(), QStringLiteral("4.500 ms"));
+        choice->setCurrentIndex(choice->findData(0x00080090u));
+        press("tagAcrescentar");
+        choice->setEditText(QStringLiteral("0018,0091"));
+        press("tagAcrescentar");
+        choice->setEditText(QStringLiteral("seriesdate"));
+        press("tagAcrescentar");
+        choice->setEditText(QStringLiteral("(0018,0080)"));   // repetida: só destaca
+        press("tagAcrescentar");
+        QCOMPARE(table->rowCount(), 7);
+        QCOMPARE(table->currentRow(), 0);
+        QVERIFY(choice->findText(QStringLiteral("SeriesDescription"), Qt::MatchStartsWith) >= 0);   // as do exame também estão na lista
+        press("tagDescer");                          // TR depois do TE
+        QCOMPARE(table->item(1, 0)->text(), QStringLiteral("RepetitionTime"));
+        qobject_cast<QComboBox*>(table->cellWidget(1, 2))->setCurrentIndex(overlaytags::BottomRight);
+        table->item(1, 1)->setText(QStringLiteral("Rep"));
+        table->setCurrentCell(3, 0);                 // espaçamento
+        press("tagRemover");
+        dlg.findChild<QCheckBox*>(QStringLiteral("texto_zoom"))->setChecked(false);
+        dlg.findChild<QCheckBox*>(QStringLiteral("texto_id"))->setChecked(false);
+        if (!qEnvironmentVariableIsEmpty("LAUDO_SHOT_TAGS")) {
+            for (QTabWidget* tabs : dlg.findChildren<QTabWidget*>())
+                tabs->setCurrentWidget(table->parentWidget());
+            QTest::qWait(100);
+            dlg.grab().save(qEnvironmentVariable("LAUDO_SHOT_TAGS") + QStringLiteral("_d.png"));
+        }
+        dlg.result().save();
+        appSettings() = AppSettings::load();
+        QCOMPARE(int(appSettings().overlayTags.size()), 6);
+        QCOMPARE(corner(QStringLiteral("Rep: 4.500 ms")), 3);
+        QCOMPARE(corner(QStringLiteral("Espaç. entre cortes: 3,3 mm")), -1);
+        QCOMPARE(corner(QStringLiteral("ETL: 18")), 1);
+        QCOMPARE(corner(QStringLiteral("Data da série: 03/12/2026")), 1);
+        QCOMPARE(corner(QStringLiteral("Solicitante: SOLICITANTE MEDICO")), 1);
+        QCOMPARE(corner(QStringLiteral("ID: 999")), -1);
+        QCOMPARE(corner(QStringLiteral("CLINICA")), 1);
+        for (const overlay::PlacedLine& l : v.overlayLines())
+            QVERIFY(!l.text.startsWith(QStringLiteral("Zoom")));
+        // dados do paciente ocultos: as técnicas ficam, as que identificam pessoas somem
+        appSettings().hidePatientData = true;
+        QCOMPARE(corner(QStringLiteral("Solicitante: SOLICITANTE MEDICO")), -1);
+        QCOMPARE(corner(QStringLiteral("CLINICA")), -1);
+        QCOMPARE(corner(QStringLiteral("ETL: 18")), 1);
+        appSettings().hidePatientData = false;
+        // lista vazia continua vazia ao reabrir; configuração ilegível volta ao padrão
+        appSettings().overlayTags.clear();
+        appSettings().save();
+        QVERIFY(AppSettings::load().overlayTags.empty());
+        QCOMPARE(int(overlaytags::fromJson(QStringLiteral("x")).size()), 4);
+        press("textosPadrao");
+        QVERIFY(dlg.result().overlayTags == overlaytags::defaults() && dlg.result().overlayHidden.isEmpty());
+        appSettings() = saved;
+        appSettings().save();
     }
 
     void settingsDialog()

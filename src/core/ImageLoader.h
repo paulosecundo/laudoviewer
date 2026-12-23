@@ -3,6 +3,7 @@
 #include <QString>
 #include <memory>
 #include <vector>
+#include "OverlayTags.h"
 #include "Vec3.h"
 
 // Tabela de cores para mapas calculados (dinâmico de RM). None = escala de cinza.
@@ -38,6 +39,9 @@ struct LoadedImage {
     double sliceLocation = 0;
     QString laterality, viewPosition, units, photometric;
     double frameTimeMs = 0;
+
+    // Valores curtos das TAGS do arquivo (os mesmos para todos os quadros) e, no Enhanced, os de cada quadro
+    std::shared_ptr<const overlaytags::TagMap> tags, frameTags;
 
     // Mapas coloridos: pixels sem valor (NaN) mostram a imagem de fundo (anatomia) em cinza
     Colormap colormap = Colormap::None;

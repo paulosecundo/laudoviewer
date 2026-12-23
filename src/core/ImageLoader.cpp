@@ -14,7 +14,8 @@ using namespace dicomutil;
 
 size_t LoadedImage::byteSize() const
 {
-    return pixels.size() * sizeof(float) + static_cast<size_t>(color.sizeInBytes()) + sizeof(LoadedImage);
+    return pixels.size() * sizeof(float) + static_cast<size_t>(color.sizeInBytes()) + sizeof(LoadedImage)
+           + size_t(tags ? tags->size() : 0) * 96;
 }
 
 template <typename T>
@@ -145,11 +146,21 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
 
     LoadedImage meta;
     readMetadata(ds, meta);
+    meta.tags = overlaytags::collect(ds);
 
     // Enhanced: metadados por quadro (functional groups). O DCMTK aplica no máximo um rescale para todos os
     // quadros, então nesses arquivos a transformação de modalidade é feita aqui, quadro a quadro.
     std::vector<FrameInfo> frameInfo;
     const bool isEnhanced = enhanced::readFrames(ds, frameInfo);
+    DcmSequenceOfItems* perFrameGroups = nullptr;
+    std::shared_ptr<const overlaytags::TagMap> sharedTags;
+    const QString charset = getString(ds, DCM_SpecificCharacterSet);
+    if (isEnhanced) {
+        DcmSequenceOfItems* shared = nullptr;
+        ds->findAndGetSequence(DcmTagKey(0x5200, 0x9230), perFrameGroups);
+        if (ds->findAndGetSequence(DcmTagKey(0x5200, 0x9229), shared).good() && shared && shared->card() > 0)
+            sharedTags = overlaytags::collectGroup(shared->getItem(0), charset);
+    }
     double topSlope = 1, topIntercept = 0;
     const bool topRescale = getDouble(ds, DCM_RescaleSlope, topSlope) | getDouble(ds, DCM_RescaleIntercept, topIntercept);
     if (topSlope == 0)
@@ -158,6 +169,8 @@ std::shared_ptr<FrameList> ImageLoader::loadFile(const QString& path, QString* e
         if (!isEnhanced || f >= frameInfo.size())
             return;
         const FrameInfo& fi = frameInfo[f];
+        li.frameTags = overlaytags::collectGroup(perFrameGroups && f < perFrameGroups->card() ? perFrameGroups->getItem(f) : nullptr,
+                                                 charset, sharedTags.get());
         if (fi.hasPosition) {
             li.hasPosition = true;
             li.position = fi.position;

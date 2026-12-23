@@ -67,6 +67,10 @@ static bool writeEnhancedCt(const QString& path)
     pvt->putAndInsertString(DCM_RescaleIntercept, "-1024");
     pvt->putAndInsertString(DCM_RescaleSlope, "1");
     pvt->putAndInsertString(DCM_RescaleType, "HU");
+    pm->putAndInsertString(DCM_SpacingBetweenSlices, "1");
+    DcmItem* timing = nullptr;   // como numa RM Enhanced
+    shared->findOrCreateSequenceItem(DcmTagKey(0x0018, 0x9112), timing, 0);
+    timing->putAndInsertString(DCM_RepetitionTime, "4.5");
 
     std::vector<Uint16> px;
     px.reserve(size_t(2 * n) * size * size);
@@ -141,6 +145,28 @@ private slots:
         // Arquivo comum (sem functional groups)
         DcmDataset plain;
         QVERIFY(!enhanced::readFrames(&plain, frames));
+    }
+
+    // TAGS dos cantos: no Enhanced ficam nos grupos (comuns ou de cada quadro), e o TE tem outra TAG
+    void overlayTagsFromGroups()
+    {
+        const auto frames = ImageLoader::loadFile(m_dir.filePath(QStringLiteral("enhanced.dcm")));
+        QVERIFY(frames && frames->size() == 24);
+        const LoadedImage& img = *(*frames)[3];
+        auto line = [&](quint32 k) { return overlaytags::line(overlaytags::make(k), img, false, false); };
+        QCOMPARE(line(0x00180080), QStringLiteral("TR: 4,5 ms"));
+        QVERIFY(line(0x00180081).isEmpty());
+        DcmItem group;
+        DcmItem* echo = nullptr;
+        group.findOrCreateSequenceItem(DcmTagKey(0x0018, 0x9114), echo, 0);
+        echo->putAndInsertFloat64(DcmTagKey(0x0018, 0x9082), 2.25);
+        LoadedImage mr;
+        mr.frameTags = overlaytags::collectGroup(&group, QString());
+        QCOMPARE(overlaytags::line(overlaytags::make(0x00180081), mr, false, false), QStringLiteral("TE: 2,25 ms"));
+        QCOMPARE(line(0x00180088), QStringLiteral("Espaç. entre cortes: 1 mm"));
+        QVERIFY(line(0x00209128).endsWith(QStringLiteral(": 2")));   // fase: varia por quadro
+        QVERIFY(overlaytags::line(overlaytags::make(0x00209128), *(*frames)[2], false, false).endsWith(QStringLiteral(": 1")));
+        QVERIFY(line(0x00080031).isEmpty());   // sem hora da série no arquivo
     }
 
     void splitsPhasesIntoSeries()

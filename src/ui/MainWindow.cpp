@@ -6152,7 +6152,7 @@ void MainWindow::rebuildWindowMenu()
 
 void MainWindow::openSettings()
 {
-    SettingsDialog dlg(appSettings(), this);
+    SettingsDialog dlg(appSettings(), this, m_active ? m_active->currentImage() : nullptr);
     if (dlg.exec() != QDialog::Accepted)
         return;
     const AppSettings before = appSettings();
@@ -6178,8 +6178,9 @@ void MainWindow::openSettings()
     setSyncWindow(appSettings().syncWindowDefault);
     setSyncZoom(appSettings().syncZoomDefault);
     rebuildWindowMenu();
-    for (Viewport* v : m_viewports)
-        v->update();
+    for (MainWindow* w : s_windows)
+        for (Viewport* v : w->m_viewports)
+            v->update();
     statusBar()->showMessage(QStringLiteral("Configurações salvas"), 3000);
 }
 

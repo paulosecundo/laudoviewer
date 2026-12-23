@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.51.0] — 2026-12-23
+
+- **TAGS DICOM na imagem à sua escolha:** em *Configurações › Textos na imagem*, escolha as TAGS, o canto, o rótulo e a
+  ordem. O padrão já inclui TR e TE embaixo à esquerda, e a hora da série e o espaçamento entre cortes em cima à direita.
+- Também dá para desligar os textos do próprio programa, como ID, zoom e matriz.
+
 ## [0.50.0] — 2026-12-23
 
 - **Nome da série embaixo de cada quadro**, em destaque e com letra um pouco maior que a do rótulo ATUAL / ANTERIOR. Liga e
