@@ -899,10 +899,10 @@ void Viewport::scrollToKey(const Vec3& normal, double key, bool deferred)
         deferred ? setIndexDeferred(best) : setIndex(best);
 }
 
-void Viewport::scrollToPosition(const Vec3& p, bool deferred)
+int Viewport::indexNear(const Vec3& p) const
 {
     if (!m_series || !m_series->hasOrientation)
-        return;
+        return -1;
     int best = -1;
     double bestDist = 1e18;
     for (int i = 0; i < imageCount(); ++i) {
@@ -915,6 +915,12 @@ void Viewport::scrollToPosition(const Vec3& p, bool deferred)
             best = i;
         }
     }
+    return best;
+}
+
+void Viewport::scrollToPosition(const Vec3& p, bool deferred)
+{
+    const int best = indexNear(p);
     if (best >= 0)
         deferred ? setIndexDeferred(best) : setIndex(best);
 }
@@ -1316,6 +1322,19 @@ QString Viewport::displayCaption() const
 void Viewport::drawCaption(QPainter& p)
 {
     const QString caption = displayCaption();
+    if (!m_syncNote.isEmpty()) {
+        QFont small = font();
+        small.setPointSizeF(9);
+        p.setFont(small);
+        const QFontMetrics sm(small);
+        const int sw = sm.horizontalAdvance(m_syncNote) + 12;
+        const QRect note(width() / 2 - sw / 2, caption.isEmpty() ? 28 : 54, sw, sm.height() + 4);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 170));
+        p.drawRoundedRect(note, 4, 4);
+        p.setPen(QColor(150, 230, 170));
+        p.drawText(note, Qt::AlignCenter, m_syncNote);
+    }
     if (caption.isEmpty())
         return;
     QFont f = font();
@@ -2304,9 +2323,16 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent* e)
 
 void Viewport::wheelEvent(QWheelEvent* e)
 {
-    const int delta = e->angleDelta().y();
+    const bool alt = e->modifiers() & Qt::AltModifier;
+    // com Alt, o Qt pode entregar a roda como horizontal
+    const int delta = e->angleDelta().y() != 0 || !alt ? e->angleDelta().y() : e->angleDelta().x();
     if (delta == 0)
         return;
+    if (alt) {   // o menu da janela não deve abrir ao soltar o Alt depois da roda (a barra só vigia cliques e teclas)
+        QObject none;
+        QEvent other(QEvent::ActivationChange);
+        QCoreApplication::sendEvent(&none, &other);
+    }
     if (m_magnifying) {
         double& f = appSettings().magnifierFactor;
         f = std::clamp(f * (delta > 0 ? 1.25 : 0.8), 1.5, 8.0);
@@ -2318,7 +2344,9 @@ void Viewport::wheelEvent(QWheelEvent* e)
         update();
         emit viewChanged(this);
     } else {
+        m_soloScroll = alt;
         setIndex(m_index + (delta > 0 ? -1 : 1));
+        m_soloScroll = false;
     }
     if (floatingDraft() && m_image)
         m_draft.pts[1] = screenToImage(e->position());

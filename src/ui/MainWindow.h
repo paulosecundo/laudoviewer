@@ -103,6 +103,9 @@ public:
     struct PriorEntry { QString studyUid, date, description, modalities; bool open = false; };
     QVector<PriorEntry> priorCandidates() const;   // exames anteriores do paciente (abertos e na biblioteca)
     void alignComparison(Viewport* current, Viewport* prior);
+    // Rolagem sincronizada com ajuste manual: guarda a diferença atual entre os cortes dos quadros e liga a sincronização
+    void syncFromCurrentSlices();
+    void resetSyncOffsets();                       // volta à posição real (mesmo exame) nos quadros à vista
     void toggleManualAlign();                      // Ctrl+Alt+K: desliga o vínculo; de novo, religa na posição atual
     // Fecha o exame (vazio = o do quadro ativo) sem fechar o programa; grava a distribuição dos quadros para reabrir
     // igual. Sem exames abertos, volta à tela inicial.
@@ -536,4 +539,7 @@ private:   // leitura em andamento já mostrada na tela
         double offset;
     };
     QVector<SyncLink> m_links;
+    int pinOffsets(Viewport* only = nullptr);      // guarda as diferenças atuais; devolve quantos pares ficaram ajustados
+    void clearOffsets(bool otherFramesOnly);       // esquece as dos quadros à vista
+    void updateSyncNotes();
 };

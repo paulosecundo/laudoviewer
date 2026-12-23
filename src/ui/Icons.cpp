@@ -805,6 +805,25 @@ const std::map<QString, Draw>& table()
              p.drawPie(QRectF(3, 3, 14, 14), 90 * 16, 180 * 16);
              syncMark(p, a);
          }},
+        {QStringLiteral("sync_here"), [](QPainter& p, const QColor&, const QColor& a) {
+             for (double y : {4.0, 8.0, 12.0})
+                 p.drawLine(QPointF(3, y), QPointF(9, y));
+             for (double y : {8.0, 12.0, 16.0})
+                 p.drawLine(QPointF(13, y - 4), QPointF(19, y - 4));
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(9, 12), QPointF(13, 4));
+             syncMark(p, a);
+         }},
+        {QStringLiteral("sync_reset"), [](QPainter& p, const QColor&, const QColor& a) {
+             for (double y : {4.0, 8.0, 12.0}) {
+                 p.drawLine(QPointF(3, y), QPointF(9, y));
+                 p.drawLine(QPointF(13, y), QPointF(19, y));
+             }
+             p.setPen(QPen(a, 2, Qt::SolidLine, Qt::RoundCap));
+             p.drawLine(QPointF(9, 18), QPointF(15, 18));
+             p.drawLine(QPointF(9, 18), QPointF(11.5, 15.5));
+             p.drawLine(QPointF(9, 18), QPointF(11.5, 20.5));
+         }},
         {QStringLiteral("sync_zoom"), [](QPainter& p, const QColor&, const QColor& a) {
              p.drawEllipse(QPointF(9, 9), 5.5, 5.5);
              p.drawLine(QPointF(13, 13), QPointF(15, 15));

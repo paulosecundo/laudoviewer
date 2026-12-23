@@ -582,6 +582,8 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+E` | exportar PNG/JPEG |
 | `Ctrl+Alt+E` | exportar vídeo (cine) do quadro ativo: MP4, GIF ou AVI |
 | `Ctrl+L` | ligar/desligar sincronização de rolagem (cada quadro pré-carrega a própria série; um quadro que ainda não tem a imagem na memória mostra a anterior por um instante, sem travar a rolagem) |
+| `Ctrl+Alt+D` | **sincronizar a partir dos cortes atuais**: mantém ao rolar a diferença entre os quadros (veja abaixo) |
+| `Alt` + roda | rolar **só o quadro sob o mouse**; com a sincronização ligada, a diferença nova passa a valer |
 | `Ctrl+Shift+W` | sincronizar janela/nível entre séries da mesma modalidade |
 | `Ctrl+Shift+Z` | sincronizar zoom e posição (só entre séries do mesmo plano: axial com axial, coronal com coronal, sagital com sagital) |
 | `O` | mostrar/ocultar textos sobre a imagem |
@@ -593,6 +595,17 @@ a imagem do quadro ativo como está na tela (janela, zoom, medidas). Elas se acu
 | `Ctrl+Shift+L` | ajustar a medida da última lesão (borda, diâmetro máximo, sinal de referência) |
 | `Ctrl+K` | marcar imagem-chave |
 | `F11` | tela cheia |
+
+**Sincronizar a rolagem depois de um ajuste manual:** no mesmo exame, a sincronização normal leva os quadros à mesma
+posição real no paciente. Se houve movimento entre as séries, ou para comparar exames, dá para fixar outra correspondência:
+
+- **Alt + roda** sobre um quadro acerta só ele. Depois, role normalmente: os outros seguem com a diferença mantida.
+- Ou desligue a sincronização (`Ctrl+L`), role cada quadro até a mesma anatomia e use **Visualizar › Sincronizar a partir
+  dos cortes atuais** (`Ctrl+Alt+D`), que fixa a diferença e religa.
+- Os quadros mostram **"Rolagem ajustada à mão"**, com a diferença em mm quando são do mesmo exame. As linhas de referência
+  continuam na posição real.
+- O ajuste é guardado para cada par de séries, também ao trocar o layout, até fechar o programa. *Visualizar › Zerar ajuste
+  manual da rolagem* volta à posição real. Vale para séries diferentes no mesmo plano (axial com axial etc.).
 
 Ao abrir um exame (pasta, CD, .zip ou arrastar), as imagens aparecem enquanto o exame ainda está sendo lido: as
 séries entram na lista conforme são encontradas e a barra de status mostra o progresso (com **Cancelar**). Cada

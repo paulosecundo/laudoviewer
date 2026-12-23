@@ -982,6 +982,93 @@ private slots:
         QVERIFY((o - mr->currentRef()->position).length() < 1e-6);
         w.setSync(false);
     }
+
+    // Rolagem sincronizada com a diferença entre os cortes ajustada à mão
+    void syncManualOffset()
+    {
+        appSettings().autoViewProtocol = false;
+        MainWindow w;
+        w.resize(1200, 600);
+        w.setLayoutGrid(1, 3);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy spy(&w, &MainWindow::loadFinished);
+        w.loadPaths({m_dir.path()});
+        QVERIFY(spy.wait(20000));
+        const auto vps = w.visibleViewports();
+        Viewport *ct = vps[0], *mr = vps[1];
+        QTest::mouseClick(ct, Qt::MiddleButton);   // quadro ativo
+        w.setSync(true);
+        w.resetSyncOffsets();
+        ct->setIndex(2);
+        QCOMPARE(mr->index(), 2);   // mesmo exame: posição real
+        QVERIFY(mr->syncNote().isEmpty());
+
+        // desligar, rolar à mão um quadro e sincronizar a partir dos cortes atuais
+        w.setSync(false);
+        mr->setIndex(5);
+        w.findChild<QAction*>(QStringLiteral("sincronizar_cortes_atuais"))->trigger();
+        QCOMPARE(ct->index(), 2);
+        QCOMPARE(mr->index(), 5);
+        ct->setIndex(4);
+        QCOMPARE(mr->index(), 7);
+        mr->setIndex(3);            // nos dois sentidos
+        QCOMPARE(ct->index(), 0);
+        QVERIFY2(mr->syncNote().startsWith(QStringLiteral("Rolagem ajustada à mão · ")), qPrintable(mr->syncNote()));
+        QVERIFY(ct->syncNote().isEmpty());
+        // trocar de layout e desligar/ligar não perdem o ajuste
+        w.setLayoutGrid(1, 2);
+        w.setSync(false);
+        w.setSync(true);
+        ct->setIndex(1);
+        QCOMPARE(mr->index(), 4);
+
+        // Alt + roda: só o quadro sob o mouse anda, e a diferença nova vale
+        auto wheel = [](Viewport* v, int steps, Qt::KeyboardModifiers mod, bool horizontal) {
+            const QPointF c = v->rect().center();
+            for (int i = 0; i < std::abs(steps); ++i) {
+                const int d = steps > 0 ? -120 : 120;
+                QWheelEvent e(c, v->mapToGlobal(c), QPoint(), horizontal ? QPoint(d, 0) : QPoint(0, d), Qt::NoButton, mod,
+                              Qt::NoScrollPhase, false);
+                QApplication::sendEvent(v, &e);
+            }
+        };
+        wheel(mr, -1, Qt::AltModifier, true);
+        QCOMPARE(mr->index(), 3);
+        wheel(mr, -1, Qt::AltModifier, false);
+        QCOMPARE(mr->index(), 2);
+        QCOMPARE(ct->index(), 1);
+        wheel(ct, 2, Qt::NoModifier, false);
+        QCOMPARE(ct->index(), 3);
+        QCOMPARE(mr->index(), 4);
+        const QString shot = qEnvironmentVariable("LAUDO_SHOT_SYNC");
+        if (!shot.isEmpty()) {
+            QTest::qWait(300);
+            w.grab().save(shot);
+        }
+        // voltar à posição real com Alt + roda desfaz o ajuste
+        wheel(mr, -1, Qt::AltModifier, false);
+        QCOMPARE(mr->index(), 3);
+        QVERIFY(mr->syncNote().isEmpty());
+
+        // Ctrl+Alt+K: também vale no mesmo exame
+        w.toggleManualAlign();
+        mr->setIndex(6);
+        w.toggleManualAlign();
+        ct->setIndex(4);
+        QCOMPARE(mr->index(), 7);
+        // zerar: volta à posição do quadro ativo
+        w.findChild<QAction*>(QStringLiteral("zerar_ajuste_rolagem"))->trigger();
+        QCOMPARE(mr->index(), 4);
+        QVERIFY(mr->syncNote().isEmpty());
+        // com a sincronização desligada, Alt + roda não guarda nada
+        w.setSync(false);
+        wheel(mr, 2, Qt::AltModifier, false);
+        w.setSync(true);
+        ct->setIndex(5);
+        QCOMPARE(mr->index(), 5);
+        w.setSync(false);
+    }
 };
 
 QTEST_MAIN(FeaturesTest)

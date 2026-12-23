@@ -87,6 +87,11 @@ public:
     bool defaultFlipV() const { return m_defFlipV; }
     int defaultAlignH() const { return m_alignH; }
     void setCaption(const QString& caption) { m_caption = caption; update(); }
+    // Aviso de rolagem sincronizada com diferença fixada à mão (abaixo da legenda)
+    void setSyncNote(const QString& note) { if (note != m_syncNote) { m_syncNote = note; update(); } }
+    QString syncNote() const { return m_syncNote; }
+    bool isSoloScroll() const { return m_soloScroll; }   // Alt + roda: só este quadro anda
+    int indexNear(const Vec3& p) const;                  // corte mais próximo do ponto; -1 sem posição
     QString caption() const { return m_caption; }
     // Rótulo ATUAL / ANTERIOR n do exame do quadro (calculado pela janela entre os exames abertos)
     void setStudyRankProvider(std::function<QString(const StudyPtr&)> f) { m_rankProvider = std::move(f); }
@@ -250,6 +255,8 @@ private:
     bool m_autoFlipH = false;
     int m_alignH = 0;
     QString m_caption;
+    QString m_syncNote;
+    bool m_soloScroll = false;
     std::function<QString(const StudyPtr&)> m_rankProvider;
 
     QImage m_rendered;

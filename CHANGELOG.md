@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0] — 2026-12-23
+
+- **Sincronizar a rolagem após ajuste manual do corte:** *Visualizar › Sincronizar a partir dos cortes atuais*
+  (`Ctrl+Alt+D`) mantém ao rolar a diferença entre os quadros, inclusive entre séries do mesmo exame. **Alt + roda** acerta
+  só o quadro sob o mouse. O quadro avisa quando a rolagem está ajustada, e *Zerar ajuste manual da rolagem* desfaz.
+- O alinhamento à mão da comparação (`Ctrl+Alt+K`) não se perde mais ao trocar o layout.
+
 ## [0.48.0] — 2026-12-22
 
 - **Subtração manual: correção do movimento entre cortes.** O campo *Entre cortes* (ou `Alt` + arrastar na imagem) busca o

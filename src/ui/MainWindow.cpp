@@ -2304,6 +2304,13 @@ void MainWindow::buildActions()
     aSync->setToolTip(QStringLiteral("Sincronizar rolagem (Ctrl+L). Entre exames diferentes, alinhe os cortes "
                                      "e religue para fixar o deslocamento."));
     connect(aSync, &QAction::toggled, this, &MainWindow::setSync);
+    QAction* aSyncHere = view->addAction(QStringLiteral("Sincronizar a partir dos cortes atuais"), QKeySequence(QStringLiteral("Ctrl+Alt+D")),
+                                         this, &MainWindow::syncFromCurrentSlices);
+    aSyncHere->setObjectName(QStringLiteral("sincronizar_cortes_atuais"));
+    aSyncHere->setToolTip(QStringLiteral("Mantém ao rolar a diferença entre os cortes que está na tela (Ctrl+Alt+D).\n"
+                                         "Para acertar um só quadro: Alt + roda do mouse sobre ele."));
+    view->addAction(QStringLiteral("Zerar ajuste manual da rolagem"), this, &MainWindow::resetSyncOffsets)
+        ->setObjectName(QStringLiteral("zerar_ajuste_rolagem"));
     m_syncAction = aSync;
     m_syncWindowAction = view->addAction(QStringLiteral("Sincronizar janela/nível"));
     m_syncWindowAction->setCheckable(true);
@@ -2877,6 +2884,7 @@ void MainWindow::buildActions()
             {"visualizar_girar_90_horario", "rotate_cw", "Girar ↻"}, {"visualizar_girar_90_anti_horario", "rotate_ccw", "Girar ↺"},
             {"visualizar_espelhar_horizontal_h", "flip_h", "Espelhar H"}, {"visualizar_espelhar_vertical_v", "flip_v", "Espelhar V"},
             {"visualizar_cine_play_pausa_espaco", "cine", "Cine"}, {"visualizar_sincronizar_janela_nivel", "sync_wl", "Sinc. J/N"},
+            {"sincronizar_cortes_atuais", "sync_here", "Sinc. cortes"}, {"zerar_ajuste_rolagem", "sync_reset", "Zerar sinc."},
             {"visualizar_sincronizar_zoom_posicao", "sync_zoom", "Sinc. zoom"}, {"visualizar_textos_sobre_a_imagem", "overlay_text", "Textos"},
             {"rotulo_atual_anterior", "study_rank", "Atual/Ant."},
             {"linhas_referencia", "ref_lines", "Linhas"}, {"visualizar_tela_cheia", "fullscreen", "Tela cheia"},
@@ -3331,6 +3339,7 @@ void MainWindow::setActive(Viewport* v)
         x->update(); // cor da linha de referência muda
     updateBrowserMarks();
     updateReconControls();
+    updateSyncNotes();
 }
 
 void MainWindow::updateReconControls()
@@ -3575,6 +3584,47 @@ bool MainWindow::eventFilter(QObject* o, QEvent* e)
     return QMainWindow::eventFilter(o, e);
 }
 
+// Diferença entre cortes fixada à mão, por par de séries ("uidA|uidB": posição em B menos posição em A, na normal).
+// Vale para todas as janelas até fechar o programa. Reconstruções usam a série de origem.
+static QHash<QString, Vec3>& pinnedOffsets()
+{
+    static QHash<QString, Vec3> h;
+    return h;
+}
+
+static QString syncUid(const Viewport* v)
+{
+    mpr::Spec spec;
+    if (v && mpr::parseSeries(v->series(), &spec))
+        if (const VolumePtr vol = mpr::volume(spec.volumeId))
+            return vol->source->seriesUid;
+    return v && v->series() ? v->series()->seriesUid : QString();
+}
+
+static QString syncPair(const Viewport* a, const Viewport* b)
+{
+    return syncUid(a) + QLatin1Char('|') + syncUid(b);
+}
+
+static Vec3 pinnedOffset(const Viewport* a, const Viewport* b)
+{
+    return pinnedOffsets().value(syncPair(a, b));
+}
+
+static bool sameFrame(const Viewport* a, const Viewport* b)
+{
+    const QString& f = a->series()->frameOfReferenceUid;
+    return !f.isEmpty() && f == b->series()->frameOfReferenceUid;
+}
+
+// Quadros cuja rolagem pode ser ligada: séries diferentes, no mesmo plano
+static bool syncable(const Viewport* a, const Viewport* b)
+{
+    return a != b && a->series() && b->series() && a->series()->hasOrientation && b->series()->hasOrientation
+           && std::abs(a->series()->normal.dot(b->series()->normal)) >= 0.99 && a->imageCount() > 1 && b->imageCount() > 1
+           && syncUid(a) != syncUid(b);
+}
+
 void MainWindow::updateBrowserMarks()
 {
     if (m_marksQueued)
@@ -3582,19 +3632,89 @@ void MainWindow::updateBrowserMarks()
     m_marksQueued = true;
     QTimer::singleShot(0, this, [this]() {
         m_marksQueued = false;
-        auto uidOf = [](const Viewport* v) {   // reconstrução: a série de origem
-            mpr::Spec spec;
-            if (v && mpr::parseSeries(v->series(), &spec))
-                if (const VolumePtr vol = mpr::volume(spec.volumeId))
-                    return vol->source->seriesUid;
-            return v && v->series() ? v->series()->seriesUid : QString();
-        };
         QSet<QString> shown;
         for (const Viewport* v : visibleViewports())
             if (v->series())
-                shown.insert(uidOf(v));
-        m_browser->setShownSeries(shown, uidOf(m_active));
+                shown.insert(syncUid(v));
+        m_browser->setShownSeries(shown, syncUid(m_active));
     });
+}
+
+int MainWindow::pinOffsets(Viewport* only)
+{
+    const auto vps = syncViewports();
+    int pinned = 0;
+    for (int i = 0; i < vps.size(); ++i)
+        for (int j = i + 1; j < vps.size(); ++j) {
+            Viewport *a = vps[i], *b = vps[j];
+            if ((only && a != only && b != only) || !syncable(a, b))
+                continue;
+            const ImageRef *ra = a->currentRef(), *rb = b->currentRef();
+            if (!ra || !rb || !ra->hasPosition || !rb->hasPosition)
+                continue;
+            // já na posição real (a menos do espaçamento entre cortes): não há ajuste a guardar
+            if (sameFrame(a, b) && (b->indexNear(ra->position) == b->index() || a->indexNear(rb->position) == a->index())) {
+                pinnedOffsets().remove(syncPair(a, b));
+                pinnedOffsets().remove(syncPair(b, a));
+                continue;
+            }
+            const Vec3 n = b->series()->normal.normalized();
+            const Vec3 d = n * (rb->position - ra->position).dot(n);
+            pinnedOffsets().insert(syncPair(a, b), d);
+            pinnedOffsets().insert(syncPair(b, a), d * -1.0);
+            ++pinned;
+        }
+    return pinned;
+}
+
+void MainWindow::clearOffsets(bool otherFramesOnly)
+{
+    const auto vps = syncViewports();
+    for (Viewport* a : vps)
+        for (Viewport* b : vps)
+            if (a != b && a->series() && b->series() && !(otherFramesOnly && sameFrame(a, b)))
+                pinnedOffsets().remove(syncPair(a, b));
+}
+
+void MainWindow::syncFromCurrentSlices()
+{
+    if (!m_sync)
+        setSync(true);
+    const int pinned = pinOffsets();
+    rebuildLinks();
+    m_manualAlign = false;
+    statusBar()->showMessage(pinned > 0 ? QStringLiteral("Rolagem sincronizada a partir dos cortes atuais: a diferença entre os quadros será mantida")
+                                        : QStringLiteral("Rolagem sincronizada: os quadros já estão na mesma posição ou não há séries "
+                                                         "diferentes no mesmo plano para ajustar"), 6000);
+}
+
+void MainWindow::resetSyncOffsets()
+{
+    clearOffsets(false);
+    rebuildLinks();
+    if (m_active && m_active->series() && m_sync)
+        onImageChanged(m_active);   // os outros voltam à posição do quadro ativo
+    statusBar()->showMessage(QStringLiteral("Ajuste manual da rolagem zerado"), 4000);
+}
+
+void MainWindow::updateSyncNotes()
+{
+    const QLocale br(QLocale::Portuguese, QLocale::Brazil);
+    for (Viewport* v : syncViewports()) {
+        QString note;
+        if (m_sync && m_active && syncable(m_active, v) && pinnedOffsets().contains(syncPair(m_active, v))) {
+            note = QStringLiteral("Rolagem ajustada à mão");
+            if (sameFrame(m_active, v)) {   // entre exames diferentes, o valor em mm não diz nada
+                const Vec3 d = pinnedOffset(m_active, v);
+                const double x = std::abs(d.x), y = std::abs(d.y), z = std::abs(d.z);
+                const QString side = z >= x && z >= y ? (d.z > 0 ? QStringLiteral("cranial") : QStringLiteral("caudal"))
+                                     : y >= x         ? (d.y > 0 ? QStringLiteral("posterior") : QStringLiteral("anterior"))
+                                                      : (d.x > 0 ? QStringLiteral("à esquerda") : QStringLiteral("à direita"));
+                note += QStringLiteral(" · %1 mm %2").arg(br.toString(d.length(), 'f', 1), side);
+            }
+        }
+        v->setSyncNote(note);
+    }
 }
 
 void MainWindow::onImageChanged(Viewport* v)
@@ -3606,6 +3726,17 @@ void MainWindow::onImageChanged(Viewport* v)
     }
     if (m_syncing)
         return;
+    if (v->isSoloScroll() && m_sync) {   // Alt + roda: só este quadro anda, e a diferença nova passa a valer
+        if (pinOffsets(v) > 0)
+            statusBar()->showMessage(QStringLiteral("Rolagem ajustada: a diferença entre os cortes será mantida ao rolar "
+                                                    "(Visualizar › Zerar ajuste manual da rolagem desfaz)"), 6000);
+        rebuildLinks();
+        for (MainWindow* w : s_windows)
+            for (Viewport* o : w->m_viewports)
+                if (o != v)
+                    o->update();
+        return;
+    }
     m_syncing = true;
     Vec3 origin, normal;
     if (m_sync && v->planeInfo(origin, normal) && v->series()) {
@@ -3617,7 +3748,7 @@ void MainWindow::onImageChanged(Viewport* v)
                 continue;
             if (std::abs(o->series()->normal.dot(normal)) < 0.99)
                 continue; // planos diferentes: só linhas de referência
-            o->scrollToPosition(origin, true);   // sem travar: lê em segundo plano se preciso
+            o->scrollToPosition(origin + pinnedOffset(v, o), true);   // sem travar: lê em segundo plano se preciso
         }
     }
     if (m_sync) {
@@ -3628,6 +3759,7 @@ void MainWindow::onImageChanged(Viewport* v)
         }
     }
     m_syncing = false;
+    updateSyncNotes();
     for (MainWindow* w : s_windows)
         for (Viewport* o : w->m_viewports)
             if (o != v)
@@ -4348,6 +4480,8 @@ void MainWindow::alignComparison(Viewport* cur, Viewport* prior)
             double key = 0;
             if (pc->currentKey(n, key))
                 pp->scrollToKey(n, key + s.mm);
+            pinnedOffsets().remove(syncPair(pc, pp));   // o alinhamento novo substitui um ajuste anterior
+            pinnedOffsets().remove(syncPair(pp, pc));
             rebuildLinks();
             statusBar()->showMessage(QStringLiteral("Anterior alinhado pela anatomia (deslocamento de %1 mm, encaixe de %2%). "
                                                     "Ctrl+Alt+K para ajustar à mão.")
@@ -4366,15 +4500,13 @@ void MainWindow::alignComparison(Viewport* cur, Viewport* prior)
 
 void MainWindow::toggleManualAlign()
 {
-    if (!m_manualAlign) {
+    if (!m_manualAlign || m_sync) {
         m_manualAlign = true;
         setSync(false);
-        statusBar()->showMessage(QStringLiteral("Vínculo desligado: role o exame anterior até a mesma anatomia do atual e "
+        statusBar()->showMessage(QStringLiteral("Vínculo desligado: role um dos quadros até a mesma anatomia do outro e "
                                                 "pressione Ctrl+Alt+K de novo."), 30000);
     } else {
-        m_manualAlign = false;
-        setSync(true);   // os vínculos são refeitos com as posições atuais
-        statusBar()->showMessage(QStringLiteral("Exames alinhados na posição atual."), 6000);
+        syncFromCurrentSlices();
     }
 }
 
@@ -5406,6 +5538,8 @@ void MainWindow::openRecist()
 
 void MainWindow::setSync(bool on)
 {
+    if (on && !m_sync)
+        clearOffsets(true);   // entre exames sem referência comum, religar fixa a posição atual
     m_sync = on;
     if (m_syncAction && m_syncAction->isChecked() != on)
         m_syncAction->setChecked(on);
@@ -5429,6 +5563,7 @@ void MainWindow::rebuildLinks()
 {
     for (MainWindow* w : s_windows)
         w->rebuildLinksLocal();
+    updateSyncNotes();
 }
 
 void MainWindow::rebuildLinksLocal()
@@ -5450,8 +5585,10 @@ void MainWindow::rebuildLinksLocal()
             if (std::abs(a->series()->normal.dot(n)) < 0.99 || a->imageCount() < 2 || b->imageCount() < 2)
                 continue;
             double ka, kb;
-            if (a->currentKey(n, ka) && b->currentKey(n, kb))
-                m_links.push_back({a, b, n, kb - ka});
+            if (a->currentKey(n, ka) && b->currentKey(n, kb)) {
+                const auto pin = pinnedOffsets().constFind(syncPair(a, b));   // ajuste à mão vale mesmo se o layout mudou
+                m_links.push_back({a, b, n, pin != pinnedOffsets().constEnd() ? pin->dot(n) : kb - ka});
+            }
         }
     }
 }
@@ -5916,7 +6053,7 @@ void MainWindow::showShortcuts()
         "I inverter · R restaurar · H/V espelhar · . , girar<br>"
         "↑↓ PgUp PgDn Home End navegar · Espaço cine · + − velocidade<br>"
         "F maximizar · F11 tela cheia · Ctrl+Shift+N nova janela (segunda tela) · T tags DICOM · O textos<br>"
-        "Ctrl+L sincronizar rolagem · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
+        "Ctrl+L sincronizar rolagem · Ctrl+Alt+D a partir dos cortes atuais · Alt+roda só este quadro · Ctrl+Shift+W janela · Ctrl+Shift+Z zoom · Ctrl+, configurações<br>"
         "Ctrl+F pesquisar séries · Ctrl+C copiar a imagem do quadro (e a medida selecionada) · Ctrl+V colar medida · Shift+arrastar zoom · Ctrl+arrastar mover · Ctrl+E exportar · Ctrl+K imagem-chave<br><br>"
         "<b>Reconstrução:</b> Shift+A/C/S axial, coronal, sagital no quadro · Shift+O original · Ctrl+M / Ctrl+Shift+M MPR em 3 planos · J cruz (arrastar uma linha colorida: oblíquo; Alt+0 restaura) · Shift+B pivotar o plano do quadro em torno de um ponto · Ctrl+R volume 3D · Ctrl+Shift+A mapa ADC · Ctrl+Shift+C curva de realce da ROI · Ctrl+Shift+S subtração · Ctrl+Shift+D mapas do dinâmico · Alt+1 fino · Alt+2 MIP · Alt+3 MinIP · "
         "Alt+4 média · [ ] espessura · Ctrl+Shift+V volumetria hepática · Shift+L medir lesão (automático) · Ctrl+Shift+L ajustar a lesão<br><br>"
