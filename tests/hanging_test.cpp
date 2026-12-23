@@ -211,7 +211,6 @@ private slots:
         QVERIFY(wide.top() > 400 && wide.bottom() < 480);
         QVERIFY(std::abs(wide.center().x() - 300) <= 1);
         // em qualquer largura: dentro do quadro e sem cobrir os textos de baixo (a fonte muda entre os sistemas)
-        bool raised = false;
         for (int width = 600; width >= 160; width -= 20) {
             v.resize(width, 300);
             const QRect r = shown("_300.png");
@@ -221,9 +220,13 @@ private slots:
                 if (l.baseline.y() > 200)
                     QVERIFY2(!r.intersects(QRect(l.baseline.x(), l.baseline.y() - fm.ascent(), fm.horizontalAdvance(l.text), fm.height())),
                              qPrintable(QStringLiteral("%1: %2").arg(width).arg(l.text)));
-            raised |= 300 - r.bottom() > 500 - wide.bottom();
         }
-        QVERIFY(raised);
+        // no mais estreito, sobe em relação ao lugar que teria sem os textos dos cantos
+        const int raised = v.seriesNameRect().bottom();
+        appSettings().showOverlay = false;
+        const int rest = shown("_semtextos.png").bottom();
+        appSettings().showOverlay = true;
+        QVERIFY(raised < rest);
         v.resize(160, 200);   // nome comprido demais: abreviado
         QVERIFY(shown("_160.png").width() <= 160);
         appSettings().showSeriesName = false;
