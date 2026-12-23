@@ -16,6 +16,7 @@ class Viewport : public QWidget {
 public:
     // Textos dos cantos desenhados na última pintura (testes)
     const QVector<overlay::PlacedLine>& overlayLines() const { return m_lastOverlay; }
+    QFont overlayFont() const;
     QString currentImageKey() const { return imageKey(); }   // chave das medidas da imagem mostrada
     explicit Viewport(QWidget* parent = nullptr);
     ~Viewport() override;
@@ -214,7 +215,6 @@ private:
     void drawMeasurement(QPainter& p, const Measurement& m, bool draft, bool passing = false);
     void drawReferenceLines(QPainter& p);
     void drawCorners(QPainter& p, const overlay::Corners& corners);
-    QFont overlayFont() const;
     QVector<overlay::PlacedLine> m_lastOverlay;
     void updateCursorInfo(const QPoint& pos);
     QString orientationLabel(const Vec3& v) const;

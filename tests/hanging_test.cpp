@@ -199,6 +199,8 @@ private slots:
         v.setSeries(st, s, 0);
         QCOMPARE(v.seriesName(), QStringLiteral("AX T1 FS DINAMICO FASE 2"));
         const QString shot = qEnvironmentVariable("LAUDO_SHOT_NAME");
+        if (const QString family = qEnvironmentVariable("LAUDO_TEST_FONT"); !family.isEmpty())
+            v.setFont(QFont(family));   // confere com as larguras de letra de outros sistemas
         auto shown = [&](const char* n) {
             const QPixmap px = v.grab();
             if (!shot.isEmpty())
@@ -208,10 +210,20 @@ private slots:
         const QRect wide = shown("_600.png");
         QVERIFY(wide.top() > 400 && wide.bottom() < 480);
         QVERIFY(std::abs(wide.center().x() - 300) <= 1);
-        v.resize(300, 300);   // estreito: sobe acima dos textos de baixo, sem sair do quadro
-        const QRect narrow = shown("_300.png");
-        QVERIFY(narrow.left() >= 0 && narrow.right() < 300);
-        QVERIFY(300 - narrow.bottom() > 500 - wide.bottom());
+        // em qualquer largura: dentro do quadro e sem cobrir os textos de baixo (a fonte muda entre os sistemas)
+        bool raised = false;
+        for (int width = 600; width >= 160; width -= 20) {
+            v.resize(width, 300);
+            const QRect r = shown("_300.png");
+            const QFontMetrics fm(v.overlayFont());   // muda com o tamanho do quadro
+            QVERIFY2(r.left() >= 0 && r.right() < width && r.top() >= 150, qPrintable(QString::number(width)));
+            for (const overlay::PlacedLine& l : v.overlayLines())
+                if (l.baseline.y() > 200)
+                    QVERIFY2(!r.intersects(QRect(l.baseline.x(), l.baseline.y() - fm.ascent(), fm.horizontalAdvance(l.text), fm.height())),
+                             qPrintable(QStringLiteral("%1: %2").arg(width).arg(l.text)));
+            raised |= 300 - r.bottom() > 500 - wide.bottom();
+        }
+        QVERIFY(raised);
         v.resize(160, 200);   // nome comprido demais: abreviado
         QVERIFY(shown("_160.png").width() <= 160);
         appSettings().showSeriesName = false;
