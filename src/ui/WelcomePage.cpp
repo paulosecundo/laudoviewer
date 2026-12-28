@@ -61,7 +61,7 @@ WelcomePage::WelcomePage(QWidget* parent) : QWidget(parent)
     auto* head = new QHBoxLayout;
     auto* titles = new QVBoxLayout;
     titles->setSpacing(4);
-    auto* title = new QLabel(QStringLiteral("LaudoViewer"));
+    auto* title = new QLabel(QStringLiteral("Natila Dicom Viewer"));
     title->setStyleSheet(QStringLiteral("font-size:30px;font-weight:700;color:#f2f3f5"));
     auto* sub = new QLabel(QStringLiteral("Abra um exame para começar, ou arraste uma pasta, um CD ou um arquivo .zip "
                                           "para esta janela."));
@@ -144,7 +144,7 @@ WelcomePage::WelcomePage(QWidget* parent) : QWidget(parent)
     lay->addWidget(recentBox, 1);
 
     // aviso
-    auto* notice = new QLabel(QStringLiteral("⚠  Uso não médico: o LaudoViewer não é dispositivo médico e não tem registro "
+    auto* notice = new QLabel(QStringLiteral("⚠  Uso não médico: o Natila Dicom Viewer não é dispositivo médico e não tem registro "
                                              "na ANVISA. Não use para diagnóstico ou laudo."));
     notice->setObjectName(QStringLiteral("avisoInicial"));
     notice->setWordWrap(true);

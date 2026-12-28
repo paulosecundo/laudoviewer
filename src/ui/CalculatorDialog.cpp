@@ -124,7 +124,7 @@ CalculatorDialog::CalculatorDialog(QWidget* parent) : QDialog(parent)
     buttons->addWidget(close);
     lay->addLayout(buttons);
     auto* note = new QLabel(QStringLiteral("Apoio à classificação; confira os critérios na publicação original. Uso não "
-                                           "médico: o LaudoViewer não tem registro na ANVISA."));
+                                           "médico: o Natila Dicom Viewer não tem registro na ANVISA."));
     note->setWordWrap(true);
     note->setStyleSheet(QStringLiteral("color:#c8a060;font-size:11px"));
     lay->addWidget(note);

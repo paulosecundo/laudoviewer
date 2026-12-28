@@ -57,7 +57,7 @@ void messageHandler(QtMsgType type, const QMessageLogContext& ctx, const QString
 
 void writeHeader(FILE* f, const char* reason)
 {
-    std::fprintf(f, "LaudoViewer %s travou.\nMotivo: %s\nEtapa: %s\n",
+    std::fprintf(f, "Natila Dicom Viewer %s travou.\nMotivo: %s\nEtapa: %s\n",
                  QCoreApplication::applicationVersion().toUtf8().constData(), reason, g_step.load());
 }
 
@@ -118,11 +118,11 @@ void report(const char* reason, CONTEXT* ctx)
     }
     wchar_t msg[1400];
     swprintf(msg, 1400,
-             L"O LaudoViewer encontrou um erro e precisa fechar.\n\nEtapa: %hs\nMotivo: %hs\n\n"
+             L"O Natila Dicom Viewer encontrou um erro e precisa fechar.\n\nEtapa: %hs\nMotivo: %hs\n\n"
              L"Os detalhes foram gravados em:\n%hs\n\nEnvie esse arquivo para o suporte.",
              g_step.load(), reason, g_crashPath);
     if (!qEnvironmentVariableIsSet("LAUDO_SEM_AVISO"))
-        MessageBoxW(nullptr, msg, L"LaudoViewer", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, msg, L"Natila Dicom Viewer", MB_OK | MB_ICONERROR);
 }
 
 LONG WINAPI sehFilter(EXCEPTION_POINTERS* ep)
@@ -232,7 +232,7 @@ void install()
     SetUnhandledExceptionFilter(sehFilter);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
-    appendLog(QStringLiteral("---- %1 LaudoViewer %2 iniciado\n")
+    appendLog(QStringLiteral("---- %1 Natila Dicom Viewer %2 iniciado\n")
                   .arg(QDateTime::currentDateTime().toString(QStringLiteral("dd/MM/yyyy HH:mm:ss")),
                        QCoreApplication::applicationVersion())
                   .toUtf8()

@@ -16,7 +16,7 @@ LicenseDialog::LicenseDialog(Mode mode, QWidget* parent)
     : QDialog(parent), m_mode(mode), m_publicKey(license::productionPublicKey()), m_today(QDate::currentDate())
 {
     setObjectName(QStringLiteral("dialogoLicenca"));
-    setWindowTitle(mode == Mode::Required ? QStringLiteral("Ativar o LaudoViewer") : QStringLiteral("Licença do LaudoViewer"));
+    setWindowTitle(mode == Mode::Required ? QStringLiteral("Ativar o Natila Dicom Viewer") : QStringLiteral("Licença do Natila Dicom Viewer"));
     resize(620, 600);
     auto* lay = new QVBoxLayout(this);
 

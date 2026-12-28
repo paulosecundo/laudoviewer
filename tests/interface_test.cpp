@@ -434,7 +434,7 @@ private slots:
         QVERIFY(appSettings().hidePatientData);
         QVERIFY(!tree->topLevelItem(0)->text(0).contains(QStringLiteral("TESTE")));
         QVERIFY(tree->topLevelItem(0)->text(0).contains(QStringLiteral("oculto")));
-        QCOMPARE(w.windowTitle(), QStringLiteral("LaudoViewer"));
+        QCOMPARE(w.windowTitle(), QStringLiteral("Natila Dicom Viewer"));
         // A imagem copiada também sai sem o nome: o texto do canto muda
         const QImage shown = w.activeViewport()->grab().toImage();
         hide->trigger();

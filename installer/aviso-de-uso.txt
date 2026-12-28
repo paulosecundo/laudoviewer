@@ -1,6 +1,6 @@
 ﻿AVISO DE USO NÃO MÉDICO
 
-O LaudoViewer é um programa experimental, compartilhado entre colegas para estudo, ensino e pesquisa.
+O Natila Dicom Viewer é um programa experimental, compartilhado entre colegas para estudo, ensino e pesquisa.
 
 • Não é dispositivo médico e não tem registro na ANVISA nem em outra agência reguladora.
 • Não deve ser usado como meio de diagnóstico, para emitir laudos ou para apoiar qualquer decisão clínica. Para isso, use uma estação de trabalho ou um visualizador regularizado.
@@ -8,4 +8,4 @@ O LaudoViewer é um programa experimental, compartilhado entre colegas para estu
 • Quem usa o programa é responsável pelo uso que faz dele e pela proteção dos dados dos pacientes (LGPD).
 • O programa é fornecido como está, sem garantia de qualquer tipo. O autor não responde por danos decorrentes do uso.
 
-Ao instalar ou ativar o LaudoViewer, você declara que leu e concorda com este aviso.
+Ao instalar ou ativar o Natila Dicom Viewer, você declara que leu e concorda com este aviso.

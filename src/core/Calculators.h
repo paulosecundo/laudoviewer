@@ -3,7 +3,7 @@
 
 // Calculadoras dos sistemas de classificação radiológica. Funções puras: recebem os achados e devolvem a categoria,
 // o risco, a conduta sugerida e uma frase pronta para o laudo. Seguem as publicações citadas em cada função; o
-// radiologista confere e decide (o LaudoViewer não é dispositivo médico).
+// radiologista confere e decide (o Natila Dicom Viewer não é dispositivo médico).
 namespace calc {
 
 struct Result {

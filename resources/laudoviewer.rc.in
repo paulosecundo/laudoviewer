@@ -11,8 +11,8 @@ BEGIN
     BEGIN
         BLOCK "041604B0"
         BEGIN
-            VALUE "FileDescription", "LaudoViewer - visualizador DICOM"
-            VALUE "ProductName", "LaudoViewer"
+            VALUE "FileDescription", "Natila Dicom Viewer - visualizador DICOM"
+            VALUE "ProductName", "Natila Dicom Viewer"
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
             VALUE "OriginalFilename", "LaudoViewer.exe"

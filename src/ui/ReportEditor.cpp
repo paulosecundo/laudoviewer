@@ -343,7 +343,7 @@ QStringList ReportEditor::headerLines() const
 
 QString ReportEditor::footerText() const
 {
-    return QStringLiteral("Documento gerado no LaudoViewer em %1. O LaudoViewer não é dispositivo médico e não tem "
+    return QStringLiteral("Documento gerado no Natila Dicom Viewer em %1. O Natila Dicom Viewer não é dispositivo médico e não tem "
                           "registro na ANVISA.")
         .arg(QDate::currentDate().toString(QStringLiteral("dd/MM/yyyy")));
 }

@@ -541,7 +541,7 @@ void StudyBrowser::askExportMedia()
         return;
     const auto answer = QMessageBox::question(
         this, QStringLiteral("Gravar CD/pendrive"),
-        QStringLiteral("Incluir o visualizador LaudoViewer (cerca de 60 MB), para abrir os exames em qualquer computador "
+        QStringLiteral("Incluir o visualizador Natila Dicom Viewer (cerca de 60 MB), para abrir os exames em qualquer computador "
                        "com Windows?%1")
             .arg(mb > 650 ? QStringLiteral("\n\nAtenção: %1 MB não cabem num CD de 700 MB; use DVD ou pendrive.")
                                 .arg(qRound(mb))

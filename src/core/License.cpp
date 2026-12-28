@@ -63,10 +63,10 @@ QString Check::message() const
     case Status::Missing:
         return QStringLiteral("Nenhuma licença ativada neste computador.");
     case Status::Malformed:
-        return QStringLiteral("O texto informado não é uma chave de licença do LaudoViewer. Copie a chave inteira, "
+        return QStringLiteral("O texto informado não é uma chave de licença do Natila Dicom Viewer. Copie a chave inteira, "
                               "começando por LV1-.");
     case Status::BadSignature:
-        return QStringLiteral("Chave de licença inválida (alterada ou não emitida pelo autor do LaudoViewer).");
+        return QStringLiteral("Chave de licença inválida (alterada ou não emitida pelo autor do Natila Dicom Viewer).");
     case Status::Expired:
         return QStringLiteral("A licença de %1 venceu em %2. Peça uma nova chave ao autor.")
             .arg(info.name, formatDate(info.expires));
@@ -258,7 +258,7 @@ QString usageNotice()
 {
     return QStringLiteral(
         "AVISO DE USO NÃO MÉDICO\n\n"
-        "O LaudoViewer é um programa experimental, compartilhado entre colegas para estudo, ensino e pesquisa.\n\n"
+        "O Natila Dicom Viewer é um programa experimental, compartilhado entre colegas para estudo, ensino e pesquisa.\n\n"
         "• Não é dispositivo médico e não tem registro na ANVISA nem em outra agência reguladora.\n"
         "• Não deve ser usado como meio de diagnóstico, para emitir laudos ou para apoiar qualquer decisão clínica. "
         "Para isso, use uma estação de trabalho ou um visualizador regularizado.\n"
@@ -267,7 +267,7 @@ QString usageNotice()
         "• Quem usa o programa é responsável pelo uso que faz dele e pela proteção dos dados dos pacientes (LGPD).\n"
         "• O programa é fornecido como está, sem garantia de qualquer tipo. O autor não responde por danos "
         "decorrentes do uso.\n\n"
-        "Ao instalar ou ativar o LaudoViewer, você declara que leu e concorda com este aviso.");
+        "Ao instalar ou ativar o Natila Dicom Viewer, você declara que leu e concorda com este aviso.");
 }
 
 bool noticeAccepted()
@@ -301,7 +301,7 @@ bool saveSecretKeyFile(const QString& path, const QByteArray& secretKey, QString
         return false;
     }
     const QString text = QStringLiteral(
-                             "LaudoViewer: chave privada de licenças. NÃO COMPARTILHE este arquivo; guarde cópias "
+                             "Natila Dicom Viewer: chave privada de licenças. NÃO COMPARTILHE este arquivo; guarde cópias "
                              "de segurança.\nQuem tiver este arquivo consegue emitir licenças.\n"
                              "privada: %1\npublica: %2\n")
                              .arg(QString::fromLatin1(secretKey.toHex()), QString::fromLatin1(publicKeyOf(secretKey).toHex()));
@@ -337,7 +337,7 @@ QByteArray loadSecretKeyFile(const QString& path, QString* error)
     }
     if (sk.size() != 64 || (!pk.isEmpty() && pk != publicKeyOf(sk))) {
         if (error)
-            *error = QStringLiteral("O arquivo não contém uma chave privada do LaudoViewer válida.");
+            *error = QStringLiteral("O arquivo não contém uma chave privada do Natila Dicom Viewer válida.");
         return {};
     }
     // confere se a parte pública corresponde à privada (assina e verifica um texto qualquer)
@@ -432,11 +432,11 @@ QString shareMessage(const Issued& it)
 {
     return QStringLiteral(
                "Olá, %1!\n\n"
-               "Segue sua licença do LaudoViewer, válida até %2%3.\n\n"
+               "Segue sua licença do Natila Dicom Viewer, válida até %2%3.\n\n"
                "Chave de licença:\n%4\n\n"
                "Como ativar: rode o instalador e cole a chave quando ele pedir, ou abra o programa e cole a chave na "
                "janela de ativação (depois, em Ajuda › Licença e aviso de uso).\n\n"
-               "Lembrete: o LaudoViewer é de uso não médico (estudo, ensino e pesquisa). Não é dispositivo médico, não "
+               "Lembrete: o Natila Dicom Viewer é de uso não médico (estudo, ensino e pesquisa). Não é dispositivo médico, não "
                "tem registro na ANVISA e não deve ser usado para diagnóstico ou laudo.\n")
         .arg(it.info.name, formatDate(it.info.expires),
              it.info.machine.isEmpty() ? QString() : QStringLiteral(", só no computador %1").arg(it.info.machine),

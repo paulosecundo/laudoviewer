@@ -317,7 +317,7 @@ bool writePdf(const QTextDocument& doc, const QString& path, const QStringList& 
     }
     w.setResolution(300);
     w.setTitle(QStringLiteral("Laudo"));
-    w.setCreator(QStringLiteral("LaudoViewer"));
+    w.setCreator(QStringLiteral("Natila Dicom Viewer"));
     QPainter p;
     if (!p.begin(&w)) {
         if (error)

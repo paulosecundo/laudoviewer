@@ -673,12 +673,12 @@ outra pasta de biblioteca nesta execução. Veja também [rede-pacs.md](rede-pac
 
 ## Ajuda
 
-*Ajuda › Sobre o LaudoViewer* mostra a versão, a data da compilação, os créditos de desenvolvimento e a validade da
+*Ajuda › Sobre o Natila Dicom Viewer* mostra a versão, a data da compilação, os créditos de desenvolvimento e a validade da
 licença.
 
 ## Atualização automática
 
-O LaudoViewer procura versões novas na página de versões do projeto no GitHub **uma vez por dia**, alguns segundos
+O Natila Dicom Viewer procura versões novas na página de versões do projeto no GitHub **uma vez por dia**, alguns segundos
 depois de abrir (sem internet, nada acontece). Quando há versão nova:
 
 1. baixa o instalador em segundo plano (a barra de status mostra o andamento);
@@ -773,7 +773,7 @@ plano. Exames abertos na tela ficam, e pastas ou CDs abertos direto nunca são t
 ## Recuperação após travamento
 
 Enquanto o programa está aberto, ficam gravados os exames da tela, a distribuição dos quadros e as medidas. Se o
-LaudoViewer fechar de forma inesperada (queda de energia, travamento), na próxima abertura ele pergunta se quer
+Natila Dicom Viewer fechar de forma inesperada (queda de energia, travamento), na próxima abertura ele pergunta se quer
 reabrir tudo como estava. O rascunho do laudo já é guardado sozinho e volta ao abrir o laudo do exame.
 
 ## Estatísticas das ROIs

@@ -1,14 +1,14 @@
-# Ligar o LaudoViewer ao PACS do trabalho
+# Ligar o Natila Dicom Viewer ao PACS do trabalho
 
-O LaudoViewer conversa com o PACS pelo protocolo DICOM (DIMSE). Há dois jeitos de trazer exames:
+O Natila Dicom Viewer conversa com o PACS pelo protocolo DICOM (DIMSE). Há dois jeitos de trazer exames:
 
 | Jeito | Como funciona | O que precisa |
 |---|---|---|
-| **C-GET** | o LaudoViewer pede e as imagens vêm pela mesma conexão | só o endereço do PACS. Nem todo PACS aceita |
-| **C-MOVE** | o LaudoViewer pede e o PACS abre outra conexão para entregar | o PACS precisa ter esta estação cadastrada (AE, IP e porta) |
+| **C-GET** | o Natila Dicom Viewer pede e as imagens vêm pela mesma conexão | só o endereço do PACS. Nem todo PACS aceita |
+| **C-MOVE** | o Natila Dicom Viewer pede e o PACS abre outra conexão para entregar | o PACS precisa ter esta estação cadastrada (AE, IP e porta) |
 
 Além disso, com o **recebimento ligado**, o PACS, a modalidade ou outra estação podem **enviar** exames direto para
-o LaudoViewer (por exemplo, a regra de roteamento "mandar toda mamografia para a estação do Dr. Fulano").
+o Natila Dicom Viewer (por exemplo, a regra de roteamento "mandar toda mamografia para a estação do Dr. Fulano").
 
 ## 1. Dados para pedir à TI / ao fornecedor do PACS
 
@@ -20,7 +20,7 @@ o LaudoViewer (por exemplo, a regra de roteamento "mandar toda mamografia para a
 
 Use os nomes que a TI indicar: AE Title diferencia maiúsculas e minúsculas em alguns PACS.
 
-## 2. Configurar no LaudoViewer
+## 2. Configurar no Natila Dicom Viewer
 
 `Arquivo › Configurações › Banco e rede`:
 
@@ -37,16 +37,16 @@ Use os nomes que a TI indicar: AE Title diferencia maiúsculas e minúsculas em 
 ## 3. Liberar a porta no Firewall do Windows (para C-MOVE e recebimento)
 
 Na instalação **para todos os usuários** (como administrador), marque a tarefa **"Liberar o recebimento de exames do
-PACS no Firewall do Windows"**: o instalador cria a regra para o LaudoViewer nas redes privadas e de domínio. Se a rede
+PACS no Firewall do Windows"**: o instalador cria a regra para o Natila Dicom Viewer nas redes privadas e de domínio. Se a rede
 do serviço estiver classificada como **Pública** no Windows, a regra não vale: peça à TI para classificá-la como
 privada/domínio ou para criar a regra também no perfil público.
 
-Na primeira vez que o recebimento é ligado, o Windows pergunta se o LaudoViewer pode receber conexões: marque
+Na primeira vez que o recebimento é ligado, o Windows pergunta se o Natila Dicom Viewer pode receber conexões: marque
 **Redes privadas / de domínio** e permita. Se a pergunta não aparecer, crie a regra manualmente (Prompt de Comando
 como administrador):
 
 ```bat
-netsh advfirewall firewall add rule name="LaudoViewer DICOM" dir=in action=allow protocol=TCP localport=11112
+netsh advfirewall firewall add rule name="Natila Dicom Viewer DICOM" dir=in action=allow protocol=TCP localport=11112
 ```
 
 ## 4. Usar
@@ -57,7 +57,7 @@ computador" mostra o que já foi baixado.
 
 Sem nenhum filtro, a consulta traz só os exames **de hoje**, para não puxar o PACS inteiro.
 
-**Exame anterior automático:** com a opção ligada (padrão), ao abrir qualquer exame o LaudoViewer consulta o
+**Exame anterior automático:** com a opção ligada (padrão), ao abrir qualquer exame o Natila Dicom Viewer consulta o
 **primeiro PACS da lista** pelo ID do paciente, baixa o exame anterior mais recente (de preferência da mesma
 modalidade) e o deixa aberto em segundo plano. Quando a barra de status avisar, pressione `K` para comparar.
 

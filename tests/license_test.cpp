@@ -56,7 +56,7 @@ private slots:
         pasted.insert(30, QStringLiteral("\r\n  "));
         QCOMPARE(decode(QStringLiteral("  ") + pasted + QStringLiteral("\n"), m_pk, &i), Status::Valid);
         // a mensagem inteira colada (texto antes e depois da chave)
-        const QString msg = QStringLiteral("Olá! Sua chave do LaudoViewer:\n\n") + key +
+        const QString msg = QStringLiteral("Olá! Sua chave do Natila Dicom Viewer:\n\n") + key +
                             QStringLiteral("\n\nVálida até 03/12/2028. Uso não médico.");
         QCOMPARE(decode(msg, m_pk, &i), Status::Valid);
         // chave quebrada em linhas pelo e-mail e texto logo na linha seguinte

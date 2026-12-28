@@ -1,4 +1,4 @@
-// Gerenciador de licenças do LaudoViewer (ferramenta do autor; não vai no instalador)
+// Gerenciador de licenças do Natila Dicom Viewer (ferramenta do autor; não vai no instalador)
 #include <QApplication>
 #include <QStyleFactory>
 #include "LicenseManagerWindow.h"

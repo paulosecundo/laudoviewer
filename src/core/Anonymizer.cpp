@@ -105,7 +105,7 @@ anonymize::Result anonymize::anonymizeFiles(const QStringList& files, const QStr
         ds->putAndInsertString(DCM_PatientName, enc(opt.patientName).constData());
         ds->putAndInsertString(DCM_PatientID, enc(opt.patientId).constData());
         ds->putAndInsertString(DCM_PatientIdentityRemoved, "YES");
-        ds->putAndInsertString(DCM_DeidentificationMethod, "LaudoViewer: perfil basico (sem limpeza de pixels)");
+        ds->putAndInsertString(DCM_DeidentificationMethod, "Natila Dicom Viewer: perfil basico (sem limpeza de pixels)");
         if (opt.removePrivateTags)
             removePrivate(ds);
         const QString seriesKey = getString(ds, DCM_SeriesInstanceUID);

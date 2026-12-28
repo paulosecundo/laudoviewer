@@ -1,6 +1,6 @@
 # Licenças e instalador
 
-O LaudoViewer só abre com uma **chave de licença** emitida pelo autor, e cada chave tem **data de validade**. As
+O Natila Dicom Viewer só abre com uma **chave de licença** emitida pelo autor, e cada chave tem **data de validade**. As
 chaves são assinadas digitalmente: o programa confere a assinatura com uma chave pública embutida e funciona sem
 internet. Só quem tem o arquivo da **chave privada** consegue emitir licenças.
 
@@ -39,7 +39,7 @@ O arquivo `laudoviewer-chave-privada.txt` é a sua "caneta" de assinar licenças
 ### Emitir uma licença
 
 1. Abra o Gerenciador e clique em **Abrir chave privada...** (ele lembra o arquivo da próxima vez). A linha verde
-   "É a chave desta versão do LaudoViewer" confirma que as licenças vão funcionar.
+   "É a chave desta versão do Natila Dicom Viewer" confirma que as licenças vão funcionar.
 2. Preencha:
    - **Nome:** aparece para o usuário.
    - **Contato:** fica só no seu registro.

@@ -114,7 +114,7 @@ SettingsDialog::SettingsDialog(const AppSettings& cur, QWidget* parent, const Im
     vf->addRow(QStringLiteral("Ampliação da lupa:"), m_magFactor);
     m_autoUpdate = new QCheckBox(QStringLiteral("Atualizar automaticamente pela internet (procura uma vez por dia; instala ao fechar)"));
     m_autoUpdate->setObjectName(QStringLiteral("atualizacaoAutomatica"));
-    m_autoUpdate->setToolTip(QStringLiteral("Baixa as versões novas da página de versões do LaudoViewer no GitHub, confere o arquivo "
+    m_autoUpdate->setToolTip(QStringLiteral("Baixa as versões novas da página de versões do Natila Dicom Viewer no GitHub, confere o arquivo "
                                             "e instala por cima, mantendo licença, configurações e exames."));
     m_autoUpdate->setChecked(cur.autoUpdate);
     vf->addRow(m_autoUpdate);

@@ -100,7 +100,7 @@ RecistDialog::RecistDialog(QWidget* parent) : QDialog(parent)
     lay->addLayout(buttons);
     auto* note = new QLabel(QStringLiteral("Lesões-alvo: até 5 (no máximo 2 por órgão), ≥ 10 mm; linfonodos pelo eixo curto, "
                                            "≥ 15 mm no basal. RP: soma ≤ −30% do basal; DP: soma ≥ +20% do nadir e ≥ 5 mm, "
-                                           "lesão nova ou progressão das não-alvo. Apoio à avaliação: o LaudoViewer não é "
+                                           "lesão nova ou progressão das não-alvo. Apoio à avaliação: o Natila Dicom Viewer não é "
                                            "dispositivo médico."));
     note->setWordWrap(true);
     note->setStyleSheet(QStringLiteral("color:#999;font-size:11px"));

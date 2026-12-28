@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.53.0] — 2026-12-28
+
+- **O programa agora se chama Natila Dicom Viewer** (antes, LaudoViewer): janelas, tela inicial, atalhos, instalador, laudos
+  e avisos. Licença, configurações, exames e atualização automática continuam valendo, sem precisar ativar de novo.
+
 ## [0.52.0] — 2026-12-23
 
 - **Trocar quadros de lugar:** aproxime o mouse do canto superior esquerdo do quadro (o cursor vira duas setas) e arraste

@@ -1,4 +1,4 @@
-# LaudoViewer: notas para o assistente
+# Natila Dicom Viewer: notas para o assistente
 
 Visualizador DICOM em C++17 / Qt 6 Widgets / DCMTK. Plataforma-alvo: **Windows** (MSVC). O desenvolvimento e os
 testes também rodam em Linux.
@@ -22,3 +22,10 @@ Dependências no Ubuntu: `qt6-base-dev libqt6sql6-sqlite libdcmtk-dev libnsl-dev
 - Toda funcionalidade nova com teste em `tests/` quando for verificável sem interação humana.
 - Atualize `docs/roadmap.md`, `docs/atalhos.md` e `CHANGELOG.md` junto com cada funcionalidade.
 - Formatação: `.clang-format` na raiz.
+
+## Nome do programa
+
+O nome mostrado ao usuário é **Natila Dicom Viewer** (até a 0.52 era LaudoViewer). Continuam com o nome antigo, de propósito,
+para não perder dados de quem já instalou: organização/aplicativo do Qt (registro e pastas de dados), `LaudoViewer.exe`,
+`LaudoViewer-Instalador-x.y.z.exe` (é o nome que as versões instaladas procuram ao atualizar), `AppId`, texto do
+identificador do computador (licenças), AE Title padrão, `laudoviewer.db`, `Documentos/LaudoViewer/Biblioteca` e o repositório.

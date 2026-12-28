@@ -114,7 +114,7 @@ QList<MainWindow*> MainWindow::windows()
 MainWindow::MainWindow(QWidget* parent, bool secondary) : QMainWindow(parent), m_secondary(secondary)
 {
     s_windows << this;
-    setWindowTitle(QStringLiteral("LaudoViewer"));
+    setWindowTitle(QStringLiteral("Natila Dicom Viewer"));
     setAcceptDrops(true);
     m_syncWindow = appSettings().syncWindowDefault;
     m_syncZoom = appSettings().syncZoomDefault;
@@ -981,7 +981,7 @@ void MainWindow::showMpr(const StudyPtr& study, const SeriesPtr& src, int id, do
                                             "para girar os outros planos (oblíquo); Alt+0 restaura; Alt+2 = MIP; [ ] = espessura")
                                  .arg(src->description), 10000);
     if (m_isMprWindow)
-        setWindowTitle(QStringLiteral("LaudoViewer — MPR de %1")
+        setWindowTitle(QStringLiteral("Natila Dicom Viewer — MPR de %1")
                            .arg(src->description.isEmpty() ? QStringLiteral("série") : src->description));
 }
 
@@ -2841,7 +2841,7 @@ void MainWindow::buildActions()
     aUpdate->setObjectName(QStringLiteral("procurar_atualizacoes"));
     aUpdate->setIcon(icons::get(QStringLiteral("update")));
     aUpdate->setIconText(QStringLiteral("Atualizar"));
-    QAction* aAbout = help->addAction(QStringLiteral("Sobre o LaudoViewer..."), this, &MainWindow::showAbout);
+    QAction* aAbout = help->addAction(QStringLiteral("Sobre o Natila Dicom Viewer..."), this, &MainWindow::showAbout);
     aAbout->setObjectName(QStringLiteral("sobre"));
     aAbout->setMenuRole(QAction::AboutRole);
 
@@ -3562,9 +3562,9 @@ void MainWindow::setHidePatientData(bool hide)
 void MainWindow::updateWindowTitle()
 {
     if (m_studies.empty() || appSettings().hidePatientData)
-        setWindowTitle(QStringLiteral("LaudoViewer"));
+        setWindowTitle(QStringLiteral("Natila Dicom Viewer"));
     else
-        setWindowTitle(QStringLiteral("LaudoViewer — ") + m_studies.front()->patientName);
+        setWindowTitle(QStringLiteral("Natila Dicom Viewer — ") + m_studies.front()->patientName);
     // exames abertos ou fechados mudam a numeração ATUAL / ANTERIOR n dos quadros
     for (Viewport* v : m_viewports)
         v->update();
@@ -3981,7 +3981,7 @@ void MainWindow::loadPaths(const QStringList& paths)
         const bool shown = m_partialShown;
         m_partialShown = false;
         if (r.studies.empty())
-            QMessageBox::information(this, QStringLiteral("LaudoViewer"),
+            QMessageBox::information(this, QStringLiteral("Natila Dicom Viewer"),
                                      QStringLiteral("Nenhuma imagem DICOM encontrada.")
                                          + (r.warnings.isEmpty() ? QString()
                                                                  : QStringLiteral("\n\n") + r.warnings.mid(0, 5).join(QLatin1Char('\n'))));
@@ -5228,7 +5228,7 @@ bool MainWindow::offerRecovery(bool ask)
     const QVector<Measurement> meas = measure::fromJson(o.value(QStringLiteral("medidas")).toArray());
     if (ask) {
         QMessageBox box(QMessageBox::Question, QStringLiteral("Recuperar"),
-                        QStringLiteral("O LaudoViewer foi fechado de forma inesperada.\n\n"
+                        QStringLiteral("O Natila Dicom Viewer foi fechado de forma inesperada.\n\n"
                                        "Reabrir os %1 exame(s) que estavam abertos, com a distribuição dos quadros e as %2 medida(s)? "
                                        "O rascunho do laudo também volta ao abrir o laudo.")
                             .arg(o.value(QStringLiteral("exames")).toArray().size()).arg(meas.size()),
@@ -5760,7 +5760,7 @@ void MainWindow::checkForUpdates(bool manual)
         QSettings().setValue(QStringLiteral("atualizacao/ultimaVerificacao"), QDateTime::currentDateTime());
         if (!err.isEmpty() || !newer) {
             const QString msg = !err.isEmpty() ? QStringLiteral("Não foi possível procurar atualizações: %1").arg(err)
-                                               : QStringLiteral("O LaudoViewer está atualizado (versão %1).").arg(u->currentVersion());
+                                               : QStringLiteral("O Natila Dicom Viewer está atualizado (versão %1).").arg(u->currentVersion());
             statusBar()->showMessage(msg, 8000);
             if (manual && QGuiApplication::platformName() != QLatin1String("offscreen"))
                 QMessageBox::information(this, QStringLiteral("Atualizações"), msg);
@@ -5775,12 +5775,12 @@ void MainWindow::checkForUpdates(bool manual)
             return;
         }
 #endif
-        statusBar()->showMessage(QStringLiteral("Baixando a versão %1 do LaudoViewer...").arg(r.version));
+        statusBar()->showMessage(QStringLiteral("Baixando a versão %1 do Natila Dicom Viewer...").arg(r.version));
         auto c2 = std::make_shared<QMetaObject::Connection>();
         auto c3 = std::make_shared<QMetaObject::Connection>();
         *c3 = connect(u, &update::Updater::progress, this, [this, r](qint64 got, qint64 total) {
             if (total > 0)
-                statusBar()->showMessage(QStringLiteral("Baixando a versão %1 do LaudoViewer... %2%").arg(r.version).arg(100 * got / total));
+                statusBar()->showMessage(QStringLiteral("Baixando a versão %1 do Natila Dicom Viewer... %2%").arg(r.version).arg(100 * got / total));
         });
         *c2 = connect(u, &update::Updater::downloaded, this, [this, r, manual, c2, c3](const QString& path, const QString& derr) {
             disconnect(*c2);
@@ -5799,8 +5799,8 @@ void MainWindow::checkForUpdates(bool manual)
             if (notes.size() > 1500)
                 notes = notes.left(1500) + QStringLiteral("\n...");
             if (QGuiApplication::platformName() != QLatin1String("offscreen")) {
-                auto* box = new QMessageBox(QMessageBox::Information, QStringLiteral("Atualização do LaudoViewer"),
-                                            QStringLiteral("A versão %1 do LaudoViewer foi baixada e conferida (você usa a %2).\n\n"
+                auto* box = new QMessageBox(QMessageBox::Information, QStringLiteral("Atualização do Natila Dicom Viewer"),
+                                            QStringLiteral("A versão %1 do Natila Dicom Viewer foi baixada e conferida (você usa a %2).\n\n"
                                                            "Ela será instalada automaticamente ao fechar o programa. Licença, "
                                                            "configurações, protocolos e exames são mantidos.")
                                                 .arg(r.version, QCoreApplication::applicationVersion()),
@@ -6068,7 +6068,7 @@ QString MainWindow::aboutText()
     const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral("(desenvolvimento)")
                                                                               : QCoreApplication::applicationVersion();
     return QStringLiteral(
-               "<h2 style='margin-bottom:2px'>LaudoViewer</h2>"
+               "<h2 style='margin-bottom:2px'>Natila Dicom Viewer</h2>"
                "<p style='margin-top:0'>Visualizador DICOM para laudo</p>"
                "<p><b>Versão:</b> %1<br><b>Data da versão:</b> %2</p>"
                "<p><b>Desenvolvedor:</b> %3<br>"
@@ -6084,7 +6084,7 @@ QString MainWindow::aboutText()
 void MainWindow::showAbout()
 {
     QMessageBox box(this);
-    box.setWindowTitle(QStringLiteral("Sobre o LaudoViewer"));
+    box.setWindowTitle(QStringLiteral("Sobre o Natila Dicom Viewer"));
     box.setTextFormat(Qt::RichText);
     box.setText(aboutText());
     box.setIconPixmap(QApplication::windowIcon().pixmap(96, 96));

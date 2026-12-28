@@ -4,7 +4,7 @@
 #include <QString>
 #include <QVector>
 
-// Licenças do LaudoViewer: chaves assinadas (EdDSA, Monocypher) com nome, emissão, validade e, opcionalmente, o
+// Licenças do Natila Dicom Viewer: chaves assinadas (EdDSA, Monocypher) com nome, emissão, validade e, opcionalmente, o
 // identificador do computador. O programa só tem a chave pública (não consegue gerar licenças); o autor emite as
 // licenças no Gerenciador de licenças com a chave privada, que fica só com ele.
 //
@@ -23,7 +23,7 @@ struct Info {
 enum class Status {
     Valid,
     Missing,        // nenhuma chave informada
-    Malformed,      // texto não é uma chave do LaudoViewer
+    Malformed,      // texto não é uma chave do Natila Dicom Viewer
     BadSignature,   // chave alterada ou de outra origem
     Expired,
     OtherMachine,   // emitida para outro computador

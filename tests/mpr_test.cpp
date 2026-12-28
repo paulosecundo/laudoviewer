@@ -863,7 +863,7 @@ private slots:
         QVERIFY(ready.at(0).at(0).toBool());
         QPointer<MainWindow> m = w.mprWindow();
         QVERIFY(m && m->isVisible() && m->isMprWindow());
-        QVERIFY(m->windowTitle().startsWith(QStringLiteral("LaudoViewer — MPR")));
+        QVERIFY(m->windowTitle().startsWith(QStringLiteral("Natila Dicom Viewer — MPR")));
         const auto vps = m->visibleViewports();
         QCOMPARE(vps.size(), 3);
         mpr::Spec spec;

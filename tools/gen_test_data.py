@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera exames DICOM sintéticos (TC, RM, RX, US, MG) para testar o LaudoViewer.
+"""Gera exames DICOM sintéticos (TC, RM, RX, US, MG) para testar o Natila Dicom Viewer.
 
 Uso:  python tools/gen_test_data.py testdata
 Requer: pip install pydicom numpy

@@ -29,7 +29,7 @@ const char* kRegistryName = "licencas-emitidas.json";
 
 LicenseManagerWindow::LicenseManagerWindow(QWidget* parent) : QMainWindow(parent), m_today(QDate::currentDate())
 {
-    setWindowTitle(QStringLiteral("LaudoViewer: Gerenciador de licenças"));
+    setWindowTitle(QStringLiteral("Natila Dicom Viewer: Gerenciador de licenças"));
     resize(980, 760);
     auto* central = new QWidget;
     auto* lay = new QVBoxLayout(central);
@@ -145,14 +145,14 @@ LicenseManagerWindow::LicenseManagerWindow(QWidget* parent) : QMainWindow(parent
 
     connect(open, &QPushButton::clicked, this, [this]() {
         const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Abrir chave privada"), m_keyPath,
-                                                       QStringLiteral("Chave do LaudoViewer (*.txt);;Todos (*)"));
+                                                       QStringLiteral("Chave do Natila Dicom Viewer (*.txt);;Todos (*)"));
         if (!f.isEmpty())
             openKeyFile(f);
     });
     connect(create, &QPushButton::clicked, this, [this]() {
         if (QMessageBox::warning(this, QStringLiteral("Novo par de chaves"),
                                  QStringLiteral("Um novo par de chaves só funciona depois que a chave pública dele for "
-                                                "colocada no programa (nova versão do LaudoViewer). As licenças "
+                                                "colocada no programa (nova versão do Natila Dicom Viewer). As licenças "
                                                 "emitidas com a chave atual deixam de valer nessa versão.\n\nContinuar?"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
@@ -273,10 +273,10 @@ void LicenseManagerWindow::refreshKeyStatus()
     const bool official = pk == license::productionPublicKey();
     QString text = QStringLiteral("Arquivo: %1<br>Chave pública: <code>%2</code><br>")
                        .arg(QDir::toNativeSeparators(m_keyPath).toHtmlEscaped(), QString::fromLatin1(pk.toHex()));
-    text += official ? QStringLiteral("<span style='color:#3a9a3a'>✔ É a chave desta versão do LaudoViewer: as "
+    text += official ? QStringLiteral("<span style='color:#3a9a3a'>✔ É a chave desta versão do Natila Dicom Viewer: as "
                                       "licenças emitidas funcionam.</span>")
                      : QStringLiteral("<span style='color:#d07000'><b>Atenção:</b> esta chave não é a desta versão do "
-                                      "LaudoViewer. As licenças só funcionarão numa versão compilada com a chave "
+                                      "Natila Dicom Viewer. As licenças só funcionarão numa versão compilada com a chave "
                                       "pública acima.</span>");
     m_keyStatus->setText(text);
 }

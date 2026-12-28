@@ -1,4 +1,4 @@
-# LaudoViewer
+# Natila Dicom Viewer
 
 Visualizador DICOM **offline** para laudo radiológico, feito em C++17 com Qt 6 e DCMTK. É inspirado no fluxo de
 trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom e mamografia**.
@@ -9,7 +9,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 **Instalar:** baixe o instalador em *Releases* e cole a chave de licença recebida do autor. Veja
 [docs/licencas.md](docs/licencas.md).
 
-![Tela do LaudoViewer](docs/img/tela-principal.png)
+![Tela do Natila Dicom Viewer](docs/img/tela-principal.png)
 
 ## Recursos (v0.6)
 
@@ -59,7 +59,7 @@ trabalho do RadiAnt e cobre as modalidades do dia a dia: **TC, RM, RX, ultrassom
 |---|---|
 | [docs/compilar.md](docs/compilar.md) | Como compilar no Windows (e no Linux) e gerar o instalável |
 | [docs/atalhos.md](docs/atalhos.md) | Mouse, teclado e ferramentas |
-| [docs/rede-pacs.md](docs/rede-pacs.md) | Como ligar o LaudoViewer ao PACS do trabalho |
+| [docs/rede-pacs.md](docs/rede-pacs.md) | Como ligar o Natila Dicom Viewer ao PACS do trabalho |
 | [docs/licencas.md](docs/licencas.md) | Instalador, licenças com validade e Gerenciador de licenças |
 | [docs/arquitetura.md](docs/arquitetura.md) | Organização do código e decisões técnicas |
 | [docs/roadmap.md](docs/roadmap.md) | Próximas etapas, com checklist |

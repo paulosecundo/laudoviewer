@@ -94,7 +94,7 @@ private slots:
 
         QTemporaryDir dir;
         const QStringList header = {QStringLiteral("Clínica Teste"), QStringLiteral("Paciente: MARIA · 61 anos")};
-        const QString footer = QStringLiteral("Gerado pelo LaudoViewer (sem registro na ANVISA)");
+        const QString footer = QStringLiteral("Gerado pelo Natila Dicom Viewer (sem registro na ANVISA)");
         QString err;
         const QString pdf = dir.filePath(QStringLiteral("laudo.pdf"));
         QVERIFY2(report::writePdf(doc, pdf, header, footer, &err), qPrintable(err));

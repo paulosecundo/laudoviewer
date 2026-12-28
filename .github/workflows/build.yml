@@ -160,10 +160,15 @@ jobs:
           if ($reg.avisoAceito -ne "true") { exit 1 }
           if ($reg.chave) { Write-Host "chave inválida não deveria ser gravada"; exit 1 }
           # atualização: o mesmo instalador por cima, com os parâmetros que o programa usa (sem /DIR: acha a pasta anterior)
+          # e com um atalho do nome antigo (LaudoViewer), que a atualização tem de trocar pelo novo
+          $menu = Join-Path $env:APPDATA "Microsoft/Windows/Start Menu/Programs"
+          Copy-Item (Join-Path $menu "Natila Dicom Viewer.lnk") (Join-Path $menu "LaudoViewer.lnk")
           $up = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/CURRENTUSER" -Wait -PassThru
           Write-Host "atualização silenciosa: código $($up.ExitCode)"
           if ($up.ExitCode -ne 0) { exit 1 }
           if (-not (Test-Path (Join-Path $dir "LaudoViewer.exe"))) { Write-Host "a atualização não instalou na mesma pasta"; exit 1 }
+          if (Test-Path (Join-Path $menu "LaudoViewer.lnk")) { Write-Host "o atalho antigo ficou"; exit 1 }
+          if (-not (Test-Path (Join-Path $menu "Natila Dicom Viewer.lnk"))) { Write-Host "faltou o atalho novo"; exit 1 }
           $reg2 = Get-ItemProperty -Path "HKCU:\Software\LaudoViewer\LaudoViewer\licenca" -ErrorAction SilentlyContinue
           if ($reg2.avisoAceito -ne "true") { Write-Host "a atualização perdeu as configurações"; exit 1 }
           $r = Start-Process (Join-Path $dir "LaudoViewer.exe") -ArgumentList "--teste-inicio", "6000" -Wait -PassThru
@@ -200,7 +205,7 @@ jobs:
           $log = Get-Content CHANGELOG.md -Raw -Encoding utf8
           $m = [regex]::Match($log, "(?ms)^## \[$([regex]::Escape($ver))\][^\n]*\n(.*?)(?=^## \[|\z)")
           $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "" }
-          $body = "## Novidades da versão $ver`n`n$notes`n`n---`nInstalador do LaudoViewer para Windows (64 bits). Quem já usa o LaudoViewer recebe esta versão pela atualização automática.`nUso não médico: não é dispositivo médico e não tem registro na ANVISA. Para usar, é preciso uma chave de licença emitida pelo autor."
+          $body = "## Novidades da versão $ver`n`n$notes`n`n---`nInstalador do Natila Dicom Viewer (antes LaudoViewer) para Windows (64 bits). Quem já usa o programa recebe esta versão pela atualização automática.`nUso não médico: não é dispositivo médico e não tem registro na ANVISA. Para usar, é preciso uma chave de licença emitida pelo autor."
           Set-Content -Path release-notes.md -Value $body -Encoding utf8
 
       - name: Publicar o instalador na página de versões
